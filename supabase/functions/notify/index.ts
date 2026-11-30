@@ -76,6 +76,28 @@ Deno.serve(async (req: Request) => {
     if (!forOwner(m.partner_id)) await sendOwners({ title: (who(m.partner_id)?.name ?? 'Partner') + ': ' + title.toLowerCase(), body, url: './?go=meetups', tag: 'osoon-' + m.id });
     await db.from('partner_meetups').update({ reminded_at: new Date().toISOString() }).eq('id', m.id);
   }
+  // 1b. the morning-of reminder to message the seller (8am the partner's time; later if the meetup is early; skipped if it was booked after that): a push to the partner, the app has the drafted text
+  let sentMorning = 0;
+  const tzOffsetMs = (ms: number, tz: string) => { const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms)); const g = (k: string) => parseInt(f.find((x) => x.type === k)!.value, 10); return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'), g('second')) - Math.floor(ms / 1000) * 1000; };
+  const { data: morn } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('morning_reminded_at', null).gt('starts_at', new Date(now).toISOString()).lte('starts_at', new Date(now + 36 * 3600000).toISOString());
+  for (const m of morn ?? []) {
+    if (forOwner(m.partner_id)) { await db.from('partner_meetups').update({ morning_reminded_at: new Date().toISOString() }).eq('id', m.id); continue; }
+    const w = who(m.partner_id), tz = w?.timezone ?? 'Australia/Brisbane', meetMs = new Date(m.starts_at).getTime();
+    const day = new Date(m.starts_at).toLocaleDateString('en-CA', { timeZone: tz }), [yy, mo, dd] = day.split('-').map((x: string) => parseInt(x, 10));
+    const guess = Date.UTC(yy, mo - 1, dd, 8, 0, 0); let eight = guess - tzOffsetMs(guess, tz); eight = guess - tzOffsetMs(eight, tz);
+    const target = Math.max(eight - 60 * 60000, Math.min(eight, meetMs - 150 * 60000)); // 8am, or 2.5h before an early meetup, never before 7am
+    if (now < target) continue; // not yet
+    const booked = new Date(m.created_at).getTime();
+    let n = 0;
+    if (booked < target && meetMs - now > 75 * 60000) {
+      const first = String(m.seller_name || '').split(' ')[0] || 'the seller', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+      const payload = { title: `Morning message: text ${first}`, body: `Meetup at ${clock}${m.location ? ' at ' + m.location : ''}. Tap to send the confirmation text.`, url: './?go=meetups', tag: 'morn-' + m.id };
+      n = await send(m.partner_id, payload);
+      if (!n && w?.va_can_book) n = await sendVAs(payload);
+      sentMorning += n;
+    }
+    await db.from('partner_meetups').update({ morning_reminded_at: new Date().toISOString() }).eq('id', m.id);
+  }
   // 2a. Ethan or the VA moved, relocated or cancelled a meetup the partner already knew about -> tell the partner (90s after the last edit, so a few quick edits are one alert)
   let sentChanged = 0;
   const { data: changed } = await db.from('partner_meetups').select('*').not('change_at', 'is', null).is('change_alerted_at', null).lt('change_at', new Date(now - 90000).toISOString()).gt('change_at', new Date(now - 86400000).toISOString());
@@ -203,5 +225,5 @@ Deno.serve(async (req: Request) => {
       await db.from('partners').update({ avail_asked_on: today }).eq('id', p.id);
     }
   }
-  return Response.json({ newBookings: sentNew, oneHour: sentSoon, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
+  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
 });

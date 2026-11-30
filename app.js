@@ -1617,16 +1617,31 @@
   function telFor(n) { var d = String(n || '').replace(/[^\d+]/g, ''); if (d.charAt(0) === '0') d = '+61' + d.slice(1); return d; }
   // Drafted texts for the seller: one to confirm the time (the app alerts Declan an hour before) and one for when he arrives
   function sellerButtons(m) {
-    var tel = telFor(m.seller_contact), me = profile.name || 'Declan', first = String(m.seller_name || '').split(' ')[0] || 'there';
-    if (!isStaff() && m.status !== 'booked') return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div><div class="muted" style="margin-top:4px">' + esc(m.seller_contact) + '</div>';
-    if (isStaff()) return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink green" href="sms:' + tel + '">💬 Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div><div class="muted" style="margin-top:4px">' + esc(m.seller_contact) + '</div>';
-    var d = new Date(m.starts_at), clock = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }), isToday = d.toDateString() === new Date().toDateString(),
-      day = isToday ? ' today' : ' on ' + d.toLocaleDateString('en-AU', { weekday: 'long' });
-    var confirmTxt = 'Hey ' + first + ', it’s ' + me + ' from Cash for Phones. Just checking you’re still good for our ' + clock + ' meetup' + (m.location ? ' at ' + m.location : '') + day + ' for your ' + m.model + '?';
-    var arriveTxt = 'Hey ' + first + ', it’s ' + me + '. I’ve just arrived' + (m.location ? ' at ' + m.location : '') + '.';
-    return (m.reschedule_requested_at ? '' : '<div style="margin-top:8px"><a class="btnlink green" href="' + smsTo(tel, confirmTxt) + '">💬 Confirm with ' + esc(first) + '</a></div>') +
-      '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="' + smsTo(tel, arriveTxt) + '">📍 I’ve arrived</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div><div class="muted" style="margin-top:4px">' + esc(m.seller_contact) + '</div>';
+    var staff = isStaff(), pt = staff ? partnerById(m.partner_id) : null;
+    var tel = telFor(m.seller_contact), me = staff ? String(pt && pt.name || 'Cash for Phones').split(' ')[0] : (profile.name || 'Declan'), first = String(m.seller_name || '').split(' ')[0] || 'there';
+    var phoneLine = '<div class="muted" style="margin-top:4px">' + esc(m.seller_contact) + '</div>';
+    if (!staff && m.status !== 'booked') return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
+    if (m.status !== 'booked' || (staff && forOwnerMeetup(m))) return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink green" href="sms:' + tel + '">💬 Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
+    var tz = pt && pt.timezone || undefined, d = new Date(m.starts_at), clock = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }),
+      isToday = d.toLocaleDateString('en-CA', { timeZone: tz }) === new Date().toLocaleDateString('en-CA', { timeZone: tz }),
+      day = isToday ? 'today' : 'on ' + d.toLocaleDateString('en-AU', { weekday: 'long', timeZone: tz });
+    var spot = m.location ? ' at ' + m.location : '', pin = m.location ? ' Pin: https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(m.location) : '';
+    var morningTxt = 'Morning ' + first + '! It’s ' + me + ' from Cash for Phones. Just confirming your meetup ' + day + ' at ' + clock + spot + '.' + pin + ' Bring your ' + m.model + ' and I’ll pay cash on the spot after a quick check. Reply YES to confirm, or message me if the time needs to change.';
+    var hourTxt = 'Hey ' + first + ', it’s ' + me + '. See you in about an hour, ' + clock + spot + '. Message me when you’re close and I’ll come and find you.';
+    var arriveTxt = 'Hey ' + first + ', it’s ' + me + '. I’ve just arrived' + spot + '.';
+    var sentAt = function (iso) { return iso ? ' ✓' : ''; };
+    var msgBtn = function (kind, txt, label, at) { return '<a class="btnlink ' + (at ? '' : 'green') + '" data-msent="' + kind + '" data-mid="' + m.id + '" href="' + smsTo(tel, txt) + '">' + label + sentAt(at) + '</a>'; };
+    return (m.reschedule_requested_at ? '' : '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + msgBtn('morning', morningTxt, '☀️ Morning message', m.morning_sent_at) + msgBtn('hour', hourTxt, '⏰ 1-hour message', m.hour_sent_at) + '</div>') +
+      '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="' + smsTo(tel, arriveTxt) + '">📍 I’ve arrived</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
   }
+  // tapping a drafted-message button records that it was sent (so the card shows a tick and Ethan can see who is being reminded)
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-msent]') : null;
+    if (!b) return;
+    var patch = {}; patch[b.getAttribute('data-msent') === 'morning' ? 'morning_sent_at' : 'hour_sent_at'] = new Date().toISOString();
+    queue.push({ kind: 'meetup', id: b.getAttribute('data-mid'), patch: patch }); setQueue(queue); syncQueue();
+    setTimeout(function () { if (current === 'meetups') go('meetups', undefined, true); }, 900);
+  });
   // "Outcome missing": a booked meetup that started 30+ minutes ago with no result logged yet
   // a meetup booked for Ethan himself has no outcome to log here (he keeps those in his own app)
   function forOwnerMeetup(m) { var p = partnerById(m.partner_id); return !!(p && p.role === 'owner'); }
