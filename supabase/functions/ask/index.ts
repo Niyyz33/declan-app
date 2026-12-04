@@ -64,6 +64,8 @@ Deno.serve(async (req: Request) => {
   }
 
   const { data: kb } = await db.from('ai_knowledge').select('body').eq('id', 1).maybeSingle();
+  // Ethan only: a second, private page of notes (partner outreach etc.). Partners never get this.
+  const { data: mine } = isOwner ? await db.from('ai_knowledge').select('body').eq('id', 2).maybeSingle() : { data: null };
   if (!kb?.body) return text('off', 'The AI helper isn’t set up yet. Use the Text Ethan button for now.');
 
   // Short memory so follow-ups work: this partner's last 3 answers from the past 30 minutes, read from our own log (never from the phone).
@@ -84,6 +86,7 @@ Deno.serve(async (req: Request) => {
       output_config: { effort: 'low' },
       system: [
         { type: 'text', text: kb.body, cache_control: { type: 'ephemeral' } },
+        ...(mine?.body ? [{ type: 'text' as const, text: 'The person asking is Ethan, the owner of the business, not a partner. As well as the partner guide above, you may answer from these private notes, and you may give full wording he asks for, up to about 150 words.\n\n' + mine.body }] : []),
         { type: 'text', text: 'The partner asking is ' + first + ' (' + (me.city_name || 'unknown city') + '). Their usual meeting spot is ' + (me.meet_location || 'not saved, so say [your meeting spot]') + '. Answer in plain text. Keep it short: lead with the answer in the first sentence, then at most 4 short numbered steps if needed, under about 80 words in total. Do not repeat the question or add tips nobody asked for. No tables, no headings, no markdown symbols.' },
       ],
       messages,

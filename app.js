@@ -39,6 +39,7 @@
   var meetups = load('meetups', []);
   var payments = load('payments', []);
   var mintSettled = load('mintsettled', []);
+  var ownerPages = load('ownerpages', {});
   var ownerData = load('ownerdata', { ff: [], bands: [], settings: {}, valuations: [] });
   var S = window.Statement;
   var partnersList = load('partners', []);
@@ -71,7 +72,7 @@
   function fmtDate(iso) { var d = new Date(iso); return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); }
   function persistDraft() { save('draft', draft); }
   // On logout, forget the previous person's saved data so the next login on this phone starts clean.
-  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'avail', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread'].forEach(function (k) { save(k, null); }); askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; meetups = []; settings = {}; partnersList = []; lastSync = null; }
+  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerpages', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'avail', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread'].forEach(function (k) { save(k, null); }); askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerPages = {}; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; meetups = []; settings = {}; partnersList = []; lastSync = null; }
   // The version stamp is year.month.day.hhmm (e.g. 2026.11.03.2013) — show it as a plain "Updated 3 Nov, 8:13 pm".
   function versionText(v) {
     var m = /^(\d{4})\.(\d\d)\.(\d\d)\.(\d\d)(\d\d)$/.exec(v || '');
@@ -569,6 +570,7 @@
       if (isOwner()) {
         var pm = await sb.from('batch_payments').select('*'); if (pm && !pm.error) { payments = pm.data; save('payments', payments); }
         var ms = await sb.from('mint_settled').select('*'); if (ms && !ms.error) { mintSettled = ms.data; save('mintsettled', mintSettled); }
+        var oc = await sb.from('owner_content').select('key,data'); if (oc && !oc.error) { ownerPages = {}; oc.data.forEach(function (x) { ownerPages[x.key] = x.data; }); save('ownerpages', ownerPages); }
         var ep = await sb.from('expected_prices').select('*'), cb = await sb.from('commission_bands').select('*').order('band_no'), os = await sb.from('owner_settings').select('*'), pv = await sb.from('phone_valuations').select('*');
         if (ep && !ep.error && cb && !cb.error && os && !os.error && pv && !pv.error) { var so = {}; os.data.forEach(function (x) { so[x.key] = x.value; }); ownerData = { ff: ep.data, bands: cb.data, settings: so, valuations: pv.data }; save('ownerdata', ownerData); }
       }
@@ -659,7 +661,7 @@
     if (isVA() && ['home', 'log', 'ship', 'oship', 'phones', 'omeetups', 'obook'].indexOf(view) > -1) view = view === 'obook' ? 'vabook' : view === 'omeetups' ? 'vameetups' : 'vaprice';
     if (isVA() && view === 'meetups') view = 'vameetups';
     if (isOwner() && (view === 'home' || view === 'log')) view = 'otoday';
-    if (view === 'otoday' && !isOwner()) view = 'home';
+    if ((view === 'otoday' || view === 'omsgs' || view === 'ooutreach') && !isOwner()) view = 'home';
     if (isOwner() && view === 'ship') view = 'oship';
     if (!isOwner() && view === 'oship') view = 'ship';
     current = view;
@@ -687,7 +689,7 @@
     var hide = !session || current === 'login' || current === 'log' || current === 'edit' || current === 'sold' || current === 'fbdesc' || current === 'avail' || current === 'details' || !current;
     $tabs.hidden = hide;
     if (hide) return;
-    var active = current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'ostatement' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
+    var active = current === 'omsgs' || current === 'ooutreach' ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'ostatement' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
     var ready = readyToShip().length;
     function tab(id, label, icon, extra) { return '<button class="tab ' + id + (active === id ? ' on' : '') + '" data-tab="' + id + '">' + icon + (extra || '') + '<span>' + label + '</span></button>'; }
     if (isVA() && window.VA) { $tabs.innerHTML = window.VA.tabs(tab, ICON); }
@@ -1884,6 +1886,55 @@
     var byTime = function (x, y) { return new Date(x.m.starts_at) - new Date(y.m.starts_at); };
     return { todo: todo, today: today.sort(byTime), tomorrow: tomorrow.sort(byTime), free: free };
   }
+  // ---------- Ethan: copy-and-paste messages ----------
+  var COPIES = [];
+  function copyCard(label, text, ready) {
+    COPIES.push(text);
+    return '<div class="card"><b>' + esc(label) + '</b><div style="margin:6px 0 10px;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(text) + '</div><button class="small" data-copyi="' + (COPIES.length - 1) + '"' + (ready === false ? ' disabled' : '') + '>' + (ready === false ? 'Fill in the box above first' : 'Copy') + '</button></div>';
+  }
+  function bindCopies() {
+    all('[data-copyi]').forEach(function (b) { b.onclick = function () { copyText(COPIES[+b.getAttribute('data-copyi')]); b.textContent = 'Copied ✓'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); }; });
+  }
+  var msgFill = { spot: null, time: '', range: '', offer: '', faults: '' }, msgGroup = 'Start';
+  VIEWS.omsgs = function () {
+    var C = window.VACORE; COPIES = [];
+    if (!C) { shell('<h1>Seller messages</h1><div class="empty">Close and reopen the app once, then try again.</div>'); return; }
+    var townsville = partnerOptions().filter(function (p) { return p.city_name === 'Townsville'; })[0];
+    if (msgFill.spot === null) msgFill.spot = (townsville && townsville.meet_location) || '';
+    var range = msgFill.range.replace(/[^\d-]/g, '').split('-').filter(Boolean);
+    var quote = range.length === 2 ? '$' + range[0] + '-$' + range[1] : range.length === 1 ? '$' + range[0] : '';
+    var vals = { spot: msgFill.spot, time: msgFill.time, offer: msgFill.offer.replace(/\D/g, ''), price: msgFill.offer ? '$' + msgFill.offer.replace(/\D/g, '') : '', review: (settings && settings.review_url) || '' };
+    var groups = C.LIB.map(function (g) { return g.group; });
+    var cards = '';
+    if (msgGroup === 'Quote') {
+      cards = copyCard('Quote, good condition', 'Hey mate, we’d usually be around ' + (quote || '$___') + ' for that model if the rest is in good condition. Would that work for you?', !!quote) +
+        copyCard('Quote with faults', 'Hey mate, we’d usually be around ' + (quote || '$___') + ' for that model taking into account the ' + (msgFill.faults || '___') + '. Would that work for you?', !!quote && !!msgFill.faults);
+    } else {
+      var g = C.LIB.filter(function (x) { return x.group === msgGroup; })[0] || C.LIB[0];
+      cards = g.items.map(function (it) { return copyCard(it.l, C.fill(it.t, vals), !C.missing(it, vals).length); }).join('');
+    }
+    var field = function (id, label, value, ph) { return '<label>' + label + '</label><input id="' + id + '" autocomplete="off" value="' + esc(value) + '" placeholder="' + esc(ph) + '">'; };
+    shell('<h1>Seller messages</h1><div class="chips" style="margin-bottom:12px">' + groups.map(function (n) { return '<button type="button" class="chip' + (n === msgGroup ? ' on' : '') + '" data-mg="' + esc(n) + '">' + esc(n) + '</button>'; }).join('') + '</div>' +
+      '<details class="card"' + (msgGroup === 'Quote' ? ' open' : '') + '><summary><b>Fill-ins (spot, time, price)</b></summary>' + field('f_spot', 'Meeting spot', msgFill.spot, 'e.g. Cambridge Park') + field('f_range', 'Quote ($)', msgFill.range, 'e.g. 150-210') + field('f_faults', 'Faults (for the quote)', msgFill.faults, 'e.g. cracked back, bad battery') + field('f_time', 'Time you are offering', msgFill.time, 'e.g. 4:15pm') + field('f_offer', 'Offer or price ($)', msgFill.offer, 'e.g. 220') + '</details>' +
+      cards + '<div class="gap"></div><button class="secondary" id="back">Back to Today</button>');
+    bindCopies();
+    all('[data-mg]').forEach(function (b) { b.onclick = function () { msgGroup = b.getAttribute('data-mg'); go('omsgs', undefined, true); }; });
+    [['f_spot', 'spot'], ['f_range', 'range'], ['f_faults', 'faults'], ['f_time', 'time'], ['f_offer', 'offer']].forEach(function (f) { var el = $(f[0]); el.onchange = function () { msgFill[f[1]] = el.value.trim(); go('omsgs', undefined, true); }; });
+    $('back').onclick = function () { go('otoday'); };
+  };
+  // ---------- Ethan: partner outreach (the wording comes from the private database, not from this file) ----------
+  VIEWS.ooutreach = function () {
+    var d = ownerPages.outreach; COPIES = [];
+    if (!d) { shell('<h1>Partner outreach</h1><div class="empty">Not loaded yet. Open this once with signal.</div><div class="gap"></div><button class="secondary" id="back">Back to Today</button>'); $('back').onclick = function () { go('otoday'); }; return; }
+    var list = function (tag, items) { return items && items.length ? '<' + tag + ' style="padding-left:20px;margin:6px 0">' + items.map(function (x) { return '<li style="margin:6px 0;overflow-wrap:anywhere">' + esc(x) + '</li>'; }).join('') + '</' + tag + '>' : ''; };
+    shell('<h1>' + esc(d.title) + '</h1><div class="tip">' + esc(d.intro) + '</div>' + d.sections.map(function (s) {
+      var body = list('ol', s.numbered) + list('ul', s.bullets);
+      return '<h2>' + esc(s.title) + '</h2>' + (s.copy || []).map(function (c) { return copyCard(c.label, c.text); }).join('') + (body ? '<div class="card">' + body + '</div>' : '');
+    }).join('') + '<div class="gap"></div><button id="askit">Ask the AI about this</button><div class="gap"></div><button class="secondary" id="back">Back to Today</button>');
+    bindCopies();
+    $('askit').onclick = function () { go('ask'); };
+    $('back').onclick = function () { go('otoday'); };
+  };
   VIEWS.otoday = function () {
     var d = todayData();
     var go1 = function (p, view) { return ' data-gop="' + p.id + '|' + view + '" style="cursor:pointer"'; };
@@ -1895,6 +1946,7 @@
     };
     var freeText = function (a) { return a ? esc(a.text) : '<span style="color:var(--amber)">not set</span>'; };
     shell('<h1>Today</h1><div id="pushcard"></div>' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="secondary" id="tmsgs">💬 Seller messages</button><button class="secondary" id="toutreach">🤝 Partner outreach</button></div>' +
       '<h2>Needs you</h2>' + (d.todo.length ? d.todo.map(function (t) { return '<div class="card"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span><b class="fixed">›</b></div></div>'; }).join('') : '<div class="empty">Nothing waiting on you.</div>') +
       '<h2>Meetups today</h2>' + (d.today.length ? d.today.map(meetRow).join('') : '<div class="empty">None today.</div>') +
       '<h2>Tomorrow</h2>' + (d.tomorrow.length ? d.tomorrow.map(meetRow).join('') : '<div class="empty">None booked yet.</div>') +
@@ -1903,6 +1955,8 @@
     all('[data-gop]').forEach(function (c) { c.onclick = function () { var x = c.getAttribute('data-gop').split('|'); viewing = x[0]; save('viewing', viewing); go(x[1]); }; });
     $('tbook').onclick = function () { go('obook'); };
     $('task').onclick = function () { go('ask'); };
+    $('tmsgs').onclick = function () { go('omsgs'); };
+    $('toutreach').onclick = function () { go('ooutreach'); };
     renderPushCard();
   };
   VIEWS.omeetups = function () {
