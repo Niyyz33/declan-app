@@ -1701,8 +1701,10 @@
     var tz = pt && pt.timezone || undefined, d = new Date(m.starts_at), clock = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }),
       isToday = d.toLocaleDateString('en-CA', { timeZone: tz }) === new Date().toLocaleDateString('en-CA', { timeZone: tz }),
       day = isToday ? 'today' : 'on ' + d.toLocaleDateString('en-AU', { weekday: 'long', timeZone: tz });
-    var spot = m.location ? ' at ' + m.location : '', pin = m.location ? ' Pin: https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(m.location) : '';
-    var morningTxt = 'Morning ' + first + '! It’s ' + me + ' from Cash for Phones. Just confirming your meetup ' + day + ' at ' + clock + spot + '.' + pin + ' Bring your ' + m.model + ' and I’ll pay cash on the spot after a quick check. Reply YES to confirm, or message me if the time needs to change.';
+    var place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') ? '' : (m.location || '');
+    var spot = place ? ' at ' + place : '', pin = place ? ' Pin: https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(place) : ' I’ll send you the exact spot.';
+    var phoneWord = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model;
+    var morningTxt = 'Morning ' + first + '! It’s ' + me + ' from Cash for Phones. Just confirming your meetup ' + day + ' at ' + clock + spot + '.' + pin + ' Bring your ' + phoneWord + ' and I’ll pay cash on the spot after a quick check. Reply YES to confirm, or message me if the time needs to change.';
     var hourTxt = 'Hey ' + first + ', it’s ' + me + '. See you in about an hour, ' + clock + spot + '. Message me when you’re close and I’ll come and find you.';
     var arriveTxt = 'Hey ' + first + ', it’s ' + me + '. I’ve just arrived' + spot + '.';
     var sentAt = function (iso) { return iso ? ' ✓' : ''; };
@@ -1856,6 +1858,42 @@
     bindMeetupActions();
   };
   function toLocalInput(iso) { var d = new Date(iso), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+  // the saved text is the same as before, e.g. "iPhone 14 Pro 256GB"
+  function splitModel(text) {
+    var t = String(text || '').trim(), found = null;
+    catalogue.models.forEach(function (x) {
+      if (t === x.name) found = { name: x.name, gb: '' };
+      (x.storage_tiers || []).forEach(function (g) { if (t === x.name + ' ' + storageText(g)) found = { name: x.name, gb: String(g) }; });
+    });
+    return found;
+  }
+  function storageOptions(name, gb) {
+    var row = catalogue.models.filter(function (x) { return x.name === name; })[0];
+    return '<option value="">Not sure</option>' + (row ? (row.storage_tiers || []).map(function (g) { return '<option value="' + g + '"' + (String(g) === String(gb) ? ' selected' : '') + '>' + storageText(g) + '</option>'; }).join('') : '');
+  }
+  function modelPicker(current) {
+    var f = splitModel(current), other = !!current && !f;
+    return '<label>Phone model</label><select id="smsel"><option value="">Choose the model…</option>' + catalogue.models.slice().reverse().map(function (x) { return '<option value="' + esc(x.name) + '"' + (f && f.name === x.name ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') +
+      '<option value="__other"' + (other ? ' selected' : '') + '>Other / more than one phone</option></select>' +
+      '<div id="smgbwrap"' + (other ? ' hidden' : '') + '><label>Storage</label><select id="smgb">' + storageOptions(f ? f.name : '', f ? f.gb : '') + '</select></div>' +
+      '<div id="smotherwrap"' + (other ? '' : ' hidden') + '><label>Type the phone(s)</label><input id="sm" autocomplete="off" placeholder="e.g. iPhone 12 and iPhone 15" value="' + esc(other ? current : '') + '"></div>';
+  }
+  function bindModelPicker() {
+    $('smsel').onchange = function () {
+      var other = this.value === '__other';
+      $('smotherwrap').hidden = !other; $('smgbwrap').hidden = other;
+      if (!other) $('smgb').innerHTML = storageOptions(this.value, '');
+    };
+  }
+  function pickedModel() {
+    var v = $('smsel').value;
+    if (v === '__other') return $('sm').value.trim();
+    return v ? v + ($('smgb').value ? ' ' + storageText(+$('smgb').value) : '') : '';
+  }
+  function whenLabel(p) {
+    var tz = p && p.timezone || 'Australia/Brisbane';
+    return 'Date and time' + (p && p.city_name && tz !== Intl.DateTimeFormat().resolvedOptions().timeZone ? ' (' + p.city_name + ' time)' : '');
+  }
   VIEWS.obook = function (id) {
     var m = id ? meetups.filter(function (x) { return x.id === id; })[0] : null;
     var who = m ? partnerById(m.partner_id) : viewingPartner(), tz = who ? (who.timezone || 'Australia/Brisbane') : 'Australia/Brisbane';
@@ -1863,14 +1901,15 @@
       (!m && partnerOptions().length > 1 ? '<label>Booking for</label><select id="sp">' + partnerOptions().map(function (p) { return '<option value="' + p.id + '"' + (who && who.id === p.id ? ' selected' : '') + '>' + esc(p.name) + (p.city_name ? ' · ' + esc(p.city_name) : '') + '</option>'; }).join('') + '</select>' : '') +
       '<label>Seller’s name</label><input id="sn" autocomplete="off" value="' + esc(m ? m.seller_name : '') + '">' +
       '<label>Seller’s phone number (needed to book)</label><input id="sc" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 0412 345 678" value="' + esc(m ? m.seller_contact || '' : '') + '"><div class="hint">The partner gets this on their meetup card so they can message the seller. A meetup can’t be booked without it.</div>' +
-      '<label>Phone model</label><input id="sm" list="modellist" autocomplete="off" placeholder="e.g. iPhone 14 Pro 256GB" value="' + esc(m ? m.model : '') + '"><datalist id="modellist">' + catalogue.models.map(function (x) { return '<option value="' + esc(x.name) + '">'; }).join('') + '</datalist>' +
+      modelPicker(m ? m.model : '') +
       '<label>Issues</label><textarea id="si" rows="2" placeholder="e.g. cracked screen, battery 82%">' + esc(m ? m.issues || '' : '') + '</textarea>' +
       '<label>Quote ($)</label><input id="sq" inputmode="text" placeholder="e.g. 230-260" value="' + esc(m ? quoteText(m.quoted_min_cents, m.quoted_max_cents) : '') + '">' +
-      '<label>Date and time' + (who && who.city_name && tz !== Intl.DateTimeFormat().resolvedOptions().timeZone ? ' (' + esc(who.city_name) + ' time)' : '') + '</label><input id="sw" type="datetime-local" value="' + (m ? toZonedInput(m.starts_at, tz) : '') + '"><div class="hint" id="avh"></div>' +
+      '<label id="swlabel">' + esc(whenLabel(who)) + '</label><input id="sw" type="datetime-local" value="' + (m ? toZonedInput(m.starts_at, tz) : '') + '"><div class="hint" id="avh"></div>' +
       '<label>Where are they meeting?</label><input id="sl" autocomplete="off" placeholder="e.g. Stockland Aitkenvale, food court" value="' + esc(m ? m.location || '' : '') + '">' +
       '<label>Notes for ' + esc(who ? who.name : 'them') + ' (optional)</label><textarea id="sx" rows="2">' + esc(m ? m.notes || '' : '') + '</textarea>' +
       '<div class="err" id="err"></div></div><button id="save">' + (m ? 'Save changes' : 'Book it') + '</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>');
     $('cancel').onclick = function () { go('omeetups'); };
+    bindModelPicker();
     // what the partner said about the day you're booking
     function availHint() {
       var p = $('sp') ? partnerById($('sp').value) : who, v = $('sw').value; if (!p) return null;
@@ -1887,14 +1926,14 @@
     // the partner's usual meeting spot goes in for you (you can still change it)
     var lastSpot = '';
     function fillSpot() { var p = $('sp') ? partnerById($('sp').value) : who; if (!m && p && p.meet_location && (!$('sl').value || $('sl').value === lastSpot)) { $('sl').value = p.meet_location; } lastSpot = p && p.meet_location || ''; }
-    if ($('sp')) $('sp').onchange = function () { availHint(); fillSpot(); };
+    if ($('sp')) $('sp').onchange = function () { $('swlabel').textContent = whenLabel(partnerById($('sp').value)); availHint(); fillSpot(); };
     fillSpot();
     $('save').onclick = async function () {
       var picked = $('sp') ? partnerById($('sp').value) : who, ptz = picked ? (picked.timezone || 'Australia/Brisbane') : tz;
       var q = parseQuote($('sq').value), when = $('sw').value ? zonedToUtc($('sw').value, ptz) : null, declan = picked, err = '';
       if (!$('sn').value.trim()) err = 'Enter the seller’s name.';
       else if (String($('sc').value).replace(/\D/g, '').length < 8) err = 'Enter the seller’s phone number. A meetup can’t be booked without it.';
-      else if (!$('sm').value.trim()) err = 'Enter the phone model.';
+      else if (!pickedModel()) err = 'Choose the phone model.';
       else if (!q) err = 'Enter the quote, like 230-260.';
       else if (!when || isNaN(when)) err = 'Pick the date and time.';
       else if (!$('sl').value.trim()) err = 'Enter where they’re meeting.';
@@ -1903,7 +1942,7 @@
       if (err) { $('err').textContent = err; return; }
       var outside = availHint(); if (outside && !confirm('That’s outside ' + (picked ? picked.name : 'their') + '’s free times (' + outside.text + '). Book it anyway?')) return;
       $('save').disabled = true;
-      var fields = { seller_name: $('sn').value.trim(), seller_contact: $('sc').value.trim(), model: $('sm').value.trim(), issues: $('si').value.trim() || null, quoted_min_cents: q.min, quoted_max_cents: q.max, starts_at: when.toISOString(), location: $('sl').value.trim(), notes: $('sx').value.trim() || null };
+      var fields = { seller_name: $('sn').value.trim(), seller_contact: $('sc').value.trim(), model: pickedModel(), issues: $('si').value.trim() || null, quoted_min_cents: q.min, quoted_max_cents: q.max, starts_at: when.toISOString(), location: $('sl').value.trim(), notes: $('sx').value.trim() || null };
       var r = m ? await sb.from('partner_meetups').update(fields).eq('id', id).select('id') : await sb.from('partner_meetups').insert(Object.assign({ id: uuid(), partner_id: declan.id, status: 'booked' }, fields));
       if (r.error) { $('err').textContent = 'Couldn’t save: ' + r.error.message; $('save').disabled = false; return; }
       await refreshPhones(); go('omeetups');
