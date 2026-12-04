@@ -149,6 +149,36 @@ Deno.serve(async (req: Request) => {
     if (w?.va_can_book) sentResched += await sendVAs(alert);
     await db.from('partner_meetups').update({ reschedule_alerted_at: new Date().toISOString() }).eq('id', m.id);
   }
+  // 3b. damaged phones Ethan now has in hand -> copy into his Cash4Phones app inventory (it imports new in-stock rows by itself).
+  // Nothing is sent before "received", so phones that are bought but not in his hand never reach the app or the Eric list.
+  let toInventory = 0;
+  const syncUrl = Deno.env.get('APP_SYNC_URL'), syncKey = Deno.env.get('APP_SYNC_KEY');
+  if (syncUrl && syncKey) {
+    const { data: got } = await db.from('partner_phones').select('*').eq('type', 'damaged').eq('status', 'received').limit(200);
+    const { data: done } = await db.from('partner_phone_pushes').select('phone_id');
+    const already = new Set((done ?? []).map((d: { phone_id: string }) => d.phone_id));
+    const todo = (got ?? []).filter((x: { id: string }) => !already.has(x.id));
+    if (todo.length) {
+      const { data: os } = await db.from('owner_settings').select('key,value');
+      const S: Record<string, number> = {}; for (const r of os ?? []) S[r.key] = parseInt(r.value, 10) || 0;
+      for (const ph of todo) {
+        // which damaged phone this was in its Brisbane month (the fee steps up after N)
+        const d = new Date(new Date(ph.bought_at).getTime() + 10 * 3600000), monthStart = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 10 * 3600000).toISOString();
+        const { count } = await db.from('partner_phones').select('id', { count: 'exact', head: true }).eq('partner_id', ph.partner_id).eq('type', 'damaged').gte('bought_at', monthStart).lte('bought_at', ph.bought_at);
+        const fee = S.damaged_bonus_after && S.damaged_bonus_cents && (count ?? 0) > S.damaged_bonus_after ? S.damaged_bonus_cents : (S.damaged_flat_cents || 0);
+        const from = String(who(ph.partner_id)?.name ?? 'Partner').split(' ')[0];
+        const row = {
+          id: ph.id, phone_model: ph.model, storage_gb: ph.storage_gb, colour: ph.colour,
+          battery_health_percent: ph.battery_pct && ph.battery_pct > 1 ? ph.battery_pct : null,
+          issues: (ph.issues ?? []).join(', '), purchase_cost_cents: ph.price_paid_cents + fee, purchased_at: ph.bought_at,
+          notes: `From ${from}: paid $${ph.price_paid_cents / 100} + $${fee / 100} fee`, status: 'in_stock',
+        };
+        const res = await fetch(`${syncUrl}/inventory_items`, { method: 'POST', headers: { apikey: syncKey, Authorization: `Bearer ${syncKey}`, 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(row) });
+        if (res.ok) { await db.from('partner_phone_pushes').insert({ phone_id: ph.id }); toInventory++; }
+        else console.error('inventory push failed', res.status, (await res.text()).slice(0, 200));
+      }
+    }
+  }
   // 3. shipping: Ethan sent the label -> tell Declan; Declan posted it -> tell Ethan
   let ship = 0;
   const count = async (batchId: string) => (await db.from('partner_phones').select('id', { count: 'exact', head: true }).eq('batch_id', batchId)).count ?? 0;
@@ -225,5 +255,5 @@ Deno.serve(async (req: Request) => {
       await db.from('partners').update({ avail_asked_on: today }).eq('id', p.id);
     }
   }
-  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
+  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, toInventory, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
 });

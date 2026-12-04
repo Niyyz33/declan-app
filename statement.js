@@ -1,4 +1,4 @@
-// Fortnightly statement maths for Ethan's side. Pure logic (no browser needed) so it can be tested.
+// Weekly statement maths for Ethan's side. Pure logic (no browser needed) so it can be tested.
 // All numbers (price chart, commission bands, fee settings) are passed in from the database, never hard-coded here.
 //  - DAMAGED phones: Ethan reimburses what Declan paid, plus a fee = flat + pct% of expected profit
 //    (expected profit = expected sale price - price paid, never below 0). Optional per-phone cap on the fee.
@@ -7,16 +7,16 @@
 (function (root) {
   var D = root.Deductions || (typeof require !== 'undefined' ? require('./deductions.js') : null);
   var DAY = 86400000;
-  // Statement dates are Sundays every 14 days (same cadence as the Strike Surge statements), Brisbane time (UTC+10, no DST).
+  // Statement dates are every Sunday, Brisbane time (UTC+10, no DST). Weekly since 4 Dec 2026.
   var REF = Date.UTC(2026, 8, 5, 14, 0, 0); // Sun 6 Sep 2026 00:00 Brisbane
 
-  // Period k = the fortnight ending on statement date k. A phone logged ON the statement day belongs to that statement.
+  // Period k = the week (Mon to Sun) ending on statement date k. A phone logged ON the statement day belongs to that statement.
   function period(k) {
-    var date = REF + k * 14 * DAY;
-    return { k: k, date: date, start: date - 13 * DAY, end: date + DAY }; // [start, end)
+    var date = REF + k * 7 * DAY;
+    return { k: k, date: date, start: date - 6 * DAY, end: date + DAY }; // [start, end)
   }
   function currentPeriodIndex(nowMs) {
-    var k = Math.ceil((nowMs - REF - DAY + 1) / (14 * DAY));
+    var k = Math.ceil((nowMs - REF - DAY + 1) / (7 * DAY));
     while (period(k).end <= nowMs) k++;
     while (period(k - 1).end > nowMs) k--;
     return k;

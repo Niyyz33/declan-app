@@ -1209,7 +1209,7 @@
       var s = phoneSearch.toLowerCase();
       return !s || (p.model + ' ' + (p.colour || '') + ' ' + (p.notes || '')).toLowerCase().indexOf(s) > -1;
     });
-    shell('<h1>' + (isOwner() ? pn() + '’s phones' : 'My phones') + '</h1><input id="search" type="search" placeholder="Search model or colour" value="' + esc(phoneSearch) + '" style="margin-bottom:10px">' +
+    shell('<h1>' + (isOwner() ? pn() + '’s phones' : 'My phones') + '</h1>' + (isOwner() ? stockCard() + receiveCard() : '') + '<input id="search" type="search" placeholder="Search model or colour" value="' + esc(phoneSearch) + '" style="margin-bottom:10px">' +
       '<div class="chips" style="margin-bottom:14px">' + filters.map(function (f) { return '<button type="button" class="chip' + (phoneFilter === f[0] ? ' on' : '') + '" data-filter="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>' +
       (shown.length ? shown.map(function (p) {
         var st = statusLabel(p), canEdit = !isOwner() && p.status === 'bought' && !p._failed, track = p.batch_id ? batchTracking(p.batch_id) : '';
@@ -1228,7 +1228,41 @@
     all('[data-fb]').forEach(function (b) { b.onclick = function () { go('fbdesc', b.getAttribute('data-fb')); }; });
     all('[data-del]').forEach(function (b) { b.onclick = function () { deletePhone(b.getAttribute('data-del')); }; });
     bindPhotoButtons();
+    if (isOwner()) bindReceive();
   };
+  // ---- Ethan: what every partner is holding right now (not just the partner picked above)
+  function phoneName(p) { return p.model + (p.storage_gb ? ' ' + storageText(p.storage_gb) : ''); }
+  function stockCard() {
+    var rows = partnerOptions().map(function (pt) {
+      var mine = serverPhones.filter(function (p) { return p.partner_id === pt.id; });
+      var mint = mine.filter(function (p) { return p.type === 'mint' && p.sold_price_cents == null; }), dmg = mine.filter(function (p) { return p.type === 'damaged' && p.status !== 'received'; });
+      if (!mint.length && !dmg.length) return '';
+      var list = function (label, arr) { return arr.length ? '<div style="margin-top:6px"><b>' + label + ' (' + arr.length + ')</b><div class="muted">' + arr.map(function (p) { return esc(phoneName(p)) + ' · ' + money(p.price_paid_cents); }).join('<br>') + '</div></div>' : ''; };
+      return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>' + esc(pt.name) + '</b>' + list('Mint, not sold yet', mint) + list('Damaged, not with you yet', dmg) + '</div>';
+    }).join('');
+    return '<details class="card" style="margin-bottom:14px"><summary><b>📦 What all partners are holding</b></summary>' + (rows || '<div class="muted" style="margin-top:8px">Nothing at the moment.</div>') + '</details>';
+  }
+  // ---- Ethan: tick the damaged phones you are physically holding; they then appear in the Cash4Phones app and the week's statement
+  function toReceive() { return allPhones().filter(function (p) { return p.type === 'damaged' && p.status === 'bought' && !p.batch_id && !p._pending; }); }
+  function receiveCard() {
+    var list = toReceive(); if (!list.length) return '';
+    return '<div class="card" style="margin-bottom:14px"><b>Got damaged phones from ' + esc(pn()) + ' in person?</b><div class="muted" style="margin:4px 0 8px">Tick only the ones in your hand. They then go into your Cash4Phones app (open its Inventory tab) and onto this week’s statement.</div>' +
+      list.map(function (p) { return '<label class="row" style="gap:10px;justify-content:flex-start;align-items:center;margin:6px 0"><input type="checkbox" data-got="' + p.id + '" style="width:22px;height:22px;flex:none"><span>' + esc(phoneName(p)) + (p.colour ? ' · ' + esc(p.colour) : '') + ' · paid ' + money(p.price_paid_cents) + '</span></label>'; }).join('') +
+      '<div class="err" id="goterr"></div><button id="gotbtn">I’ve got the ticked phones</button></div>';
+  }
+  function bindReceive() {
+    if (!$('gotbtn')) return;
+    $('gotbtn').onclick = async function () {
+      var ids = all('[data-got]').filter(function (c) { return c.checked; }).map(function (c) { return c.getAttribute('data-got'); });
+      if (!ids.length) { $('goterr').textContent = 'Tick at least one phone.'; return; }
+      if (!navigator.onLine) { $('goterr').textContent = 'You need signal to do that.'; return; }
+      if (!confirm('You are holding ' + ids.length + (ids.length === 1 ? ' phone' : ' phones') + '?')) return;
+      this.disabled = true;
+      var r = await sb.rpc('receive_by_hand', { p_ids: ids });
+      if (r.error) { $('goterr').textContent = 'Couldn’t save: ' + r.error.message; this.disabled = false; return; }
+      await refreshPhones(); go('phones', undefined, true);
+    };
+  }
   function deletePhone(id) {
     if (!confirm('Delete this phone? Only do this if you logged it by mistake.')) return;
     var qi = queue.filter(function (i) { return i.kind === 'phone' && i.row.id === id; })[0];
@@ -1446,7 +1480,7 @@
   function buildStatement(k) {
     return S.statement(k, { phones: allPhones(), batches: allBatches(), payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
   }
-  function fmtPeriod(p) { return 'Fortnight to ' + new Date(p.date + 10 * 3600000).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
+  function fmtPeriod(p) { return 'Week to ' + new Date(p.date + 10 * 3600000).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
   function priceInput(kind, phoneId, current) { return '<div class="row" style="margin-top:6px"><input type="number" inputmode="decimal" data-val="' + kind + '" data-ph="' + phoneId + '" placeholder="' + (kind === 'expected' ? 'Expected sale $' : 'Price-sheet value $') + '" value="' + (current != null ? current / 100 : '') + '"><button class="secondary small fixed" data-saveval="' + phoneId + '" data-kind="' + kind + '">Save</button></div>'; }
   function statementText(st) {
     var L = [fmtPeriod(st.period), ''];
@@ -1468,7 +1502,7 @@
     var netHtml = st.net > 0 ? '<div class="big" style="color:#8ff0ab">You pay ' + esc(pn()) + ' ' + money(st.net) + '</div>' : st.net < 0 ? '<div class="big" style="color:#ffd27a">' + esc(pn()) + ' pays you ' + money(-st.net) + '</div>' : '<div class="big">Even</div>';
     shell('<h1>Statement</h1><div class="row between" style="margin-bottom:12px"><button class="secondary small fixed" id="prevk">‹</button><b style="text-align:center">' + fmtPeriod(st.period) + '</b><button class="secondary small fixed" id="nextk">›</button></div>' +
       (noData ? '<div class="tip">The price table hasn’t loaded yet. Open this once with signal.</div>' : '') + stepUpNote() +
-      '<div class="card" style="text-align:center"><div class="muted">Net for this fortnight</div>' + netHtml + (st.missing ? '<div style="color:var(--amber);margin-top:6px">⚠ ' + st.missing + (st.missing === 1 ? ' phone needs' : ' phones need') + ' a price from you — see below</div>' : '') + '</div>' +
+      '<div class="card" style="text-align:center"><div class="muted">Net for this week</div>' + netHtml + (st.missing ? '<div style="color:var(--amber);margin-top:6px">⚠ ' + st.missing + (st.missing === 1 ? ' phone needs' : ' phones need') + ' a price from you — see below</div>' : '') + '</div>' +
       '<h2>You owe ' + esc(pn()) + ' · damaged phones</h2>' + (st.damaged.length ? st.damaged.map(function (d) {
         return '<div class="card"><div class="row between"><b>' + d.lines.length + ' phones</b><span class="muted fixed">received ' + fmtDate(d.batch.received_at) + '</span></div>' + d.lines.map(function (l) {
           var ph = l.phone;
@@ -1478,13 +1512,13 @@
         }).join('') +
           '<div class="row between" style="margin-top:10px"><span>Reimburse what he paid</span><b class="fixed">' + money(d.reimburse) + '</b></div><div class="row between"><span>Fees</span><b class="fixed">' + money(d.fees) + '</b></div>' +
           '<div class="row between"><span>Already paid</span><b class="fixed">−' + money(d.paid) + '</b></div><div class="row between"><b>Still to pay</b><b class="fixed">' + money(d.remaining) + '</b></div></div>';
-      }).join('') : '<div class="empty">No damaged shipments received in this fortnight.</div>') +
+      }).join('') : '<div class="empty">No damaged phones received this week.</div>') +
       '<h2>' + esc(pn()) + ' owes you · mint phones</h2>' + (st.mint.length ? '<div class="card">' + st.mint.map(function (l) {
         var ph = l.phone;
         return '<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="row between"><span>' + esc(ph.model) + (ph.storage_gb ? ' ' + storageText(ph.storage_gb) : '') + '</span><b class="fixed">' + (l.fee === null ? '—' : money(l.fee)) + '</b></div>' +
           '<div class="muted">Paid ' + money(ph.price_paid_cents) + ' · price sheet ' + (l.sheet === null ? '<span style="color:var(--amber)">needs a price</span>' : money(l.sheet)) + (l.spread === null ? '' : ' · spread ' + money(l.spread)) + '</div>' +
           (l.needsPrice || (valuationMap()[ph.id] || {}).sheet_price_cents != null ? priceInput('sheet', ph.id, (valuationMap()[ph.id] || {}).sheet_price_cents) : '') + '</div>';
-      }).join('') + '<div class="row between" style="margin-top:10px"><b>Commission owed</b><b class="fixed">' + money(st.declanOwes) + '</b></div></div>' : '<div class="empty">No mint phones logged in this fortnight.</div>') +
+      }).join('') + '<div class="row between" style="margin-top:10px"><b>Commission owed</b><b class="fixed">' + money(st.declanOwes) + '</b></div></div>' : '<div class="empty">No mint phones logged this week.</div>') +
       '<div class="gap"></div><button id="copy">Copy statement</button><div class="gap"></div><button class="secondary" id="rates">Change rates</button>');
     $('prevk').onclick = function () { stmtK--; go('ostatement', undefined, true); };
     $('nextk').onclick = function () { stmtK++; go('ostatement', undefined, true); };

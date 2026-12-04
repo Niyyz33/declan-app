@@ -3,13 +3,12 @@ const assert = require('assert');
 const S = require('./statement.js');
 const AEST = (y, m, d, h = 0, mi = 0) => Date.UTC(y, m - 1, d, h - 10, mi); // a Brisbane wall-clock time
 
-// ---- fortnightly periods: statement Sundays 20 Sep, 4 Oct, 18 Oct, 1 Nov, 15 Nov, 29 Nov, 13 Dec
+// ---- weekly periods: every Sunday from 6 Sep 2026
 const ds = (k) => new Date(S.period(k).date + 10 * 3600000).toISOString().slice(0, 10);
-assert.deepStrictEqual([1, 2, 3, 4, 5, 6, 7].map(ds), ['2026-09-20', '2026-10-04', '2026-10-18', '2026-11-01', '2026-11-15', '2026-11-29', '2026-12-13']);
-assert.strictEqual(S.currentPeriodIndex(AEST(2026, 11, 3, 20)), 5, '3 Nov belongs to the 15 Nov statement');
-assert.strictEqual(S.currentPeriodIndex(AEST(2026, 11, 1, 23, 59)), 4, 'a phone logged ON the statement day is in that statement');
-assert.strictEqual(S.currentPeriodIndex(AEST(2026, 11, 2, 0, 1)), 5, 'the next day starts the next fortnight');
-assert.strictEqual(S.currentPeriodIndex(AEST(2026, 12, 5, 12)), 7, '5 Dec (launch) is in the 13 Dec statement');
+assert.deepStrictEqual([1, 2, 12, 13].map(ds), ['2026-09-13', '2026-09-20', '2026-11-29', '2026-12-06']);
+assert.strictEqual(S.currentPeriodIndex(AEST(2026, 12, 4, 15)), 13, '4 Dec belongs to the 6 Dec statement');
+assert.strictEqual(S.currentPeriodIndex(AEST(2026, 11, 29, 23, 59)), 12, 'a phone logged ON the statement day is in that statement');
+assert.strictEqual(S.currentPeriodIndex(AEST(2026, 11, 30, 0, 1)), 13, 'the next day starts the next week');
 
 // ---- made-up price table + chart
 const ff = [{ model: 'Phone A', storage_gb: 128, ff_price_cents: 30000, multiplier: 1.0 }, { model: 'Phone A', storage_gb: 256, ff_price_cents: 32000, multiplier: 1.0 }, { model: 'Phone B', storage_gb: 128, ff_price_cents: 60000, multiplier: 0.9 }, { model: 'Phone C', storage_gb: 128, ff_price_cents: 10000, multiplier: 0.9 }];
@@ -57,20 +56,20 @@ assert.strictEqual(S.mintCommission(null, bands), null);
 // ---- a whole statement, with netting and a manual price
 const b1 = { id: 'b1', received_at: new Date(AEST(2026, 12, 9, 12)).toISOString() }, b2 = { id: 'b2', received_at: new Date(AEST(2026, 12, 20, 12)).toISOString() };
 const d1 = ph({ id: 'd1', batch_id: 'b1' }), d2 = ph({ id: 'd2', batch_id: 'b1', model: 'Uncovered' });
-const m1 = ph({ id: 'm1', type: 'mint', price_paid_cents: 24000 }), m2 = ph({ id: 'm2', type: 'mint', model: 'Uncovered', price_paid_cents: 15000, bought_at: new Date(AEST(2026, 12, 8, 9)).toISOString() });
+const m1 = ph({ id: 'm1', type: 'mint', price_paid_cents: 24000, bought_at: new Date(AEST(2026, 12, 7, 9)).toISOString() }), m2 = ph({ id: 'm2', type: 'mint', model: 'Uncovered', price_paid_cents: 15000, bought_at: new Date(AEST(2026, 12, 8, 9)).toISOString() });
 const old = ph({ id: 'old', type: 'mint', bought_at: new Date(AEST(2026, 11, 20, 9)).toISOString() }), d3 = ph({ id: 'd3', batch_id: 'b2' });
 const ctx = { phones: [d1, d2, m1, m2, old, d3], batches: [b1, b2], payments: [{ batch_id: 'b1', paid_on_ship_cents: 6000, paid_on_arrival_cents: 0 }], valuations: { d2: { expected_sale_cents: 20000 }, m2: { sheet_price_cents: 40000 } }, ff, deds, bands, settings: st };
-const s = S.statement(7, ctx); // the 13 Dec statement
-assert.strictEqual(s.mint.length, 2, 'only mint phones bought in the fortnight');
+const s = S.statement(14, ctx); // the 13 Dec statement (week)
+assert.strictEqual(s.mint.length, 2, 'only mint phones bought in the week');
 assert.strictEqual(s.mint.find((l) => l.phone.id === 'm1').spread, 6000, 'sheet 300 - paid 240');
 assert.strictEqual(s.mint.find((l) => l.phone.id === 'm1').fee, 3000);
 assert.strictEqual(s.mint.find((l) => l.phone.id === 'm2').fee, 7000, 'manual sheet price 400 - 150 = 250 spread');
 // the spread is the price-sheet value minus what was paid. Deductions typed on the phone never change it (they can be edited by whoever logs it)
-const mw = ph({ id: 'mw', type: 'mint', price_paid_cents: 17000, total_deductions_cents: 7000 });
-const sw = S.statement(7, Object.assign({}, ctx, { phones: [mw] }));
+const mw = ph({ id: 'mw', type: 'mint', price_paid_cents: 17000, total_deductions_cents: 7000, bought_at: new Date(AEST(2026, 12, 7, 9)).toISOString() });
+const sw = S.statement(14, Object.assign({}, ctx, { phones: [mw] }));
 assert.strictEqual(sw.mint[0].sheet, 30000);
 assert.strictEqual(sw.mint[0].spread, 13000, '300 - paid 170, deductions ignored');
-assert.strictEqual(s.damaged.length, 1, 'only batches received in the fortnight');
+assert.strictEqual(s.damaged.length, 1, 'only batches received in the week');
 const dl = s.damaged[0];
 assert.strictEqual(dl.reimburse, 20000);
 assert.strictEqual(dl.fees, 5000 + (3000 + 1000), 'd1 $50 + d2 ($30 + 10% of $100 manual)');
@@ -79,9 +78,9 @@ assert.strictEqual(dl.remaining, 23000, 'minus the $60 already paid');
 assert.strictEqual(s.declanOwes, 10000);
 assert.strictEqual(s.net, 23000 - 10000, 'Ethan pays Declan the difference');
 assert.strictEqual(s.missing, 0);
-assert.strictEqual(S.statement(7, Object.assign({}, ctx, { valuations: {} })).missing, 2, 'uncovered phones are flagged as needing a price');
-assert.strictEqual(S.statement(8, ctx).damaged.length, 1, 'b2 (20 Dec) lands in the 27 Dec statement');
-const flat = S.statement(7, Object.assign({}, ctx, { valuations: {}, settings: { flat_cents: 3000, pct: 0 } }));
+assert.strictEqual(S.statement(14, Object.assign({}, ctx, { valuations: {} })).missing, 2, 'uncovered phones are flagged as needing a price');
+assert.strictEqual(S.statement(15, ctx).damaged.length, 1, 'b2 (20 Dec) lands in the week ending 20 Dec');
+const flat = S.statement(14, Object.assign({}, ctx, { valuations: {}, settings: { flat_cents: 3000, pct: 0 } }));
 assert.strictEqual(flat.damaged[0].fees, 6000, 'two phones x $30');
 assert.strictEqual(flat.damaged[0].remaining, 20000 + 6000 - 6000, 'reimburse + fees - already paid');
 assert.strictEqual(flat.damaged[0].lines.every((l) => !l.needsPrice && l.expected === null), true);

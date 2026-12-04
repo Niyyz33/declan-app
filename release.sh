@@ -5,6 +5,7 @@ set -e
 cd "$(dirname "$0")"
 node deductions.test.js
 node va-core.test.js
+node statement.test.js
 node --check app.js && node --check sw.js && node --check va.js
 V="$(date +%Y.%m.%d.%H%M)"
 sed -i '' "s/APP_VERSION: '[^']*'/APP_VERSION: '$V'/" config.js
