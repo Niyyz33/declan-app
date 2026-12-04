@@ -1,0 +1,13 @@
+{
+  "name": "Cash for Phones HQ",
+  "short_name": "C4P HQ",
+  "start_url": "hq.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a0a0b",
+  "theme_color": "#0a0a0b",
+  "icons": [
+    { "src": "icons/hq-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/hq-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
