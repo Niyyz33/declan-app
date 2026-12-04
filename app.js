@@ -1216,6 +1216,7 @@
         return '<div class="card phonecard"><div class="top"><div><div class="name">' + esc(p.model) + (p.storage_gb ? ' ' + storageText(p.storage_gb) : '') + '</div><div class="meta">' + esc(p.colour || '') + (p.colour ? ' · ' : '') + fmtDate(p.bought_at) + '</div></div><span class="pill ' + p.type + '">' + p.type + '</span></div>' +
           '<div class="money"><span>Paid ' + money(p.price_paid_cents) + '</span><span class="muted">Quote ' + money(p.quoted_min_cents) + (p.quoted_max_cents !== p.quoted_min_cents ? '–' + money(p.quoted_max_cents) : '') + '</span></div>' +
           (p.total_deductions_cents ? '<div class="muted">Deductions ' + money(p.total_deductions_cents) + '</div>' : '') +
+          damageLine(p) +
           '<div style="margin-top:10px"><span class="pill ' + st[0] + '">' + st[1] + '</span>' + (overLimit(p) ? ' <span class="pill damaged">⚠ Over limit</span>' : '') + (p._failed ? ' <span class="err">couldn’t send</span>' : p._pending ? ' <span class="muted">waiting to send</span>' : '') + (track ? ' <span class="muted">· Tracking ' + esc(track) + '</span>' : '') + '</div>' +
           (p.type === 'mint' && p.sold_price_cents != null ? '<div style="margin-top:8px"><b>Sold for ' + money(p.sold_price_cents) + '</b> <span class="muted">· ' + (p.sold_price_cents - p.price_paid_cents >= 0 ? '+' : '') + money(p.sold_price_cents - p.price_paid_cents) + ' on what you paid</span>' + (priceFor(p) ? '<div class="muted">Recommended list was ' + money(priceFor(p).list_cents) + ' · ' + (p.sold_price_cents - priceFor(p).list_cents >= 0 ? '+' : '') + money(p.sold_price_cents - priceFor(p).list_cents) + '</div>' : '') + '</div>' : '') +
           (!isOwner() && p.type === 'mint' && !p._failed ? '<div class="acts"><button class="small" data-sold="' + p.id + '">' + (p.sold_price_cents != null ? 'Change sale price' : '💰 Mark sold') + '</button>' + (p.sold_price_cents == null ? '<button class="secondary small" data-fb="' + p.id + '">📋 Facebook description</button>' : '') + (canEdit && p.sold_price_cents == null ? '<button class="secondary small" data-edit="' + p.id + '">Edit</button><button class="secondary small" data-del="' + p.id + '" style="color:var(--red)">Delete</button>' : '') + '</div>'
@@ -1230,6 +1231,12 @@
     bindPhotoButtons();
     if (isOwner()) bindReceive();
   };
+  // the damage exactly as it was logged, plus battery health and any note
+  function damageLine(p) {
+    var d = (p.issues || []).slice(), batt = typeof p.battery_pct === 'number' && p.battery_pct > 1 ? 'Battery ' + p.battery_pct + '%' : '';
+    var text = d.length ? '<b>Damage:</b> ' + esc(d.join(', ')) : p.type === 'damaged' ? '<b>Damage:</b> none ticked' : '';
+    return (text || batt || p.notes ? '<div style="margin-top:8px">' + [text, batt].filter(Boolean).join(text && batt ? ' · ' : '') + (p.notes ? '<div class="muted">Note: ' + esc(p.notes) + '</div>' : '') + '</div>' : '');
+  }
   // ---- Ethan: what every partner is holding right now (not just the partner picked above)
   function phoneName(p) { return p.model + (p.storage_gb ? ' ' + storageText(p.storage_gb) : ''); }
   function stockCard() {
