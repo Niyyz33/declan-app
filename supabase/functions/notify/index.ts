@@ -173,7 +173,7 @@ Deno.serve(async (req: Request) => {
           issues: (ph.issues ?? []).join(', '), purchase_cost_cents: ph.price_paid_cents + fee, purchased_at: ph.bought_at,
           notes: `From ${from}: paid $${ph.price_paid_cents / 100} + $${fee / 100} fee`, status: 'in_stock',
         };
-        const res = await fetch(`${syncUrl}/inventory_items`, { method: 'POST', headers: { apikey: syncKey, Authorization: `Bearer ${syncKey}`, 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: JSON.stringify(row) });
+        const res = await fetch(`${syncUrl}/inventory_items`, { method: 'POST', headers: { apikey: syncKey, Authorization: `Bearer ${syncKey}`, 'Content-Type': 'application/json', Prefer: 'resolution=ignore-duplicates,return=minimal', 'x-c4p-key': Deno.env.get('APP_SYNC_SECRET') ?? '' }, body: JSON.stringify(row) });
         if (res.ok) { await db.from('partner_phone_pushes').insert({ phone_id: ph.id }); toInventory++; }
         else console.error('inventory push failed', res.status, (await res.text()).slice(0, 200));
       }
