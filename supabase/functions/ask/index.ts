@@ -22,7 +22,7 @@ Deno.serve(async (req: Request) => {
   const { data: auth } = await db.auth.getUser(token);
   if (!auth?.user) return json({ error: 'Not signed in' }, 401);
 
-  const { data: me } = await db.from('partners').select('id,name,role,city_name').eq('id', auth.user.id).maybeSingle();
+  const { data: me } = await db.from('partners').select('id,name,role,city_name,meet_location').eq('id', auth.user.id).maybeSingle();
   if (!me || !['partner', 'owner'].includes(me.role)) return json({ error: 'Not allowed' }, 403);
   const isOwner = me.role === 'owner';
 
@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
       output_config: { effort: 'low' },
       system: [
         { type: 'text', text: kb.body, cache_control: { type: 'ephemeral' } },
-        { type: 'text', text: 'The partner asking is ' + first + ' (' + (me.city_name || 'unknown city') + '). Answer in plain text. Keep it short: lead with the answer in the first sentence, then at most 4 short numbered steps if needed, under about 80 words in total. Do not repeat the question or add tips nobody asked for. No tables, no headings, no markdown symbols.' },
+        { type: 'text', text: 'The partner asking is ' + first + ' (' + (me.city_name || 'unknown city') + '). Their usual meeting spot is ' + (me.meet_location || 'not saved, so say [your meeting spot]') + '. Answer in plain text. Keep it short: lead with the answer in the first sentence, then at most 4 short numbered steps if needed, under about 80 words in total. Do not repeat the question or add tips nobody asked for. No tables, no headings, no markdown symbols.' },
       ],
       messages,
     });
