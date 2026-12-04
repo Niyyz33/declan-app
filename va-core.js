@@ -97,6 +97,8 @@
       { l: 'Tomorrow instead', t: 'Happy to do tomorrow instead. What time works for you?', note: 'They cannot do today.' },
       { l: 'Tomorrow is busy', t: 'No worries mostly busy tomorrow, does a time today work for you?', note: 'They ask for a day that is full.' },
       { l: 'They ask for another spot', t: 'Sorry, but all my customers always come to me as I have many meetups at my spot, so I need to be available for everyone, and it’s just the way we have always done it', note: 'Then offer another time.' } ] },
+    { group: 'Questions', items: [
+      { l: 'Do you have a shop?', t: 'No, we don’t have an upfront shop. ${spot} is purely a meeting point where we meet all our customers 🙂', need: ['spot'], note: 'They ask if there is a store or shopfront.' } ] },
     { group: 'Number', items: [
       { l: 'Ask for their number', t: 'what was your contact number for this booking?', note: 'After a time is agreed. Needed before every booking.' } ] },
     { group: 'Booked', items: [
