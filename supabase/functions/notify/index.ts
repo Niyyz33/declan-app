@@ -197,6 +197,18 @@ Deno.serve(async (req: Request) => {
   let reminders = 0;
   const { data: due } = await db.from('owner_reminders').select('*').is('sent_at', null).lte('remind_at', new Date(now).toISOString()).limit(20);
   for (const r of due ?? []) {
+    if (r.to_partner) {
+      // A one-off note to a partner: AT MOST ONCE. It is ticked off first; only the run that ticked it may send, and only to
+      // their newest phone sign-up, so an old sign-up can't make it arrive twice. Over a day late = not sent.
+      const { data: claimed, error } = await db.from('owner_reminders').update({ sent_at: new Date().toISOString() }).eq('id', r.id).is('sent_at', null).select('id');
+      if (error || !claimed?.length || now - new Date(r.remind_at).getTime() > 86400000) continue;
+      const { data: newest } = await db.from('push_subscriptions').select('*').eq('user_id', r.to_partner).order('created_at', { ascending: false }).limit(1);
+      for (const s of newest ?? []) {
+        try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title: r.title, body: r.body, url: './', tag: 'rem-' + r.id })); reminders++; }
+        catch (e) { console.error('partner reminder failed', r.id, (e as { statusCode?: number }).statusCode); }
+      }
+      continue;
+    }
     const n = await sendOwners({ title: r.title, body: r.body, url: './', tag: 'rem-' + r.id });
     // only ticked off once it actually reached a phone; given up on after a day so it can't hang around
     if (n || now - new Date(r.remind_at).getTime() > 86400000) { await db.from('owner_reminders').update({ sent_at: new Date().toISOString() }).eq('id', r.id); reminders += n; }
