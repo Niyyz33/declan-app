@@ -193,6 +193,14 @@ Deno.serve(async (req: Request) => {
       }
     }
   }
+  // 2e. Ethan's own reminders (owner_reminders): due ones go to his phone, once
+  let reminders = 0;
+  const { data: due } = await db.from('owner_reminders').select('*').is('sent_at', null).lte('remind_at', new Date(now).toISOString()).limit(20);
+  for (const r of due ?? []) {
+    const n = await sendOwners({ title: r.title, body: r.body, url: './', tag: 'rem-' + r.id });
+    // only ticked off once it actually reached a phone; given up on after a day so it can't hang around
+    if (n || now - new Date(r.remind_at).getTime() > 86400000) { await db.from('owner_reminders').update({ sent_at: new Date().toISOString() }).eq('id', r.id); reminders += n; }
+  }
   // 3. shipping: Ethan sent the label -> tell Declan; Declan posted it -> tell Ethan
   let ship = 0;
   const count = async (batchId: string) => (await db.from('partner_phones').select('id', { count: 'exact', head: true }).eq('batch_id', batchId)).count ?? 0;
@@ -269,5 +277,5 @@ Deno.serve(async (req: Request) => {
       await db.from('partners').update({ avail_asked_on: today }).eq('id', p.id);
     }
   }
-  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, toInventory, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
+  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, toInventory, reminders, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
 });
