@@ -58,9 +58,11 @@ const b1 = { id: 'b1', received_at: new Date(AEST(2026, 12, 9, 12)).toISOString(
 const d1 = ph({ id: 'd1', batch_id: 'b1' }), d2 = ph({ id: 'd2', batch_id: 'b1', model: 'Uncovered' });
 const m1 = ph({ id: 'm1', type: 'mint', price_paid_cents: 24000, bought_at: new Date(AEST(2026, 12, 7, 9)).toISOString() }), m2 = ph({ id: 'm2', type: 'mint', model: 'Uncovered', price_paid_cents: 15000, bought_at: new Date(AEST(2026, 12, 8, 9)).toISOString() });
 const old = ph({ id: 'old', type: 'mint', bought_at: new Date(AEST(2026, 11, 20, 9)).toISOString() }), d3 = ph({ id: 'd3', batch_id: 'b2' });
-const ctx = { phones: [d1, d2, m1, m2, old, d3], batches: [b1, b2], payments: [{ batch_id: 'b1', paid_on_ship_cents: 6000, paid_on_arrival_cents: 0 }], valuations: { d2: { expected_sale_cents: 20000 }, m2: { sheet_price_cents: 40000 } }, ff, deds, bands, settings: st };
+const ctx = { settled: { old: { fee_cents: 4500 } }, phones: [d1, d2, m1, m2, old, d3], batches: [b1, b2], payments: [{ batch_id: 'b1', paid_on_ship_cents: 6000, paid_on_arrival_cents: 0 }], valuations: { d2: { expected_sale_cents: 20000 }, m2: { sheet_price_cents: 40000 } }, ff, deds, bands, settings: st };
 const s = S.statement(14, ctx); // the 13 Dec statement (week)
-assert.strictEqual(s.mint.length, 2, 'only mint phones bought in the week');
+assert.strictEqual(s.mint.length, 2, 'unpaid mint phones only');
+assert.strictEqual(s.paidMint.length, 1, 'a paid one is listed separately');
+assert.strictEqual(S.statement(14, Object.assign({}, ctx, { settled: {} })).mint.length, 3, 'an unpaid phone from an earlier week stays on');
 assert.strictEqual(s.mint.find((l) => l.phone.id === 'm1').spread, 6000, 'sheet 300 - paid 240');
 assert.strictEqual(s.mint.find((l) => l.phone.id === 'm1').fee, 3000);
 assert.strictEqual(s.mint.find((l) => l.phone.id === 'm2').fee, 7000, 'manual sheet price 400 - 150 = 250 spread');
@@ -69,7 +71,7 @@ const mw = ph({ id: 'mw', type: 'mint', price_paid_cents: 17000, total_deduction
 const sw = S.statement(14, Object.assign({}, ctx, { phones: [mw] }));
 assert.strictEqual(sw.mint[0].sheet, 30000);
 assert.strictEqual(sw.mint[0].spread, 13000, '300 - paid 170, deductions ignored');
-assert.strictEqual(s.damaged.length, 1, 'only batches received in the week');
+assert.strictEqual(s.damaged.length, 1, 'a batch received later is not on yet');
 const dl = s.damaged[0];
 assert.strictEqual(dl.reimburse, 20000);
 assert.strictEqual(dl.fees, 5000 + (3000 + 1000), 'd1 $50 + d2 ($30 + 10% of $100 manual)');
@@ -79,7 +81,7 @@ assert.strictEqual(s.declanOwes, 10000);
 assert.strictEqual(s.net, 23000 - 10000, 'Ethan pays Declan the difference');
 assert.strictEqual(s.missing, 0);
 assert.strictEqual(S.statement(14, Object.assign({}, ctx, { valuations: {} })).missing, 2, 'uncovered phones are flagged as needing a price');
-assert.strictEqual(S.statement(15, ctx).damaged.length, 1, 'b2 (20 Dec) lands in the week ending 20 Dec');
+assert.strictEqual(S.statement(15, ctx).damaged.length, 2, 'b2 lands in the week ending 20 Dec; b1 is still unpaid so it stays');
 const flat = S.statement(14, Object.assign({}, ctx, { valuations: {}, settings: { flat_cents: 3000, pct: 0 } }));
 assert.strictEqual(flat.damaged[0].fees, 6000, 'two phones x $30');
 assert.strictEqual(flat.damaged[0].remaining, 20000 + 6000 - 6000, 'reimburse + fees - already paid');

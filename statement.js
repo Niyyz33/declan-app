@@ -1,4 +1,4 @@
-// Weekly statement maths for Ethan's side. Pure logic (no browser needed) so it can be tested.
+// Weekly statement maths. Anything not yet paid stays on the statement until it is for Ethan's side. Pure logic (no browser needed) so it can be tested.
 // All numbers (price chart, commission bands, fee settings) are passed in from the database, never hard-coded here.
 //  - DAMAGED phones: Ethan reimburses what Declan paid, plus a fee = flat + pct% of expected profit
 //    (expected profit = expected sale price - price paid, never below 0). Optional per-phone cap on the fee.
@@ -88,11 +88,12 @@
   // Build one statement. ctx: {phones, batches, payments, valuations:{phone_id:{expected_sale_cents,sheet_price_cents}}, ff, deds, bands, settings}
   function statement(k, ctx) {
     var p = period(k), val = ctx.valuations || {};
-    var mint = [], damaged = [], ords = monthOrdinals(ctx.phones || []);
+    var mint = [], paidMint = [], damaged = [], ords = monthOrdinals(ctx.phones || []), done = ctx.settled || {};
     (ctx.phones || []).forEach(function (ph) {
       if (ph.type === 'mint') {
         var t = new Date(ph.bought_at).getTime();
-        if (t < p.start || t >= p.end) return;
+        if (t >= p.end) return;
+        if (done[ph.id]) { paidMint.push({ phone: ph, fee: done[ph.id].fee_cents }); return; } // already paid
         var v = val[ph.id] || {}, sheet = v.sheet_price_cents != null ? v.sheet_price_cents : sheetPrice(ph, ctx.ff);
         var spread = sheet === null ? null : sheet - ph.price_paid_cents, fee = mintCommission(spread, ctx.bands);
         mint.push({ phone: ph, sheet: sheet, spread: spread, fee: fee, needsPrice: sheet === null });
@@ -101,7 +102,7 @@
     (ctx.batches || []).forEach(function (b) {
       if (!b.received_at) return;
       var t = new Date(b.received_at).getTime();
-      if (t < p.start || t >= p.end) return;
+      if (t >= p.end) return;
       var phones = (ctx.phones || []).filter(function (ph) { return ph.batch_id === b.id; });
       var lines = phones.map(function (ph) {
         var v = val[ph.id] || {}, usePct = !!(ctx.settings && ctx.settings.pct), exp = !usePct ? null : v.expected_sale_cents != null ? v.expected_sale_cents : expectedSale(ph, ctx.ff, ctx.deds);
@@ -111,12 +112,13 @@
       var pay = (ctx.payments || []).filter(function (x) { return x.batch_id === b.id; })[0] || {};
       var reimburse = lines.reduce(function (a, l) { return a + l.phone.price_paid_cents; }, 0), fees = lines.reduce(function (a, l) { return a + l.fee; }, 0);
       var paid = (pay.paid_on_ship_cents || 0) + (pay.paid_on_arrival_cents || 0);
+      if (t < p.start && reimburse + fees - paid === 0) return; // an older lot that is fully paid drops off
       damaged.push({ batch: b, lines: lines, reimburse: reimburse, fees: fees, owed: reimburse + fees, paid: paid, remaining: reimburse + fees - paid });
     });
     var declanOwes = mint.reduce(function (a, l) { return a + (l.fee || 0); }, 0);
     var ethanOwes = damaged.reduce(function (a, d) { return a + d.remaining; }, 0);
     var missing = mint.filter(function (l) { return l.needsPrice; }).length + damaged.reduce(function (a, d) { return a + d.lines.filter(function (l) { return l.needsPrice; }).length; }, 0);
-    return { period: p, mint: mint, damaged: damaged, declanOwes: declanOwes, ethanOwes: ethanOwes, net: ethanOwes - declanOwes, missing: missing };
+    return { period: p, mint: mint, paidMint: paidMint, damaged: damaged, declanOwes: declanOwes, ethanOwes: ethanOwes, net: ethanOwes - declanOwes, missing: missing };
   }
 
   var api = { monthOrdinals: monthOrdinals, period: period, currentPeriodIndex: currentPeriodIndex, expectedSale: expectedSale, sheetPrice: sheetPrice, damagedFee: damagedFee, mintCommission: mintCommission, statement: statement, chartDeductions: chartDeductions };

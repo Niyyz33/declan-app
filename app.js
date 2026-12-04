@@ -38,6 +38,7 @@
   var profile = load('profile', { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '', signed_off_at: null, avail_on: false, avail_start: null, avail_end: null, meet: '', ship: {}, tested: null });
   var meetups = load('meetups', []);
   var payments = load('payments', []);
+  var mintSettled = load('mintsettled', []);
   var ownerData = load('ownerdata', { ff: [], bands: [], settings: {}, valuations: [] });
   var S = window.Statement;
   var partnersList = load('partners', []);
@@ -70,7 +71,7 @@
   function fmtDate(iso) { var d = new Date(iso); return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); }
   function persistDraft() { save('draft', draft); }
   // On logout, forget the previous person's saved data so the next login on this phone starts clean.
-  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'avail', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread'].forEach(function (k) { save(k, null); }); askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; meetups = []; settings = {}; partnersList = []; lastSync = null; }
+  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'avail', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread'].forEach(function (k) { save(k, null); }); askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; meetups = []; settings = {}; partnersList = []; lastSync = null; }
   // The version stamp is year.month.day.hhmm (e.g. 2026.11.03.2013) — show it as a plain "Updated 3 Nov, 8:13 pm".
   function versionText(v) {
     var m = /^(\d{4})\.(\d\d)\.(\d\d)\.(\d\d)(\d\d)$/.exec(v || '');
@@ -567,6 +568,7 @@
       if (b && !b.error) { serverBatches = b.data; save('batches', serverBatches); }
       if (isOwner()) {
         var pm = await sb.from('batch_payments').select('*'); if (pm && !pm.error) { payments = pm.data; save('payments', payments); }
+        var ms = await sb.from('mint_settled').select('*'); if (ms && !ms.error) { mintSettled = ms.data; save('mintsettled', mintSettled); }
         var ep = await sb.from('expected_prices').select('*'), cb = await sb.from('commission_bands').select('*').order('band_no'), os = await sb.from('owner_settings').select('*'), pv = await sb.from('phone_valuations').select('*');
         if (ep && !ep.error && cb && !cb.error && os && !os.error && pv && !pv.error) { var so = {}; os.data.forEach(function (x) { so[x.key] = x.value; }); ownerData = { ff: ep.data, bands: cb.data, settings: so, valuations: pv.data }; save('ownerdata', ownerData); }
       }
@@ -1012,9 +1014,9 @@
     var override = draft.dedTotal !== '' ? dollarsToCents(draft.dedTotal) : null;
     return { lines: lines, sum: sum, total: override === null ? sum : override, overridden: override !== null };
   }
-  function overLimit(p) { return typeof p.quoted_max_cents === 'number' && p.price_paid_cents > Math.max(0, p.quoted_max_cents - (p.total_deductions_cents || 0)); }
-  // The most Declan may pay: the top of the quote minus the deductions. Never below $0.
-  function maxPay(q, total) { return q ? Math.max(0, q.max - total) : null; }
+  function overLimit(p) { return typeof p.quoted_max_cents === 'number' && p.price_paid_cents > p.quoted_max_cents; }
+  // The limit is the top of the quote. Deductions are a guide for the price, not a firm cap.
+  function maxPay(q) { return q ? q.max : null; }
   function renderSummary() {
     var t = totals(), q = parseQuote(draft.quote), suggestType = D.suggestType({ faults: selectedFaults(), lensesCracked: draft.lensesCracked, lensesExposed: draft.lensesExposed });
     if (!draft.typeTouched) draft.type = suggestType;
@@ -1056,7 +1058,7 @@
     var cap = maxPay(q, t.total), paid = dollarsToCents(draft.paid);
     refreshCommission(t);
     var warn = $('capwarn');
-    if (warn) warn.innerHTML = (cap !== null && paid !== null && paid > cap) ? '<div class="err">This is ' + money(paid - cap) + ' over the limit (' + money(cap) + ' = top of the quote minus deductions). You can still save it — Ethan will see it flagged.</div>' : '';
+    if (warn) warn.innerHTML = (cap !== null && paid !== null && paid > cap) ? '<div class="err">This is ' + money(paid - cap) + ' over the top of the quote (' + money(cap) + '). You can still save it — Ethan will see it flagged.</div>' : '';
   }
 
   // For a mint phone: show Declan the commission this phone adds to his statement, worked out by the database (he never sees the price sheet)
@@ -1194,7 +1196,7 @@
   // ---------- my phones ----------
   var phoneFilter = 'all', phoneSearch = '';
   function statusLabel(p) {
-    if (p.type === 'mint' && p.status === 'bought') return p.sold_price_cents != null ? ['received', '✓ Sold'] : ['kept', 'With you'];
+    if (p.type === 'mint' && p.status === 'bought') return p.sold_price_cents != null ? ['received', '✓ Sold'] : ['kept', isStaff() ? 'With ' + String((partnerById(p.partner_id) || { name: 'partner' }).name).split(' ')[0] : 'With you'];
     if (p.batch_id && p.status === 'bought') { var b = allBatches().filter(function (x) { return x.id === p.batch_id; })[0]; if (b) return STAGE_TEXT[batchStage(b)]; }
     return { bought: ['bought', 'Bought'], shipped: ['shipped', '📦 Shipped'], received: ['received', '✓ Received'] }[p.status] || ['bought', p.status];
   }
@@ -1438,8 +1440,7 @@
         : '<div class="muted" style="margin-top:6px">Tracking ' + esc(b.tracking_number || '') + ' · received ' + fmtDate(b.received_at) + '</div>';
       return '<div class="card"><div class="row between"><b>' + ph.length + ' phones · ' + money(total) + ' paid by ' + esc(pn()) + '</b><span class="pill ' + t[0] + ' fixed">' + t[1] + '</span></div>' +
         '<div class="muted" style="margin:6px 0">' + ph.map(function (p) { return esc(p.model) + (p.storage_gb ? ' ' + storageText(p.storage_gb) : ''); }).join(' · ') + '</div>' + action +
-        '<h2 style="margin-top:18px">What you’ve paid</h2><div class="row"><div><label>On shipping ($)</label><input type="number" inputmode="decimal" data-pship="' + b.id + '" value="' + (pay.paid_on_ship_cents != null ? pay.paid_on_ship_cents / 100 : '') + '"></div>' +
-        '<div><label>On arrival ($)</label><input type="number" inputmode="decimal" data-parr="' + b.id + '" value="' + (pay.paid_on_arrival_cents != null ? pay.paid_on_arrival_cents / 100 : '') + '"></div></div><div class="gap"></div><button class="secondary" data-savepay="' + b.id + '">Save payments</button><div class="err" data-err="' + b.id + '"></div></div>';
+        '<label style="margin-top:14px">What you’ve paid ' + esc(pn()) + ' for this lot ($)</label><input type="number" inputmode="decimal" data-parr="' + b.id + '" value="' + (((pay.paid_on_ship_cents || 0) + (pay.paid_on_arrival_cents || 0)) / 100 || '') + '"><div class="muted" style="margin-top:4px">Owed for this lot: ' + money(total + ph.length * ownerSettings().flat_cents) + ' (what ' + esc(pn()) + ' paid plus the fee per phone)</div><div class="gap"></div><button class="secondary" data-savepay="' + b.id + '">Save payments</button><div class="err" data-err="' + b.id + '"></div></div>';
     }).join('') : '<div class="empty">No shipments yet. When ' + esc(pn()) + ' asks for a label it shows up here.</div>'));
     function fail(id, msg) { var e = document.querySelector('[data-err="' + id + '"]'); if (e) e.textContent = msg; }
     if ($('copyship')) $('copyship').onclick = function () { copyText(shipFromText(viewingPartner())); this.textContent = 'Copied ✓'; };
@@ -1469,9 +1470,9 @@
     });
     all('[data-savepay]').forEach(function (btn) {
       btn.onclick = async function () {
-        var id = btn.getAttribute('data-savepay'), a = dollarsToCents(document.querySelector('[data-pship="' + id + '"]').value), c = dollarsToCents(document.querySelector('[data-parr="' + id + '"]').value), old = paymentFor(id), now = new Date().toISOString();
+        var id = btn.getAttribute('data-savepay'), c = dollarsToCents(document.querySelector('[data-parr="' + id + '"]').value), now = new Date().toISOString();
         if (!navigator.onLine) { fail(id, 'You need signal to do that.'); return; }
-        var row = { batch_id: id, paid_on_ship_cents: a, paid_on_ship_at: a === null ? null : (old.paid_on_ship_cents === a && old.paid_on_ship_at ? old.paid_on_ship_at : now), paid_on_arrival_cents: c, paid_on_arrival_at: c === null ? null : (old.paid_on_arrival_cents === c && old.paid_on_arrival_at ? old.paid_on_arrival_at : now) };
+        var row = { batch_id: id, paid_on_ship_cents: null, paid_on_ship_at: null, paid_on_arrival_cents: c, paid_on_arrival_at: c === null ? null : now };
         var r = await sb.from('batch_payments').upsert(row, { onConflict: 'batch_id' });
         if (r.error) { fail(id, 'Couldn’t save: ' + r.error.message); return; }
         fail(id, ''); btn.textContent = 'Saved ✓'; await refreshPhones();
@@ -1485,7 +1486,8 @@
   function ownerSettings() { var s = ownerData.settings || {}; return { flat_cents: +s.damaged_flat_cents || 0, pct: +s.damaged_pct || 0, cap_cents: s.damaged_cap_cents ? +s.damaged_cap_cents : null, bonus_after: +s.damaged_bonus_after || 0, bonus_cents: +s.damaged_bonus_cents || 0 }; }
   function valuationMap() { var m = {}; (ownerData.valuations || []).forEach(function (v) { m[v.phone_id] = v; }); return m; }
   function buildStatement(k) {
-    return S.statement(k, { phones: allPhones(), batches: allBatches(), payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
+    var settled = {}; mintSettled.forEach(function (x) { settled[x.phone_id] = x; });
+    return S.statement(k, { settled: settled, phones: allPhones(), batches: allBatches(), payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
   }
   function fmtPeriod(p) { return 'Week to ' + new Date(p.date + 10 * 3600000).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
   function priceInput(kind, phoneId, current) { return '<div class="row" style="margin-top:6px"><input type="number" inputmode="decimal" data-val="' + kind + '" data-ph="' + phoneId + '" placeholder="' + (kind === 'expected' ? 'Expected sale $' : 'Price-sheet value $') + '" value="' + (current != null ? current / 100 : '') + '"><button class="secondary small fixed" data-saveval="' + phoneId + '" data-kind="' + kind + '">Save</button></div>'; }
@@ -1499,9 +1501,19 @@
   // "Damaged phones bought this month: 31 of 35 before the fee steps up" (this calendar month, Brisbane time).
   function stepUpNote() {
     var os = ownerSettings(); if (!os.bonus_after) return '';
-    var ords = S.monthOrdinals(allPhones()), nowKey = new Date(Date.now() + 10 * 3600000), month = nowKey.getUTCFullYear() + '-' + nowKey.getUTCMonth(), n = 0;
-    allPhones().forEach(function (p) { if (p.type === 'damaged' && ords[p.id]) { var d = new Date(new Date(p.bought_at).getTime() + 10 * 3600000); if (d.getUTCFullYear() + '-' + d.getUTCMonth() === month) n++; } });
-    return '<div class="tip">Damaged phones bought this month: <b>' + n + '</b>. ' + (n > os.bonus_after ? 'Past ' + os.bonus_after + ' — each one now pays ' + money(os.bonus_cents) + ' for the rest of the month.' : (os.bonus_after - n) + ' more until the fee steps up to ' + money(os.bonus_cents) + '.') + '</div>';
+    var keyOf = function (ms) { var d = new Date(ms + 10 * 3600000); return d.getUTCFullYear() + '-' + d.getUTCMonth(); };
+    var nameOf = function (ms) { return new Date(ms + 10 * 3600000).toLocaleDateString('en-AU', { month: 'long', timeZone: 'UTC' }); };
+    var now = Date.now(), d = new Date(now + 10 * 3600000), prev = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 10 * 3600000 - 1;
+    var count = function (ms) { return allPhones().filter(function (p) { return p.type === 'damaged' && keyOf(new Date(p.bought_at).getTime()) === keyOf(ms); }).length; };
+    var n = count(now);
+    return '<div class="tip">Damaged phones bought in ' + nameOf(now) + ': <b>' + n + '</b>. In ' + nameOf(prev) + ': <b>' + count(prev) + '</b>.<div class="muted" style="margin-top:4px">' + (n > os.bonus_after ? 'Past ' + os.bonus_after + ' this month, so each one now pays ' + money(os.bonus_cents) + '.' : (os.bonus_after - n) + ' more in ' + nameOf(now) + ' until the fee goes up to ' + money(os.bonus_cents) + '.') + '</div></div>';
+  }
+  function paidMintHtml(st) {
+    if (!st.paidMint.length) return '';
+    var total = st.paidMint.reduce(function (a, l) { return a + l.fee; }, 0);
+    return '<details class="card" style="margin-top:10px"><summary><b>Already paid · ' + st.paidMint.length + ' mint phones · ' + money(total) + '</b></summary>' + st.paidMint.map(function (l) {
+      return '<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>' + esc(l.phone.model) + (l.phone.storage_gb ? ' ' + storageText(l.phone.storage_gb) : '') + '<span class="muted"> · bought ' + fmtDate(l.phone.bought_at) + '</span></span><b class="fixed">' + money(l.fee) + ' ✓</b></div>';
+    }).join('') + '</details>';
   }
   VIEWS.ostatement = function () {
     if (stmtK === null) stmtK = S.currentPeriodIndex(Date.now());
@@ -1509,7 +1521,7 @@
     var netHtml = st.net > 0 ? '<div class="big" style="color:#8ff0ab">You pay ' + esc(pn()) + ' ' + money(st.net) + '</div>' : st.net < 0 ? '<div class="big" style="color:#ffd27a">' + esc(pn()) + ' pays you ' + money(-st.net) + '</div>' : '<div class="big">Even</div>';
     shell('<h1>Statement</h1><div class="row between" style="margin-bottom:12px"><button class="secondary small fixed" id="prevk">‹</button><b style="text-align:center">' + fmtPeriod(st.period) + '</b><button class="secondary small fixed" id="nextk">›</button></div>' +
       (noData ? '<div class="tip">The price table hasn’t loaded yet. Open this once with signal.</div>' : '') + stepUpNote() +
-      '<div class="card" style="text-align:center"><div class="muted">Net for this week</div>' + netHtml + (st.missing ? '<div style="color:var(--amber);margin-top:6px">⚠ ' + st.missing + (st.missing === 1 ? ' phone needs' : ' phones need') + ' a price from you — see below</div>' : '') + '</div>' +
+      '<div class="card" style="text-align:center"><div class="muted">Still to settle</div>' + netHtml + (st.missing ? '<div style="color:var(--amber);margin-top:6px">⚠ ' + st.missing + (st.missing === 1 ? ' phone needs' : ' phones need') + ' a price from you — see below</div>' : '') + '</div>' +
       '<h2>You owe ' + esc(pn()) + ' · damaged phones</h2>' + (st.damaged.length ? st.damaged.map(function (d) {
         return '<div class="card"><div class="row between"><b>' + d.lines.length + ' phones</b><span class="muted fixed">received ' + fmtDate(d.batch.received_at) + '</span></div>' + d.lines.map(function (l) {
           var ph = l.phone;
@@ -1519,18 +1531,31 @@
         }).join('') +
           '<div class="row between" style="margin-top:10px"><span>Reimburse what he paid</span><b class="fixed">' + money(d.reimburse) + '</b></div><div class="row between"><span>Fees</span><b class="fixed">' + money(d.fees) + '</b></div>' +
           '<div class="row between"><span>Already paid</span><b class="fixed">−' + money(d.paid) + '</b></div><div class="row between"><b>Still to pay</b><b class="fixed">' + money(d.remaining) + '</b></div></div>';
-      }).join('') : '<div class="empty">No damaged phones received this week.</div>') +
+      }).join('') : '<div class="empty">Nothing to pay for damaged phones.</div>') +
       '<h2>' + esc(pn()) + ' owes you · mint phones</h2>' + (st.mint.length ? '<div class="card">' + st.mint.map(function (l) {
         var ph = l.phone;
         return '<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div class="row between"><span>' + esc(ph.model) + (ph.storage_gb ? ' ' + storageText(ph.storage_gb) : '') + '</span><b class="fixed">' + (l.fee === null ? '—' : money(l.fee)) + '</b></div>' +
           '<div class="muted">Paid ' + money(ph.price_paid_cents) + ' · price sheet ' + (l.sheet === null ? '<span style="color:var(--amber)">needs a price</span>' : money(l.sheet)) + (l.spread === null ? '' : ' · spread ' + money(l.spread)) + '</div>' +
           (l.needsPrice || (valuationMap()[ph.id] || {}).sheet_price_cents != null ? priceInput('sheet', ph.id, (valuationMap()[ph.id] || {}).sheet_price_cents) : '') + '</div>';
-      }).join('') + '<div class="row between" style="margin-top:10px"><b>Commission owed</b><b class="fixed">' + money(st.declanOwes) + '</b></div></div>' : '<div class="empty">No mint phones logged this week.</div>') +
-      '<div class="gap"></div><button id="copy">Copy statement</button><div class="gap"></div><button class="secondary" id="rates">Change rates</button>');
+      }).join('') + '<div class="row between" style="margin-top:10px"><b>Commission owed</b><b class="fixed">' + money(st.declanOwes) + '</b></div></div>' : '<div class="empty">No commission waiting.</div>') + paidMintHtml(st) +
+      (st.net || st.declanOwes || st.ethanOwes ? '<div class="gap"></div><button id="settle">✓ Done — we’ve settled this up</button><div class="muted" style="margin-top:4px">Tap after the money has been sent. It marks everything above as paid.</div><div class="err" id="settleerr"></div>' : '') +
+      '<div class="gap"></div><button id="copy" class="secondary">Copy statement</button><div class="gap"></div><button class="secondary" id="rates">Change rates</button>');
     $('prevk').onclick = function () { stmtK--; go('ostatement', undefined, true); };
     $('nextk').onclick = function () { stmtK++; go('ostatement', undefined, true); };
     $('copy').onclick = function () { var t = statementText(st); if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { $('copy').textContent = 'Copied ✓'; }); else prompt('Copy this:', t); };
     $('rates').onclick = function () { go('orates'); };
+    if ($('settle')) $('settle').onclick = async function () {
+      if (st.mint.some(function (l) { return l.fee === null; })) { $('settleerr').textContent = 'A mint phone still needs a price first (see above).'; return; }
+      if (!navigator.onLine) { $('settleerr').textContent = 'You need signal to do that.'; return; }
+      if (!confirm((st.net > 0 ? 'Have you paid ' + pn() + ' ' + money(st.net) + '?' : st.net < 0 ? 'Has ' + pn() + ' paid you ' + money(-st.net) + '?' : 'Mark it all as settled?'))) return;
+      this.disabled = true;
+      var now = new Date().toISOString(), err = null;
+      var pays = st.damaged.filter(function (d) { return d.remaining; }).map(function (d) { var old = paymentFor(d.batch.id); return { batch_id: d.batch.id, paid_on_ship_cents: old.paid_on_ship_cents == null ? null : old.paid_on_ship_cents, paid_on_ship_at: old.paid_on_ship_at || null, paid_on_arrival_cents: (old.paid_on_arrival_cents || 0) + d.remaining, paid_on_arrival_at: now }; });
+      if (pays.length) err = (await sb.from('batch_payments').upsert(pays, { onConflict: 'batch_id' })).error;
+      if (!err && st.mint.length) err = (await sb.from('mint_settled').upsert(st.mint.map(function (l) { return { phone_id: l.phone.id, fee_cents: l.fee, settled_at: now }; }), { onConflict: 'phone_id' })).error;
+      if (err) { $('settleerr').textContent = 'Couldn’t save: ' + err.message; this.disabled = false; return; }
+      await refreshPhones(); go('ostatement', undefined, true);
+    };
     all('[data-saveval]').forEach(function (b) {
       b.onclick = async function () {
         var id = b.getAttribute('data-saveval'), kind = b.getAttribute('data-kind'), inp = document.querySelector('[data-val="' + kind + '"][data-ph="' + id + '"]'), cents = dollarsToCents(inp.value);
