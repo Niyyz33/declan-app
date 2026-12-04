@@ -82,7 +82,7 @@
   function isOwner() { return profile.role === 'owner'; }
   function isVA() { return profile.role === 'va'; }
   function isStaff() { return profile.role === 'owner' || profile.role === 'va'; } // Ethan or the VA: sees every meetup for the partners in scope
-  function homeView() { return isOwner() ? 'omeetups' : isVA() ? 'vaprice' : 'home'; }
+  function homeView() { return isOwner() ? 'otoday' : isVA() ? 'vaprice' : 'home'; }
   // ---- what a damaged phone pays, and how close to the step-up ($30 -> $35) ----
   function feeCard() {
     if (isOwner() || !session) return '';
@@ -232,7 +232,7 @@
       var r = await sb.from('partner_availability').select('partner_id,day,available,start_min,end_min,extra').gte('day', dayKey(-1)).order('day');
       if (r.error) return;
       var before = JSON.stringify(avail); avail = r.data; save('avail', avail);
-      if (JSON.stringify(avail) !== before && ['home', 'omeetups', 'avail'].indexOf(current) > -1 && current !== 'avail' && !typingNow()) go(current, undefined, true);
+      if (JSON.stringify(avail) !== before && ['home', 'omeetups', 'otoday', 'avail'].indexOf(current) > -1 && current !== 'avail' && !typingNow()) go(current, undefined, true);
       if (JSON.stringify(avail) !== before) rerenderVA();
     } catch (e) { /* offline */ }
   }
@@ -576,7 +576,7 @@
       if (mt && !mt.error) { meetups = mt.data; save('meetups', meetups); }
       if (isVA() && window.VA) window.VA.refresh();
       if (dataSig() === before) { var sl = $('syncline'); if (sl) sl.innerHTML = syncLine(); return; }
-      if (['home', 'phones', 'ship', 'oship', 'meetups', 'omeetups', 'ostatement'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true);
+      if (['home', 'phones', 'ship', 'oship', 'meetups', 'omeetups', 'ostatement', 'otoday'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true);
       rerenderVA();
     } catch (e) { /* offline */ }
   }
@@ -658,7 +658,8 @@
     if (pendingReload && view === 'home') { location.reload(); return; }
     if (isVA() && ['home', 'log', 'ship', 'oship', 'phones', 'omeetups', 'obook'].indexOf(view) > -1) view = view === 'obook' ? 'vabook' : view === 'omeetups' ? 'vameetups' : 'vaprice';
     if (isVA() && view === 'meetups') view = 'vameetups';
-    if (isOwner() && (view === 'home' || view === 'log')) view = 'omeetups';
+    if (isOwner() && (view === 'home' || view === 'log')) view = 'otoday';
+    if (view === 'otoday' && !isOwner()) view = 'home';
     if (isOwner() && view === 'ship') view = 'oship';
     if (!isOwner() && view === 'oship') view = 'ship';
     current = view;
@@ -692,7 +693,7 @@
     if (isVA() && window.VA) { $tabs.innerHTML = window.VA.tabs(tab, ICON); }
     else if (isOwner()) {
       var waiting = allBatches().filter(function (b) { return batchStage(b) === 'waiting'; }).length;
-      $tabs.innerHTML = tab('omeetups', 'Meetups', ICON.cal) + tab('obook', 'Book', ICON.plus) + tab('oship', 'Ship', ICON.box, waiting ? '<span class="dot">' + waiting + '</span>' : '') + tab('phones', 'Phones', ICON.list) + tab('ostatement', 'Statement', ICON.doc) + tab('ask', 'Ask AI', ICON.chat);
+      $tabs.innerHTML = tab('otoday', 'Today', ICON.home) + tab('omeetups', 'Meetups', ICON.cal) + tab('obook', 'Book', ICON.plus) + tab('oship', 'Ship', ICON.box, waiting ? '<span class="dot">' + waiting + '</span>' : '') + tab('phones', 'Phones', ICON.list) + tab('ostatement', 'Statement', ICON.doc);
     }
     else {
       var labelsReady = allBatches().filter(function (b) { return batchStage(b) === 'label'; }).length;
@@ -1848,6 +1849,62 @@
   };
 
   // owner side: book Declan's meetups
+  // ---------- Ethan's Today screen: every partner in one place ----------
+  function todayData() {
+    var now = Date.now(), parts = partnerOptions(), todo = [], today = [], tomorrow = [], free = [];
+    var settled = {}; mintSettled.forEach(function (x) { settled[x.phone_id] = x; });
+    var patches = {}; queue.forEach(function (i) { if (i.kind === 'meetup') patches[i.id] = Object.assign(patches[i.id] || {}, i.patch); });
+    var list = meetups.map(function (m) { return patches[m.id] ? Object.assign({}, m, patches[m.id]) : m; }).sort(function (x, y) { return new Date(x.starts_at) - new Date(y.starts_at); });
+    parts.forEach(function (p) {
+      var first = String(p.name).split(' ')[0], tz = p.timezone || 'Australia/Brisbane';
+      var mine = list.filter(function (m) { return m.partner_id === p.id; }), phones = serverPhones.filter(function (x) { return x.partner_id === p.id; }), batches = serverBatches.filter(function (x) { return x.partner_id === p.id; });
+      var d0 = dayKey(0, tz), d1 = dayKey(1, tz);
+      mine.forEach(function (m) {
+        if (m.status === 'cancelled') return;
+        var k = new Date(m.starts_at).toLocaleDateString('en-CA', { timeZone: tz }), row = { m: m, p: p, first: first, tz: tz };
+        if (k === d0) today.push(row); else if (k === d1) tomorrow.push(row);
+        if (m.status === 'booked' && now - new Date(m.starts_at).getTime() >= 30 * 60000) todo.push({ p: p, view: 'omeetups', text: first + ': no result yet for ' + m.seller_name + ' (' + fmtWhen(m.starts_at, p.id) + ')' });
+        if (m.status === 'booked' && m.reschedule_requested_at) todo.push({ p: p, view: 'omeetups', text: first + ': ' + m.seller_name + ' wants to reschedule' });
+      });
+      var inHand = phones.filter(function (x) { return x.type === 'damaged' && x.status !== 'received'; });
+      batches.forEach(function (b) {
+        if (b.received_at) return;
+        todo.push({ p: p, view: 'oship', text: b.posted_at ? first + '’s parcel is on the way. Mark it received when it arrives' : b.label_sent_at ? first + ' has a label but hasn’t posted yet' : first + ' is waiting for a label' });
+      });
+      var loose = inHand.filter(function (x) { return !x.batch_id; });
+      if (loose.length) todo.push({ p: p, view: 'phones', text: first + ' has ' + loose.length + (loose.length === 1 ? ' damaged phone' : ' damaged phones') + ' you don’t have yet' });
+      if (ownerData.ff && ownerData.ff.length) {
+        var st = S.statement(S.currentPeriodIndex(now), { settled: settled, phones: phones, batches: batches, payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
+        if (st.net > 0) todo.push({ p: p, view: 'ostatement', text: 'You owe ' + first + ' ' + money(st.net) });
+        else if (st.net < 0) todo.push({ p: p, view: 'ostatement', text: first + ' owes you ' + money(-st.net) });
+      }
+      var recent = mine.some(function (m) { return now - new Date(m.starts_at).getTime() < 14 * 86400000; }), a0 = availFor(p, d0), a1 = availFor(p, d1);
+      if (recent || a0 || a1) free.push({ p: p, first: first, a0: a0, a1: a1 });
+    });
+    var byTime = function (x, y) { return new Date(x.m.starts_at) - new Date(y.m.starts_at); };
+    return { todo: todo, today: today.sort(byTime), tomorrow: tomorrow.sort(byTime), free: free };
+  }
+  VIEWS.otoday = function () {
+    var d = todayData();
+    var go1 = function (p, view) { return ' data-gop="' + p.id + '|' + view + '" style="cursor:pointer"'; };
+    var meetRow = function (r) {
+      var m = r.m, st = MEETUP_STATUS[m.status] || ['bought', m.status], clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: r.tz, hour: 'numeric', minute: '2-digit' });
+      return '<div class="card"' + go1(r.p, 'omeetups') + '><div class="row between"><b>' + esc(clock) + ' · ' + esc(r.first) + '</b><span class="pill ' + st[0] + ' fixed">' + st[1] + '</span></div>' +
+        '<div style="margin-top:4px;overflow-wrap:anywhere">' + esc(m.seller_name) + ' · ' + esc(m.model) + '</div>' +
+        (m.status === 'booked' ? '<div class="muted" style="margin-top:4px">' + (m.morning_sent_at ? 'Morning message sent ✓' : 'Morning message not sent') + (m.hour_sent_at ? ' · 1-hour sent ✓' : '') + '</div>' : '') + '</div>';
+    };
+    var freeText = function (a) { return a ? esc(a.text) : '<span style="color:var(--amber)">not set</span>'; };
+    shell('<h1>Today</h1><div id="pushcard"></div>' +
+      '<h2>Needs you</h2>' + (d.todo.length ? d.todo.map(function (t) { return '<div class="card"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span><b class="fixed">›</b></div></div>'; }).join('') : '<div class="empty">Nothing waiting on you.</div>') +
+      '<h2>Meetups today</h2>' + (d.today.length ? d.today.map(meetRow).join('') : '<div class="empty">None today.</div>') +
+      '<h2>Tomorrow</h2>' + (d.tomorrow.length ? d.tomorrow.map(meetRow).join('') : '<div class="empty">None booked yet.</div>') +
+      '<h2>Free times</h2>' + (d.free.length ? '<div class="card">' + d.free.map(function (f) { return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>' + esc(f.first) + '</b><div class="muted">Today: ' + freeText(f.a0) + '<br>Tomorrow: ' + freeText(f.a1) + '</div></div>'; }).join('') + '</div>' : '<div class="empty">No one yet.</div>') +
+      '<div class="gap"></div><button id="tbook">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="task">AI helper and partner questions</button>');
+    all('[data-gop]').forEach(function (c) { c.onclick = function () { var x = c.getAttribute('data-gop').split('|'); viewing = x[0]; save('viewing', viewing); go(x[1]); }; });
+    $('tbook').onclick = function () { go('obook'); };
+    $('task').onclick = function () { go('ask'); };
+    renderPushCard();
+  };
   VIEWS.omeetups = function () {
     shell('<h1>' + pn() + '’s meetups</h1><a class="btnlink" href="guides.html" style="margin-bottom:12px">📖 Preview the guides</a><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button>' + meetupSections() +
       '<div class="row" style="margin-top:18px"><span class="muted">' + esc(profile.name || 'Ethan') + ' · owner · ' + esc(versionText(VERSION)) + '</span><button class="link" id="out" style="text-align:right">Log out</button></div>');
