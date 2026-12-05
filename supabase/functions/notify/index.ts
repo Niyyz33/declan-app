@@ -70,12 +70,13 @@ Deno.serve(async (req: Request) => {
   // meetups booked for Ethan himself (the VA can book those too): he gets ONE alert, and no "outcome missing" nagging because he logs those in his own app
   const forOwner = (partnerId: string) => who(partnerId)?.role === 'owner';
   // 1. brand-new bookings
+  const quoteOf = (q: any) => `$${Math.round(q.quoted_min_cents / 100)}${q.quoted_max_cents !== q.quoted_min_cents ? '-$' + Math.round(q.quoted_max_cents / 100) : ''}`;
   const { data: fresh } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('notified_new_at', null).gt('created_at', new Date(now - 86400000).toISOString());
   for (const m of fresh ?? []) {
     if (!forOwner(m.partner_id)) sentNew += await send(m.partner_id, { title: 'New meetup booked', body: `${when(m.starts_at, who(m.partner_id)?.timezone ?? 'Australia/Brisbane')} — ${m.model} (${m.seller_name})${m.location ? ' at ' + m.location : ''}`, url: './?go=meetups', tag: 'new-' + m.id });
     await db.from('partner_meetups').update({ notified_new_at: new Date().toISOString() }).eq('id', m.id);
     const by = m.created_by ? who(m.created_by) : undefined;
-    if (by && by.role === 'va') await sendOwners({ title: `${by.name} booked ${who(m.partner_id)?.name ?? 'a partner'}`, body: `${when(m.starts_at, who(m.partner_id)?.timezone ?? 'Australia/Brisbane')} — ${m.model} (${m.seller_name}) quote $${Math.round(m.quoted_min_cents / 100)}${m.quoted_max_cents !== m.quoted_min_cents ? '-$' + Math.round(m.quoted_max_cents / 100) : ''}`, url: './?go=meetups', tag: 'vabook-' + m.id });
+    if (by && by.role === 'va') await sendOwners({ title: `${by.name} booked ${who(m.partner_id)?.name ?? 'a partner'}`, body: `${when(m.starts_at, who(m.partner_id)?.timezone ?? 'Australia/Brisbane')} — ${m.model} (${m.seller_name}) quote ${Array.isArray(m.phones) && m.phones.length > 1 ? m.phones.map((p: any) => quoteOf(p)).join(' and ') : quoteOf(m)}`, url: './?go=meetups', tag: 'vabook-' + m.id });
   }
   // 2. one hour to go (or less, if it was booked at short notice)
   const { data: soon } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('reminded_at', null).gt('starts_at', new Date(now).toISOString()).lte('starts_at', new Date(now + 3600000).toISOString());
