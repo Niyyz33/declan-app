@@ -1008,7 +1008,7 @@
       faults: selectedFaults(), lensesCracked: draft.lensesCracked, lensesExposed: draft.lensesExposed
     });
   }
-  function lineState(line) { var s = draft.ded[line.id] || {}; return { include: line.required ? true : (s.include === undefined ? true : s.include), cents: s.cents === undefined ? line.cents : s.cents }; }
+  function lineState(line) { var s = draft.ded[line.id] || {}; return { include: line.required ? true : (s.include === undefined ? !draft.meetupId : s.include), cents: s.cents === undefined ? line.cents : s.cents }; }
   // "230-260", "230 to 260", "$230 - $260" or just "250" all work.
   function parseQuote(str) {
     var nums = (String(str).replace(/,/g, '').match(/\d+(?:\.\d+)?/g) || []).map(parseFloat);
@@ -1029,8 +1029,8 @@
     var t = totals(), q = parseQuote(draft.quote), suggestType = D.suggestType({ faults: selectedFaults(), lensesCracked: draft.lensesCracked, lensesExposed: draft.lensesExposed });
     if (!draft.typeTouched) draft.type = suggestType;
     var html = '';
-    html += '<div class="card"><b>Deductions</b><div class="muted">What was wrong with it and what came off the price. Untick or change anything that doesn’t apply.</div>';
-    if (!t.lines.length) html += '<div class="muted" style="margin-top:6px">Nothing ticked, so no deductions.</div>';
+    html += '<div class="card"><b>Deductions</b><div class="muted">' + (draft.meetupId ? 'Your quote from the booking already allows for the faults, so nothing is taken off. Tick a line only if you took extra off for something new.' : 'What was wrong with it and what came off the price. Untick or change anything that doesn’t apply.') + '</div>';
+    if (!t.lines.length) html += '<div class="muted" style="margin-top:6px">No faults ticked, so no deductions.</div>';
     t.lines.forEach(function (l) {
       var s = lineState(l);
       html += '<div class="dedrow"><button type="button" class="tog' + (s.include ? ' on' : '') + '" data-inc="' + l.id + '"' + (l.required ? ' disabled' : '') + '>' + (s.include ? '✓' : '') + '</button><div style="flex:1">' + esc(l.label) +
