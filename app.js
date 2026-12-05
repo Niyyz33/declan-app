@@ -1984,8 +1984,7 @@
   }
   function modelPicker(current) {
     var f = splitModel(current), other = !!current && !f;
-    return '<label>Phone model</label><select id="smsel"><option value="">Choose the model…</option>' + catalogue.models.slice().reverse().map(function (x) { return '<option value="' + esc(x.name) + '"' + (f && f.name === x.name ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') +
-      '<option value="__other"' + (other ? ' selected' : '') + '>Other / more than one phone</option></select>' +
+    return '<label>Phone model</label><select id="smsel"><option value="">Choose the model…</option><option value="__other"' + (other ? ' selected' : '') + '>2 or more phones / other</option>' + catalogue.models.slice().reverse().map(function (x) { return '<option value="' + esc(x.name) + '"' + (f && f.name === x.name ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>' +
       '<div id="smgbwrap"' + (other ? ' hidden' : '') + '><label>Storage</label><select id="smgb">' + storageOptions(f ? f.name : '', f ? f.gb : '') + '</select></div>' +
       '<div id="smotherwrap"' + (other ? '' : ' hidden') + '><label>Type the phone(s)</label><input id="sm" autocomplete="off" placeholder="e.g. iPhone 12 and iPhone 15" value="' + esc(other ? current : '') + '"></div>';
   }
