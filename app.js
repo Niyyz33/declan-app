@@ -1041,7 +1041,7 @@
     return '<div class="err" style="margin:8px 0">The booking says “' + esc(String(txt)) + '”, but you’re logging this as Mint. If it really is damaged, tap Damaged above and tick the fault. Double check before you save.</div>';
   }
   function renderSummary() {
-    var t = totals(), q = parseQuote(draft.quote), suggestType = D.suggestType({ faults: selectedFaults(), lensesCracked: draft.lensesCracked, lensesExposed: draft.lensesExposed });
+    var t = totals(), q = parseQuote(draft.quote), suggestType = D.suggestType({ faults: selectedFaults(), lensesCracked: draft.lensesCracked, lensesExposed: draft.lensesExposed, batteryPct: draft.battery === '' || draft.battery == null || isNaN(parseFloat(draft.battery)) ? null : parseFloat(draft.battery) });
     if (!draft.typeTouched) draft.type = suggestType;
     var html = '';
     html += '<div class="card"><b>Deductions</b><div class="muted">' + ((draft.meetupId || String(draft.quote || '').trim()) ? 'The quote you gave already allows for the faults you knew about, so nothing is taken off. Tick a line only if you took extra off for something new you found at the meetup.' : 'What was wrong with it and what came off the price. Untick or change anything that doesn’t apply.') + '</div>';
@@ -1056,7 +1056,7 @@
     html += '<div class="row between" style="margin-top:12px"><span><b>Total deductions</b></span><span class="fixed" style="width:120px"><input id="dtotal" type="number" inputmode="decimal" value="' + (t.total / 100) + '" style="font-weight:800;font-size:18px"></span></div>' +
       '<div class="muted" id="dnote" style="margin-top:6px">' + dnote(t) + '</div></div>';
     html += '<div class="card"><label>Type</label><div class="seg" id="typeseg"><button type="button" data-type="damaged" class="' + (draft.type === 'damaged' ? 'on damaged' : '') + '">Damaged</button><button type="button" data-type="mint" class="' + (draft.type === 'mint' ? 'on mint' : '') + '">Mint</button></div>' +
-      '<div class="hint">' + (draft.type === 'damaged' ? 'Ships to Ethan.' : 'You keep it.') + ' Suggested: ' + suggestType + (suggestType === 'mint' ? ' (nothing wrong)' : ' (it has a fault)') + '. Not sure? Ask Ethan.</div>' +
+      '<div class="hint">' + (draft.type === 'damaged' ? 'Ships to Ethan.' : 'You keep it.') + ' Suggested: ' + suggestType + (suggestType === 'mint' ? ' (you keep it and sell it yourself)' : ' (a real fault or a very bad battery, so it goes to Ethan)') + '. Not sure? Ask Ethan.</div>' +
       bookingDamageWarn() + '<label>Price paid ($)</label><input id="paid" type="number" inputmode="decimal" value="' + esc(draft.paid) + '"><div id="capwarn"></div><div id="commhint"></div></div>';
     html += '<div class="card"><b>📷 Photo of the phone</b><div class="muted">Optional, but it makes the phones much easier to tell apart later.</div>' + (draftPhoto ? '<img class="pthumb big" alt="Your photo" src="' + draftPhoto + '">' : '') +
       '<div style="margin-top:10px"><button type="button" class="secondary small" id="takephoto">' + (draftPhoto ? 'Retake photo' : '📷 Take a photo') + '</button>' + (draftPhoto ? ' <button type="button" class="link" id="dropphoto">Remove</button>' : '') + '</div></div>';

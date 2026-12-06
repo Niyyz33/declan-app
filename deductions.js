@@ -3,7 +3,7 @@
 //  - battery under 85%: $50 on iPhone 14 and below, $70 on iPhone 15 and above; always under 80%
 //  - smashed camera lens: $50 per lens; $50 per lens if the camera itself is exposed (7 Nov: every deduction is at least $50, judged by feel)
 //  - scratched or third-party/replaced screen = the full broken-screen deduction
-//  - third-party parts always deduct; frame chips/scratches deduct
+//  - third-party parts always deduct; frame chips/scratches deduct (but light damage stays Mint, see suggestType)
 (function (root) {
   var BEN = {
     screen: 'Broken Screen', back: 'Broken Back', charging: 'Bad Charging Port', faceid: 'No FACE ID',
@@ -76,11 +76,17 @@
     return lines;
   }
 
-  // mint = no faults, or only a bad battery. Anything else = damaged. (Declan can override.)
+  // Ethan (7 Dec 2026): light damage (scratched screen, replaced/third-party screen, frame scratches, other replaced parts) is
+  // still a deduction but Declan sells it himself, so it stays MINT. A significantly bad battery (under 70%) goes to Ethan as DAMAGED,
+  // and so does any real fault (broken screen/back, charging, Face ID, speaker, cameras, smashed lens). Declan can override.
+  var STAYS_MINT = ['screen_scratched', 'screen_third_party', 'frame', 'parts_other'];
+  var BAD_BATTERY_PCT = 70;
   function suggestType(o) {
-    return (o.faults || []).length === 0 && !o.lensesCracked && !o.lensesExposed ? 'mint' : 'damaged';
+    var real = (o.faults || []).filter(function (id) { return STAYS_MINT.indexOf(id) < 0; });
+    var badBattery = typeof o.batteryPct === 'number' && o.batteryPct < BAD_BATTERY_PCT;
+    return real.length === 0 && !o.lensesCracked && !o.lensesExposed && !badBattery ? 'mint' : 'damaged';
   }
 
-  var api = { FAULTS: FAULTS, modelNumber: modelNumber, batteryCents: batteryCents, benLookup: benLookup, suggest: suggest, suggestType: suggestType };
+  var api = { FAULTS: FAULTS, modelNumber: modelNumber, batteryCents: batteryCents, benLookup: benLookup, suggest: suggest, suggestType: suggestType, BAD_BATTERY_PCT: BAD_BATTERY_PCT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Deductions = api;
 })(typeof window !== 'undefined' ? window : this);
