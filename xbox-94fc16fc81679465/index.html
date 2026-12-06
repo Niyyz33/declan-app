@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0f0c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Xbox">
+<title>Xbox for James</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0f0c;--card:#141b16;--line:#233028;--ink:#eef5ee;--mute:#92a597;--green:#9bf00b;--deep:#107c10}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;overflow-wrap:break-word;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:560px;margin:0 auto;padding:18px 16px 48px}
+h1{font-size:26px;margin:4px 0 2px}
+.sub{color:var(--mute);margin:0 0 16px}
+.banner{background:#0f2412;border:1px solid var(--deep);border-radius:14px;padding:14px 16px;margin-bottom:16px}
+.banner b{color:var(--green)}
+.banner p{margin:6px 0 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.model{font-weight:800;font-size:20px}
+.price{font-weight:800;font-size:26px;color:var(--green);font-variant-numeric:tabular-nums}
+.meta{color:var(--mute);margin:4px 0 0}
+.under{display:inline-block;margin-top:10px;background:#0f2412;color:var(--green);border:1px solid var(--deep);border-radius:999px;padding:3px 12px;font-weight:700;font-size:15px}
+.title{margin:10px 0 0;color:var(--ink)}
+.offer{margin:14px 0 0;background:#0e1410;border:1px dashed var(--line);border-radius:12px;padding:12px;font-size:16px}
+.offer small{display:block;color:var(--mute);margin-bottom:4px}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:800;text-align:center;text-decoration:none;margin-top:12px;font-family:inherit}
+.open{background:var(--green);color:#0b1a02}
+.copy{background:var(--deep);color:#fff}
+.copy.ok{background:#fff;color:#0b1a02}
+.done{background:transparent;color:var(--mute);border:1px solid var(--line);font-size:16px;font-weight:600;padding:12px}
+.empty{color:var(--mute);text-align:center;padding:40px 10px}
+.link{background:none;border:0;color:var(--green);font:inherit;font-weight:700;padding:0;text-decoration:underline}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Xbox for James</h1>
+<p class="sub">New Series S and X listings in Townsville, newest first.</p>
+<div id="banner"></div>
+<div id="list"></div>
+<p class="sub" id="foot" style="text-align:center;margin-top:20px"></p>
+</main>
+<script>
+(function () {
+  var TOKEN = (location.pathname.match(/xbox-([a-f0-9]+)/) || [])[1] || '';
+  var API = 'https://udkbhgzmmnrwmadqakia.supabase.co/functions/v1/xbox';
+  var VAPID = 'BIikEQvOF4YVXzgwsjb1OwviI90Q8_-8f7ZmtgwfmOHBx7zzEgOGsywLX0CuwpGMKuI-eCBPpZRCIUYAJ96D3kA';
+  var listEl = document.getElementById('list'), banner = document.getElementById('banner'), foot = document.getElementById('foot');
+  var lastData = null;
+
+  function post(body) {
+    body.token = TOKEN;
+    return fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function money(n) { return n == null ? '?' : '$' + Math.round(Number(n)).toLocaleString('en-AU'); }
+  function ago(iso) {
+    var m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    if (m < 2) return 'just now'; if (m < 60) return m + ' min ago';
+    var h = Math.round(m / 60); if (h < 24) return h + ' hr ago';
+    var d = Math.round(h / 24); return d + (d === 1 ? ' day ago' : ' days ago');
+  }
+  function copy(text, btn) {
+    function ok() { btn.textContent = 'Copied ✓'; btn.classList.add('ok'); setTimeout(function () { btn.textContent = 'Copy message'; btn.classList.remove('ok'); }, 2000); }
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(ok, fallback); } else fallback();
+    function fallback() {
+      var t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(t); t.select(); t.setSelectionRange(0, 99999);
+      try { document.execCommand('copy'); ok(); } catch (e) { btn.textContent = 'Press and hold the text to copy'; }
+      document.body.removeChild(t);
+    }
+  }
+
+  function card(l) {
+    var c = el('div', 'card');
+    var top = el('div', 'top');
+    top.appendChild(el('div', 'model', 'Series ' + l.model));
+    top.appendChild(el('div', 'price', money(l.asking)));
+    c.appendChild(top);
+    c.appendChild(el('div', 'meta', [l.location, l.found_at ? ago(l.found_at) : ''].filter(Boolean).join(' · ')));
+    if (l.asking != null && l.typical) {
+      var pct = Math.round((1 - l.asking / l.typical) * 100);
+      c.appendChild(el('span', 'under', pct > 0 ? pct + '% under typical (' + money(l.typical) + ')' : 'About typical (' + money(l.typical) + ')'));
+    }
+    if (l.title) c.appendChild(el('p', 'title', l.title));
+    if (l.message) {
+      var o = el('div', 'offer'); o.appendChild(el('small', null, 'Offer ' + money(l.offer) + ' · message to send'));
+      o.appendChild(document.createTextNode(l.message)); c.appendChild(o);
+    }
+    var a = el('a', 'btn open', 'Open listing'); a.href = l.url; a.target = '_blank'; a.rel = 'noopener'; c.appendChild(a);
+    if (l.message) { var cb = el('button', 'btn copy', 'Copy message'); cb.type = 'button'; cb.onclick = function () { copy(l.message, cb); }; c.appendChild(cb); }
+    var d = el('button', 'btn done', 'Done / sold, hide this'); d.type = 'button';
+    d.onclick = function () { c.style.opacity = '.4'; post({ action: 'done', listing_id: l.listing_id }).then(load, load); };
+    c.appendChild(d);
+    return c;
+  }
+
+  function render(rows) {
+    listEl.textContent = '';
+    if (!rows.length) { listEl.appendChild(el('div', 'empty', 'Nothing right now. You’ll get a notification when a new one appears.')); return; }
+    rows.forEach(function (l) { listEl.appendChild(card(l)); });
+  }
+
+  function load() {
+    return post({ action: 'list' }).then(function (r) {
+      if (r.listings) { lastData = r.listings; render(r.listings); foot.textContent = 'Updated ' + new Date().toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); }
+      else foot.textContent = 'Could not load. Check your signal.';
+    }, function () { foot.textContent = 'Could not load. Check your signal.'; });
+  }
+
+  // ---- notifications (iPhone only allows them once the page is on the Home Screen)
+  var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  function b64(s) { var p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')), o = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
+  function showBanner() {
+    banner.textContent = '';
+    if (isIOS && !standalone) {
+      var b = el('div', 'banner'); b.appendChild(el('b', null, 'Step 1: add this to your Home Screen'));
+      b.appendChild(el('p', null, 'Tap the Share button (square with an arrow) in Safari, then “Add to Home Screen”. Open it from there to turn on alerts.'));
+      banner.appendChild(b); return;
+    }
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+    if (Notification.permission === 'granted' && localStorage.getItem('xboxSub') === '1') return;
+    if (Notification.permission === 'denied') { var d = el('div', 'banner'); d.appendChild(el('p', null, 'Notifications are blocked. Turn them on in Settings > Notifications > Xbox.')); banner.appendChild(d); return; }
+    var bb = el('div', 'banner'); bb.appendChild(el('b', null, 'Get a buzz for every new listing'));
+    var btn = el('button', 'btn open', 'Turn on alerts'); btn.type = 'button'; btn.onclick = enable;
+    bb.appendChild(btn); banner.appendChild(bb);
+  }
+  function enable() {
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') { showBanner(); return; }
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (s) { return s || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) }); });
+      }).then(function (sub) { return post({ action: 'subscribe', subscription: sub.toJSON() }); }).then(function () { localStorage.setItem('xboxSub', '1'); showBanner(); });
+    }).catch(function () { foot.textContent = 'Could not turn on alerts. Try again.'; });
+  }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+  showBanner();
+  load();
+  setInterval(load, 30000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>
