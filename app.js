@@ -1031,6 +1031,15 @@
   function overLimit(p) { return typeof p.quoted_max_cents === 'number' && p.price_paid_cents > p.quoted_max_cents; }
   // The limit is the top of the quote. Deductions are a guide for the price, not a firm cap.
   function maxPay(q) { return q ? q.max : null; }
+  // The booking said the phone was damaged (cracked back, broken screen...) but it is being logged as mint: ask Declan to double check
+  function bookingDamageWarn() { try { return bookingDamageWarn2(); } catch (e) { return ''; } }
+  function bookingDamageWarn2() {
+    if (!draft.meetupId || draft.type !== 'mint') return '';
+    var m = meetups.filter(function (x) { return x.id === draft.meetupId; })[0]; if (!m) return '';
+    var txt = Array.isArray(m.phones) && m.phones.length && m.phones[draft.meetupItem || 0] ? m.phones[draft.meetupItem || 0].issues : m.issues;
+    if (!txt || !/crack|broke|smash|shatter|damag|dead|water|face ?id|camera|charging/i.test(String(txt))) return '';
+    return '<div class="err" style="margin:8px 0">The booking says “' + esc(String(txt)) + '”, but you’re logging this as Mint. If it really is damaged, tap Damaged above and tick the fault. Double check before you save.</div>';
+  }
   function renderSummary() {
     var t = totals(), q = parseQuote(draft.quote), suggestType = D.suggestType({ faults: selectedFaults(), lensesCracked: draft.lensesCracked, lensesExposed: draft.lensesExposed });
     if (!draft.typeTouched) draft.type = suggestType;
@@ -1048,7 +1057,7 @@
       '<div class="muted" id="dnote" style="margin-top:6px">' + dnote(t) + '</div></div>';
     html += '<div class="card"><label>Type</label><div class="seg" id="typeseg"><button type="button" data-type="damaged" class="' + (draft.type === 'damaged' ? 'on damaged' : '') + '">Damaged</button><button type="button" data-type="mint" class="' + (draft.type === 'mint' ? 'on mint' : '') + '">Mint</button></div>' +
       '<div class="hint">' + (draft.type === 'damaged' ? 'Ships to Ethan.' : 'You keep it.') + ' Suggested: ' + suggestType + (suggestType === 'mint' ? ' (nothing wrong)' : ' (it has a fault)') + '. Not sure? Ask Ethan.</div>' +
-      '<label>Price paid ($)</label><input id="paid" type="number" inputmode="decimal" value="' + esc(draft.paid) + '"><div id="capwarn"></div><div id="commhint"></div></div>';
+      bookingDamageWarn() + '<label>Price paid ($)</label><input id="paid" type="number" inputmode="decimal" value="' + esc(draft.paid) + '"><div id="capwarn"></div><div id="commhint"></div></div>';
     html += '<div class="card"><b>📷 Photo of the phone</b><div class="muted">Optional, but it makes the phones much easier to tell apart later.</div>' + (draftPhoto ? '<img class="pthumb big" alt="Your photo" src="' + draftPhoto + '">' : '') +
       '<div style="margin-top:10px"><button type="button" class="secondary small" id="takephoto">' + (draftPhoto ? 'Retake photo' : '📷 Take a photo') + '</button>' + (draftPhoto ? ' <button type="button" class="link" id="dropphoto">Remove</button>' : '') + '</div></div>';
     $('sum').innerHTML = html;
