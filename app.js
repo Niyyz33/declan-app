@@ -1229,7 +1229,7 @@
         return '<div class="card phonecard"><div class="top"><div><div class="name">' + esc(p.model) + (p.storage_gb ? ' ' + storageText(p.storage_gb) : '') + '</div><div class="meta">' + esc(p.colour || '') + (p.colour ? ' · ' : '') + fmtDate(p.bought_at) + '</div></div><span class="pill ' + p.type + '">' + p.type + '</span></div>' +
           '<div class="money"><span>Paid ' + money(p.price_paid_cents) + '</span><span class="muted">Quote ' + money(p.quoted_min_cents) + (p.quoted_max_cents !== p.quoted_min_cents ? '–' + money(p.quoted_max_cents) : '') + '</span></div>' +
           (p.total_deductions_cents ? '<div class="muted">Deductions ' + money(p.total_deductions_cents) + '</div>' : '') +
-          damageLine(p) +
+          damageLine(p) + bookedLine(p) +
           '<div style="margin-top:10px"><span class="pill ' + st[0] + '">' + st[1] + '</span>' + (overLimit(p) ? ' <span class="pill damaged">⚠ Over limit</span>' : '') + (p._failed ? ' <span class="err">couldn’t send</span>' : p._pending ? ' <span class="muted">waiting to send</span>' : '') + (track ? ' <span class="muted">· Tracking ' + esc(track) + '</span>' : '') + '</div>' +
           (p.type === 'mint' && p.sold_price_cents != null ? '<div style="margin-top:8px"><b>Sold for ' + money(p.sold_price_cents) + '</b> <span class="muted">· ' + (p.sold_price_cents - p.price_paid_cents >= 0 ? '+' : '') + money(p.sold_price_cents - p.price_paid_cents) + ' on what you paid</span>' + (priceFor(p) ? '<div class="muted">Recommended list was ' + money(priceFor(p).list_cents) + ' · ' + (p.sold_price_cents - priceFor(p).list_cents >= 0 ? '+' : '') + money(p.sold_price_cents - priceFor(p).list_cents) + '</div>' : '') + '</div>' : '') +
           (!isOwner() && p.type === 'mint' && !p._failed ? '<div class="acts"><button class="small" data-sold="' + p.id + '">' + (p.sold_price_cents != null ? 'Change sale price' : '💰 Mark sold') + '</button>' + (p.sold_price_cents == null ? '<button class="secondary small" data-fb="' + p.id + '">📋 Facebook description</button>' : '') + (canEdit && p.sold_price_cents == null ? '<button class="secondary small" data-edit="' + p.id + '">Edit</button><button class="secondary small" data-del="' + p.id + '" style="color:var(--red)">Delete</button>' : '') + '</div>'
@@ -1244,6 +1244,19 @@
     bindPhotoButtons();
     if (isOwner()) bindReceive();
   };
+  // Ethan: what the seller was booked as (damage and quote from the booking) next to what the partner logged
+  function bookedLine(p) {
+    if (!isStaff()) return '';
+    var m = meetups.filter(function (x) { return x.phone_id === p.id || x.id === p.meetup_id; })[0];
+    if (!m) return '';
+    var many = phonesOf(m), one = m;
+    if (many) { one = many[p.meetup_item] || many.filter(function (x) { return String(p.model).indexOf(String(x.model).replace(/ \d+\s?(GB|TB)$/i, '')) === 0; })[0] || null; }
+    if (!one) return '';
+    var changed = one.quoted_min_cents !== p.quoted_min_cents || one.quoted_max_cents !== p.quoted_max_cents;
+    return '<div style="margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px"><b>Booked as:</b> ' + esc(m.seller_name || '') + ' · ' + esc(one.model) +
+      '<div style="overflow-wrap:anywhere">' + (one.issues ? esc(one.issues) : '<span class="muted">no issues listed</span>') + '</div>' +
+      '<div class="muted">Booked quote ' + quoteRange(one) + (changed ? ' <span style="color:var(--amber)">· changed to ' + quoteRange(p) + ' when logged</span>' : '') + '</div></div>';
+  }
   // the damage exactly as it was logged, plus battery health and any note
   function damageLine(p) {
     var d = (p.issues || []).slice(), batt = typeof p.battery_pct === 'number' && p.battery_pct > 1 ? 'Battery ' + p.battery_pct + '%' : '';
