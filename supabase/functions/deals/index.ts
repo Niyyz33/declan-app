@@ -1,0 +1,75 @@
+// iPhone deals from the Pi scraper -> HQ. POST {action:"ingest", ...deal} with header x-deals-key.
+// Stores the deal (once per listing_id), buzzes Ethan's phone, and re-buzzes if the seller drops the price.
+// Deploy with: supabase functions deploy deals --remote=udkbhgzmmnrwmadqakia --no-verify-jwt --use-api --yes
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import webpush from 'npm:web-push@3.6.7';
+
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+const same = (a: string, b: string) => { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+const num = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === '' || !isFinite(n) ? null : n; };
+const str = (v: unknown, n: number) => (v === null || v === undefined || v === '' ? null : String(v).slice(0, n));
+const money = (n: number | null) => (n == null ? '?' : '$' + Math.round(n).toLocaleString('en-AU'));
+const KINDS = ['deal', 'damaged', 'review', 'near', 'check'];
+const EMOJI: Record<string, string> = { deal: '🔥', damaged: '🔧', review: '⚠️', near: '💰', check: '❓' };
+
+Deno.serve(async (req: Request) => {
+  if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
+  if (!same(req.headers.get('x-deals-key') ?? '', Deno.env.get('DEALS_WRITE_KEY') ?? '')) return json({ error: 'not allowed' }, 401);
+  let b: Record<string, unknown> = {};
+  try { b = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
+  if (b.action !== 'ingest') return json({ error: 'unknown action' }, 400);
+  const id = str(b.listing_id, 120), url = String(b.url ?? '');
+  if (!id || !/^https:\/\//.test(url)) return json({ error: 'listing_id and an https url are required' }, 400);
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+  const faults = Array.isArray(b.faults) ? b.faults.map((f) => String(f).slice(0, 80)).slice(0, 12) : typeof b.faults === 'string' && b.faults ? [String(b.faults).slice(0, 200)] : [];
+  const kind = KINDS.includes(String(b.kind)) ? String(b.kind) : 'deal';
+  const row = {
+    listing_id: id, city: str(b.city, 60), kind, title: str(b.title, 300), model: str(b.model, 80),
+    storage_gb: num(b.storage_gb), faults, asking: num(b.asking), max_buy: num(b.max_buy), spread: num(b.spread), fee: num(b.fee),
+    eric_price: num(b.eric_price), ben_price: num(b.ben_price), note: str(b.note, 300), message: str(b.message, 1200), url,
+    seller_name: str(b.seller_name, 80), image_url: /^https:\/\//.test(String(b.image_url ?? '')) ? String(b.image_url).slice(0, 1000) : null,
+    found_at: b.found_at ? new Date(String(b.found_at)).toISOString() : new Date().toISOString(),
+  };
+
+  const { data: existing } = await db.from('deals').select('listing_id,asking,status').eq('listing_id', id).maybeSingle();
+  let event: 'new' | 'drop' | 'same' = 'new';
+  if (!existing) {
+    const { error } = await db.from('deals').insert(row);
+    if (error) return json({ error: error.message }, 500);
+  } else if (row.asking != null && existing.asking != null && row.asking < Number(existing.asking)) {
+    event = 'drop';
+    const patch = Object.fromEntries(Object.entries(row).filter(([k, v]) => v !== null && k !== 'found_at' && !(Array.isArray(v) && !v.length))); // never blank out fields a later post leaves out
+    const { error } = await db.from('deals').update({ ...patch, prior_asking: existing.asking, status: existing.status === 'gone' || existing.status === 'skipped' ? 'new' : existing.status, status_at: null }).eq('listing_id', id);
+    if (error) return json({ error: error.message }, 500);
+  } else return json({ ok: true, new: false });
+
+  // muted? (Ethan can switch alerts off in the Deals screen; deals still arrive silently)
+  const { data: mute } = await db.from('owner_settings').select('value').eq('key', 'deals_alerts').maybeSingle();
+  if (mute && mute.value === 'off') return json({ ok: true, new: event === 'new', pushed: 0, muted: true });
+
+  const { data: owners } = await db.from('partners').select('id').eq('role', 'owner');
+  const ids = (owners ?? []).map((o: { id: string }) => o.id);
+  const { data: subs } = ids.length ? await db.from('push_subscriptions').select('*').in('user_id', ids) : { data: [] };
+  let pushed = 0;
+  if (subs && subs.length) {
+    webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT')!, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
+    const name = [row.model ?? row.title ?? 'iPhone', row.storage_gb ? row.storage_gb + 'GB' : null].filter(Boolean).join(' ');
+    const bits: (string | null)[] = [];
+    if (event === 'drop') bits.push(`Price dropped ${money(Number(existing!.asking))} → ${money(row.asking)}`);
+    if (row.kind === 'damaged') bits.push(row.eric_price != null ? `Eric ~${money(row.eric_price)}` : row.ben_price != null ? `Ben ~${money(row.ben_price)}` : null);
+    else if (row.max_buy != null) bits.push(`Max buy ${money(row.max_buy)}`);
+    if (row.spread != null && row.kind !== 'damaged') bits.push(`Spread ${money(row.spread)}`);
+    if (faults.length) bits.push(faults.slice(0, 3).join(', '));
+    const payload = JSON.stringify({
+      title: `${EMOJI[row.kind]} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
+      body: bits.filter(Boolean).join(' · ') || 'New deal',
+      url: './?go=deals', tag: 'deal-' + id + (event === 'drop' ? '-drop' : ''),
+    });
+    for (const s of subs) {
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload); pushed++; }
+      catch (e) { const c = (e as { statusCode?: number }).statusCode; if (c === 404 || c === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); }
+    }
+  }
+  return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed });
+});
