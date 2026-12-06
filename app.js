@@ -2073,7 +2073,7 @@
       '<button type="button" class="secondary" id="addphone" style="margin-top:10px">＋ Add another phone</button>' +
       '<label id="swlabel">' + esc(whenLabel(who)) + '</label><input id="sw" type="datetime-local" value="' + (m ? toZonedInput(m.starts_at, tz) : '') + '"><div class="hint" id="avh"></div>' +
       '<label>Where are they meeting?</label><input id="sl" autocomplete="off" placeholder="e.g. Stockland Aitkenvale, food court" value="' + esc(m ? m.location || '' : '') + '">' +
-      '<label>Notes for ' + esc(who ? who.name : 'them') + ' (optional)</label><textarea id="sx" rows="2">' + esc(m ? m.notes || '' : '') + '</textarea>' +
+      '<label id="snlabel">Notes for ' + esc(who ? who.name : 'them') + ' (optional)</label><textarea id="sx" rows="2">' + esc(m ? m.notes || '' : '') + '</textarea>' +
       '<div class="err" id="err"></div></div><button id="save">' + (m ? 'Save changes' : 'Book it') + '</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>');
     $('cancel').onclick = function () { go('omeetups'); };
     bindPhoneBlocks();
@@ -2094,7 +2094,7 @@
     // the partner's usual meeting spot goes in for you (you can still change it)
     var lastSpot = '';
     function fillSpot() { var p = $('sp') ? partnerById($('sp').value) : who; if (!m && p && p.meet_location && (!$('sl').value || $('sl').value === lastSpot)) { $('sl').value = p.meet_location; } lastSpot = p && p.meet_location || ''; }
-    if ($('sp')) $('sp').onchange = function () { $('swlabel').textContent = whenLabel(partnerById($('sp').value)); availHint(); fillSpot(); };
+    if ($('sp')) $('sp').onchange = function () { var np = partnerById($('sp').value); $('swlabel').textContent = whenLabel(np); $('snlabel').textContent = 'Notes for ' + (np ? np.name : 'them') + ' (optional)'; availHint(); fillSpot(); };
     fillSpot();
     $('save').onclick = async function () {
       var picked = $('sp') ? partnerById($('sp').value) : who, ptz = picked ? (picked.timezone || 'Australia/Brisbane') : tz;
