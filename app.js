@@ -1397,7 +1397,8 @@
     // mint / damaged can be fixed until the phone has been shipped or sold
     var canType = !p.batch_id && p.status === 'bought' && p.sold_price_cents == null, newType = p.type;
     shell('<h1>Edit phone</h1><div class="card"><b>' + esc(p.model) + (p.storage_gb ? ' ' + storageText(p.storage_gb) : '') + '</b><div class="muted">You can fix mint or damaged, the quote, price paid and notes. Deductions stay as logged (' + money(p.total_deductions_cents || 0) + ').</div></div>' +
-      (canType ? '<div class="card"><label>Is it mint or damaged?</label><div class="chips">' + [['mint', 'Mint'], ['damaged', 'Damaged']].map(function (t) { return '<button type="button" class="chip' + (p.type === t[0] ? ' on' : '') + '" data-etype="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div><label>Add damage (if something is wrong)</label><input id="ed" autocomplete="off" placeholder="e.g. Does not turn on"></div>' : '') +
+      (canType ? '<div class="card"><label>Is it mint or damaged?</label><div class="chips">' + [['mint', 'Mint'], ['damaged', 'Damaged']].map(function (t) { return '<button type="button" class="chip' + (p.type === t[0] ? ' on' : '') + '" data-etype="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></div>' : '') +
+      (p.status !== 'received' ? '<div class="card"><b>What’s wrong with it</b><div class="muted" style="margin:4px 0 8px;overflow-wrap:anywhere">' + ((p.issues || []).length ? esc(p.issues.join(', ')) : 'Nothing logged yet') + '</div><label>Add more damage (separate with commas)</label><input id="ed" autocomplete="off" placeholder="e.g. Blurry front camera, Does not turn on"></div>' : '') +
       '<div class="card"><label>Quote ($)</label><input id="eq" inputmode="text" value="' + esc(p.quoted_min_cents === p.quoted_max_cents ? p.quoted_max_cents / 100 : (p.quoted_min_cents / 100) + '-' + (p.quoted_max_cents / 100)) + '">' +
       '<label>Price paid ($)</label><input id="ep" type="number" inputmode="decimal" value="' + (p.price_paid_cents / 100) + '"><label>Notes</label><textarea id="en" rows="2">' + esc(p.notes || '') + '</textarea><div class="err" id="err"></div></div>' +
       '<button id="save">Save changes</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>');
@@ -1408,12 +1409,12 @@
       if (!q) { $('err').textContent = 'Enter the quote, like 230-260.'; return; }
       if (paid === null) { $('err').textContent = 'Enter the price paid.'; return; }
       var patch = { quoted_min_cents: q.min, quoted_max_cents: q.max, price_paid_cents: paid, notes: $('en').value.trim() || null };
+      var extra = $('ed') ? $('ed').value.trim() : '';
       if (canType) {
-        var extra = $('ed').value.trim();
-        if (newType === 'damaged' && p.type === 'mint' && !extra && !(p.issues || []).length) { $('err').textContent = 'Say what is wrong with it under “Add damage”.'; return; }
+        if (newType === 'damaged' && p.type === 'mint' && !extra && !(p.issues || []).length) { $('err').textContent = 'Say what is wrong with it under “Add more damage”.'; return; }
         patch.type = newType;
-        if (extra) patch.issues = (p.issues || []).concat(extra);
       }
+      if (extra) patch.issues = (p.issues || []).concat(extra.split(',').map(function (x) { return x.trim(); }).filter(Boolean));
       var qi = queue.filter(function (i) { return i.kind === 'phone' && i.row.id === id; })[0];
       if (qi) { Object.assign(qi.row, patch); delete qi.failed; setQueue(queue); }
       else { queue = queue.filter(function (i) { return !(i.kind === 'edit' && i.id === id); }); queue.push({ kind: 'edit', id: id, patch: Object.assign({ edited_at: new Date().toISOString() }, patch) }); setQueue(queue); }
