@@ -2062,7 +2062,7 @@
     var card = function (d) {
       var k = DEAL_KIND[d.kind] || DEAL_KIND.deal, faults = Array.isArray(d.faults) ? d.faults : [];
       var h = '<div class="card"><div class="row between" style="gap:8px;flex-wrap:wrap"><span class="pill ' + (d.kind === 'damaged' ? 'bought' : d.kind === 'check' || d.kind === 'review' ? 'booked' : 'bought') + ' fixed">' + k[0] + ' ' + k[1] + '</span><span class="muted">' + esc(d.city || '') + ' · ' + esc(dealAgo(d.found_at)) + '</span></div>' +
-        '<div style="font-size:19px;font-weight:800;margin:8px 0 2px;overflow-wrap:anywhere">' + esc(dealName(d)) + '</div>';
+        (d.image_url && /^https:\/\//.test(d.image_url) ? '<a href="' + esc(d.url) + '" target="_blank" rel="noopener"><img src="' + esc(d.image_url) + '" alt="Listing photo" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display=\'none\'" style="width:100%;max-height:260px;object-fit:cover;border-radius:12px;margin-top:10px;display:block"></a>' : '') + '<div style="font-size:19px;font-weight:800;margin:8px 0 2px;overflow-wrap:anywhere">' + esc(dealName(d)) + '</div>';
       if (d.status !== 'new') h += '<div class="muted" style="margin-bottom:4px">Status: ' + ({ messaged: 'messaged the seller', bought: 'bought', skipped: 'skipped', gone: 'gone / sold' }[d.status] || esc(d.status)) + '</div>';
       h += row('Marketplace', dealMoney(d.asking) + (d.prior_asking ? ' <span class="muted" style="font-weight:500">(was ' + dealMoney(d.prior_asking) + ')</span>' : ''));
       if (d.kind === 'damaged') { if (d.eric_price != null) h += row('Eric would pay', dealMoney(d.eric_price)); else if (d.ben_price != null) h += row('Ben would pay', dealMoney(d.ben_price)); }
