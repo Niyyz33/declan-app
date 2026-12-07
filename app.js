@@ -24,9 +24,7 @@
   var $actions = document.getElementById('actions');
   var sb = null, session = null;
   var VERSION = (window.CONFIG && window.CONFIG.APP_VERSION) || 'dev';
-  var MIN_SHIP_DEFAULT = 5;
-  // Perth ships in 3s: Will starts with about $1,000, so money has to come back sooner
-  function minShip() { return cityName() === 'Perth' ? 3 : MIN_SHIP_DEFAULT; }
+  var MIN_SHIP = 5;
   var catalogue = load('catalogue', { models: [], deds: [] });
   var listPrices = load('listprices', []);
   var onb = load('onb', { items: [], progress: [] });
@@ -720,7 +718,7 @@
       var labelsReady = allBatches().filter(function (b) { return batchStage(b) === 'label'; }).length;
       var due = allMeetups().filter(function (m) { return m.status === 'booked' && new Date(m.starts_at) < new Date(); }).length;
       $tabs.innerHTML = tab('home', 'Home', ICON.home) + tab('meetups', 'Meetups', ICON.cal, due ? '<span class="dot">' + due + '</span>' : '') + tab('log', 'Log', ICON.plus) + tab('phones', 'Phones', ICON.list) +
-        tab('ship', 'Ship', ICON.box, labelsReady ? '<span class="dot">' + labelsReady + '</span>' : ready >= minShip() ? '<span class="dot">' + ready + '</span>' : '') + (askOn() ? tab('ask', 'Ask AI', ICON.chat) : '');
+        tab('ship', 'Ship', ICON.box, labelsReady ? '<span class="dot">' + labelsReady + '</span>' : ready >= MIN_SHIP ? '<span class="dot">' + ready + '</span>' : '') + (askOn() ? tab('ask', 'Ask AI', ICON.chat) : '');
     }
     all('[data-tab]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-tab')); }; });
   }
@@ -758,10 +756,10 @@
       (inProgress ? '<div class="card"><b>Phone in progress</b><div class="muted">' + esc(draft.model) + ' — saved, pick up where you left off.</div><div class="row" style="margin-top:12px"><button id="cont">Continue</button><button class="secondary" id="discard">Discard</button></div></div>' : '') +
       agreementCard() + nextMeetupCard() + '<div id="pushcard"></div>' + testCard() + detailsCard() + availCard() + feeCard() + reviewCard() + onbCard() +
       '<button id="log" style="font-size:18px;padding:18px">＋ Log a phone</button>' +
-      '<h2>Ready to ship</h2><div class="card"><div class="row between"><b>' + ready + ' damaged ' + (ready === 1 ? 'phone' : 'phones') + '</b><span class="muted fixed">' + (ready >= minShip() ? 'Ready to ship!' : (minShip() - ready) + ' more to go') + '</span></div>' +
-      '<div class="bar"><i style="width:' + Math.min(100, Math.round(ready / minShip() * 100)) + '%"></i></div>' +
-      '<div class="muted">Ship when you have ' + minShip() + ' or more. Mint phones you keep.</div>' +
-      (ready ? '<div style="height:12px"></div><button class="' + (ready >= minShip() ? '' : 'secondary') + '" id="ship">Get a shipping label</button>' : '') + '</div>' +
+      '<h2>Ready to ship</h2><div class="card"><div class="row between"><b>' + ready + ' damaged ' + (ready === 1 ? 'phone' : 'phones') + '</b><span class="muted fixed">' + (ready >= MIN_SHIP ? 'Ready to ship!' : (MIN_SHIP - ready) + ' more to go') + '</span></div>' +
+      '<div class="bar"><i style="width:' + Math.min(100, Math.round(ready / MIN_SHIP * 100)) + '%"></i></div>' +
+      '<div class="muted">Ship when you have ' + MIN_SHIP + ' or more. Mint phones you keep.</div>' +
+      (ready ? '<div style="height:12px"></div><button class="' + (ready >= MIN_SHIP ? '' : 'secondary') + '" id="ship">Get a shipping label</button>' : '') + '</div>' +
       (settings.guides_published ? '<a class="btnlink" href="guides.html" style="margin-bottom:12px">📖 Guides</a>' : '') +
       (tel ? '<h2>Need Ethan?</h2><div class="row"><a class="btnlink green" href="sms:' + tel + '">💬 Message Ethan</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' : '') +
       '<div class="row" style="margin-top:18px"><button class="link" id="help">Rules &amp; help</button><button class="link" id="mydetails">My details</button><button class="link" id="out" style="text-align:right">Log out</button></div>' +
@@ -877,7 +875,7 @@
       '<li>Battery under 85%: $50 off (iPhone 14 and below) or $70 off (15 and above). Always taken under 80%.</li>' +
       '<li>Smashed camera lens: $50 each. If the camera itself is exposed: $50 each.</li>' +
       '<li>A scratched or replaced screen counts as a broken screen.</li>' +
-      '<li>Damaged phones: when you have ' + minShip() + ' or more (or Ethan says it’s OK to ship fewer), tap <b>Ship › Message Ethan for a label</b>. It opens a text to Ethan, all written out for you. He sends back the label — print it, pack the box and post it, then tap <b>I’ve posted it</b>.</li>' +
+      '<li>Damaged phones: when you have ' + MIN_SHIP + ' or more (or Ethan says it’s OK to ship fewer), tap <b>Ship › Message Ethan for a label</b>. It opens a text to Ethan, all written out for you. He sends back the label — print it, pack the box and post it, then tap <b>I’ve posted it</b>.</li>' +
       '<li>Mint phones you keep.</li></ul></div>' +
       '<div class="card"><b>Using the app</b><ul class="rules"><li>No signal? Keep logging. Phones are saved on your phone and send by themselves.</li>' +
       '<li>Made a mistake? In <b>Phones</b>, tap <b>Edit</b> or <b>Delete</b> — only until it’s shipped.</li>' +
@@ -1147,7 +1145,7 @@
     current = 'saved'; $actions.innerHTML = ''; renderTabs();
     shell('<div class="brand"><h1 class="ok">Saved ✓</h1></div><div class="card"><b>' + esc(row.model) + (row.storage_gb ? ' ' + storageText(row.storage_gb) : '') + '</b><div class="muted">' + esc(row.colour || '') + '</div><div style="margin-top:8px">Paid ' + money(row.price_paid_cents) + ' · <span class="pill ' + row.type + '">' + row.type + '</span></div></div>' +
       (navigator.onLine ? '' : '<p class="muted">No signal — it’s saved on your phone and will send by itself.</p>') +
-      (ships(row) && readyToShip().length >= minShip() ? '<div class="tip"><b>You have ' + readyToShip().length + ' damaged phones — time to ship a batch!</b></div>' : '') +
+      (ships(row) && readyToShip().length >= MIN_SHIP ? '<div class="tip"><b>You have ' + readyToShip().length + ' damaged phones — time to ship a batch!</b></div>' : '') +
       '<button id="again">Log another</button><div class="gap"></div><button class="secondary" id="home">Home</button>');
     $app.className = '';
     $('again').onclick = function () { go('log'); }; $('home').onclick = function () { go('home'); };
@@ -1447,8 +1445,8 @@
       var n = Object.keys(sel).filter(function (k) { return sel[k]; }).length;
       var req = ready.length ? '<h2>Ready to ship</h2><div class="card"><div class="row between"><b>Damaged phones</b><span class="muted fixed">' + n + ' selected</span></div>' + ready.map(function (p) {
         return '<div style="margin-top:8px"><button type="button" class="chip' + (sel[p.id] ? ' on good' : '') + '" style="width:100%;border-radius:14px" data-p="' + p.id + '">' + esc(p.model) + (p.storage_gb ? ' ' + storageText(p.storage_gb) : '') + '<small>' + esc(p.colour || '') + ' · paid ' + money(p.price_paid_cents) + '</small></button></div>';
-      }).join('') + '</div><div class="card"><div class="bar"><i style="width:' + Math.min(100, Math.round(n / minShip() * 100)) + '%"></i></div><div class="muted">Ask for a label when you have ' + minShip() + ' or more. Ethan will send it to you.</div>' +
-        (n > 0 && n < minShip() ? '<div style="margin-top:10px"><button type="button" class="chip' + (window._few ? ' on' : '') + '" id="few">Ethan said it’s OK to ship fewer than ' + minShip() + '</button></div>' : '') + '</div>' +
+      }).join('') + '</div><div class="card"><div class="bar"><i style="width:' + Math.min(100, Math.round(n / MIN_SHIP * 100)) + '%"></i></div><div class="muted">Ask for a label when you have ' + MIN_SHIP + ' or more. Ethan will send it to you.</div>' +
+        (n > 0 && n < MIN_SHIP ? '<div style="margin-top:10px"><button type="button" class="chip' + (window._few ? ' on' : '') + '" id="few">Ethan said it’s OK to ship fewer than ' + MIN_SHIP + '</button></div>' : '') + '</div>' +
         (asked ? '<div class="card"><b>Did you send the message to Ethan?</b><div class="muted">Messages should have opened with everything written out. The message is also copied, so you can paste it if it didn’t.</div><div class="gap"></div><button id="sent">Yes, I sent it</button><div class="gap"></div><button class="secondary" id="again">Copy the message again</button><div class="gap"></div><button class="link" id="notyet">Not yet</button></div>'
           : n === 0 ? '<button disabled>Message Ethan for a label</button>' : '<a class="btnlink green" id="go" href="' + smsHref(labelMessage(chosen())) + '">💬 Message Ethan for a label</a>') + '<div class="err" id="err"></div>' : '<div class="empty">No damaged phones waiting to ship.</div>';
       var mine = batches.length ? '<h2>Your shipments</h2>' + batches.map(function (b) {
@@ -1465,7 +1463,7 @@
       all('[data-posted]').forEach(function (b) { b.onclick = function () { if (!confirm('Have you posted the box?')) return; queue.push({ kind: 'posted', id: b.getAttribute('data-posted'), at: new Date().toISOString() }); setQueue(queue); syncQueue(); go('ship', undefined, true); }; });
       if ($('go')) $('go').onclick = function (e) {
         var ids = Object.keys(sel).filter(function (k) { return sel[k]; });
-        if (ids.length < minShip() && !window._few) { e.preventDefault(); $('err').textContent = 'You need ' + minShip() + ' phones, or tick that Ethan said it’s OK.'; return; }
+        if (ids.length < MIN_SHIP && !window._few) { e.preventDefault(); $('err').textContent = 'You need ' + MIN_SHIP + ' phones, or tick that Ethan said it’s OK.'; return; }
         copyText(labelMessage(chosen()));                 // the text opens in Messages; this is the backup
         asked = ids.slice();
         setTimeout(function () { render(); }, 500);       // let Messages open first

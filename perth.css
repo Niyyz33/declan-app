@@ -1,7 +1,7 @@
-/* Cash for Phones Perth: orange-and-black version of the same flat look (loaded after styles.css, only by perth.html). */
-:root { --bg:#0f0a06; --bg2:#1c1008; --card:#1b120a; --card2:#261a0e; --line:#4a3018; --blue:#d96a12; --blue2:#ff9b3d; }
-input, select, textarea, .seg, .stepper, .bar, .dedrow .tog, .fbbox, .pricerow > div { background:#140d07; }
-.chip.on { background:#6b3308; border-color:var(--blue2); }
-.bought { background:#4a2608; color:#ffd2a6; }
-.kept { background:#33200f; color:#f2cfae; }
-.tip { background:#3a200a; }
+/* Cash for Phones Perth: ocean-teal version of the same flat look (loaded after styles.css, only by perth.html). Teal, not orange, so it never looks like the gold HQ app. */
+:root { --bg:#041011; --bg2:#07181a; --card:#0a1d1f; --card2:#0f282b; --line:#1b484b; --blue:#0f9c93; --blue2:#3fe0d0; }
+input, select, textarea, .seg, .stepper, .bar, .dedrow .tog, .fbbox, .pricerow > div { background:#061416; }
+.chip.on { background:#0d4a47; border-color:var(--blue2); }
+.bought { background:#0c3a39; color:#b6f5ee; }
+.kept { background:#11302f; color:#c3e6e3; }
+.tip { background:#0b3433; }
