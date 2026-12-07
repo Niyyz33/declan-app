@@ -122,6 +122,8 @@ Deno.serve(async (req: Request) => {
     const clockOf = (iso: string) => new Date(iso).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
     const was = m.moved_from_at ?? m.starts_at, who2 = m.seller_name ?? 'the seller';
     let title = '', body = '';
+    // a meetup whose time has already passed (e.g. an old one tidied away) is not worth an alert: nobody is turning up to it
+    if (new Date(was).getTime() < now) { await db.from('partner_meetups').update({ change_alerted_at: new Date().toISOString() }).eq('id', m.id); continue; }
     if (m.change_kind === 'cancelled' || m.status === 'cancelled') {
       title = 'Meetup cancelled'; body = `Your ${clockOf(was)} meetup ${dayWord(was)} with ${who2} (${m.model}) has been cancelled.`;
     } else if (m.status === 'booked') {

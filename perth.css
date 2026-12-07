@@ -1,0 +1,7 @@
+/* Cash for Phones Perth: orange-and-black version of the same flat look (loaded after styles.css, only by perth.html). */
+:root { --bg:#0f0a06; --bg2:#1c1008; --card:#1b120a; --card2:#261a0e; --line:#4a3018; --blue:#d96a12; --blue2:#ff9b3d; }
+input, select, textarea, .seg, .stepper, .bar, .dedrow .tog, .fbbox, .pricerow > div { background:#140d07; }
+.chip.on { background:#6b3308; border-color:var(--blue2); }
+.bought { background:#4a2608; color:#ffd2a6; }
+.kept { background:#33200f; color:#f2cfae; }
+.tip { background:#3a200a; }

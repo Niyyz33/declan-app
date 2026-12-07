@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cash for Phones Perth">
+<meta name="theme-color" content="#0f0a06">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest-perth.webmanifest">
+<link rel="apple-touch-icon" href="icons/per-180.png">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="perth.css">
+<title>Cash for Phones Perth</title>
+</head>
+<body>
+<div id="banner" hidden></div>
+<main id="app"><p style="color:#cdb5a0;font:16px -apple-system,Arial,sans-serif;padding:40px 20px;text-align:center">Loading Cash for Phones Perth…</p></main>
+<nav id="tabs" hidden></nav>
+<div id="actions"></div>
+<script>window.BRAND = { city: 'Perth', prefix: 'per_', authKey: 'per-auth' };
+// If anything stops the app from starting, say so on screen instead of leaving a blank page
+window.addEventListener('error', function (e) { var a = document.getElementById('app'); if (a && /^Loading/.test(a.textContent)) a.innerHTML = '<p style="color:#ffb4ab;font:15px -apple-system,Arial,sans-serif;padding:30px 20px">Something stopped the app from opening. Screenshot this and send it to Ethan:<br><br>' + String(e.message || '').replace(/</g, '&lt;') + '<br>' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '') + '<br>' + (navigator.userAgent || '') + '</p>'; });
+setTimeout(function () { var a = document.getElementById('app'); if (a && /^Loading/.test(a.textContent)) a.innerHTML += '<p style="color:#cdb5a0;font:14px -apple-system,Arial,sans-serif;padding:0 20px;text-align:center">Still loading. Check your signal, then close and reopen the page in Safari.</p>'; }, 8000);
+</script>
+<script src="vendor/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="deductions.js"></script>
+<script src="statement.js"></script>
+<script src="agreements.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

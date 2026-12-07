@@ -1,0 +1,13 @@
+{
+  "name": "Cash for Phones Perth",
+  "short_name": "Cash for Phones Perth",
+  "start_url": "perth.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f0a06",
+  "theme_color": "#0f0a06",
+  "icons": [
+    { "src": "icons/per-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/per-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -222,12 +222,14 @@
   function inWins(av, mins) { return !!(av && av.ok && (av.wins || [[av.start, av.end]]).some(function (x) { return mins >= x[0] && mins < x[1]; })); }
   // what a partner has for one day: their own entry, else "same time every day" if it's on, else nothing
   function availFor(p, day) {
+    // not started yet: no bookable times before the start date, whatever else is saved
+    if (p.starts_on && day < p.starts_on) return { text: 'Starts ' + new Date(p.starts_on + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }), ok: false, wins: [] };
     var row = avail.filter(function (r) { return r.partner_id === p.id && r.day === day; })[0];
     if (row) { if (!row.available) return { text: 'Not available', ok: false, wins: [] }; var w = winsOf(row); return { text: winsText(w), start: w[0][0], end: w[w.length - 1][1], wins: w, ok: true }; }
     if (p.default_avail_enabled || p.avail_on) { var st = p.default_avail_start_min != null ? p.default_avail_start_min : p.avail_start, en = p.default_avail_end_min != null ? p.default_avail_end_min : p.avail_end; if (st != null) return { text: hmText(st) + ' – ' + hmText(en) + ' (every day)', start: st, end: en, wins: [[st, en]], ok: true }; }
     return null;
   }
-  function myPartner() { return { id: session && session.user && session.user.id, avail_on: profile.avail_on, avail_start: profile.avail_start, avail_end: profile.avail_end }; }
+  function myPartner() { return { id: session && session.user && session.user.id, avail_on: profile.avail_on, avail_start: profile.avail_start, avail_end: profile.avail_end, starts_on: profile.starts_on }; }
   async function loadAvailability() {
     if (!sb || !session || !navigator.onLine) return;
     try {
@@ -395,15 +397,15 @@
     };
   }
   // ---- more than one partner (Declan in Townsville, Quinn in Melbourne, Harry in Sydney) ----
-  var LOGOS = { Townsville: 'icons/logo.png', Melbourne: 'icons/logo-melbourne.png', Sydney: 'icons/logo-sydney.png', Australia: 'icons/logo-parent.png' };
+  var LOGOS = { Townsville: 'icons/logo.png', Melbourne: 'icons/logo-melbourne.png', Sydney: 'icons/logo-sydney.png', Perth: 'icons/logo-perth.png', Australia: 'icons/logo-parent.png' };
   function cityName() { if (window.BRAND && window.BRAND.va) return 'Australia'; return profile.city_name || (window.BRAND && window.BRAND.city) || 'Townsville'; } // the VA page is never branded as a city, whatever an old login left in the browser
   function logoSrc() { return LOGOS[cityName()] || 'icons/logo.png'; }
   // Each partner lives in their own city's version (own icon, name and logo): Declan on the main address, Quinn on melbourne.html.
   // If someone opens the wrong one, send them to theirs. Ethan (owner) can use either.
   function cityRedirect(path, city) {
-    var m = /(^|\/)(index\.html|melbourne\.html|sydney\.html)?$/.exec(path); if (!m) return null; // only the real entry pages, never a test page
-    var on = /melbourne\.html$/.test(path) ? 'Melbourne' : /sydney\.html$/.test(path) ? 'Sydney' : 'Townsville';
-    var page = { Townsville: './', Melbourne: 'melbourne.html', Sydney: 'sydney.html' }[city];
+    var m = /(^|\/)(index\.html|melbourne\.html|sydney\.html|perth\.html)?$/.exec(path); if (!m) return null; // only the real entry pages, never a test page
+    var on = /melbourne\.html$/.test(path) ? 'Melbourne' : /sydney\.html$/.test(path) ? 'Sydney' : /perth\.html$/.test(path) ? 'Perth' : 'Townsville';
+    var page = { Townsville: './', Melbourne: 'melbourne.html', Sydney: 'sydney.html', Perth: 'perth.html' }[city];
     return page && on !== city ? page : null;
   }
   function routeToMyCity() { if (profile.role !== 'partner' || !profile.city_name) return; var to = cityRedirect(location.pathname, profile.city_name); if (to) location.replace(to + location.search); }
@@ -604,12 +606,12 @@
   async function loadProfile() {
     if (!sb || !session || !session.user || !navigator.onLine) return;
     try {
-      var p = await sb.from('partners').select('name,role,funded,price_city,city_name,timezone,calendar_token,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode,alerts_tested_at,agreement_version').eq('id', session.user.id).maybeSingle();
+      var p = await sb.from('partners').select('name,role,funded,price_city,city_name,timezone,calendar_token,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode,alerts_tested_at,agreement_version,starts_on').eq('id', session.user.id).maybeSingle();
       var before = profile.role;
-      if (p.data && p.data.name) { profile = { name: p.data.name, role: p.data.role || '', funded: !!p.data.funded, price_city: p.data.price_city || 'townsville', city_name: p.data.city_name || '', timezone: p.data.timezone || '', calendar_token: p.data.calendar_token || '', signed_off_at: p.data.signed_off_at || null, avail_on: !!p.data.default_avail_enabled, avail_start: p.data.default_avail_start_min, avail_end: p.data.default_avail_end_min, meet: p.data.meet_location || '', ship: { name: p.data.ship_name || '', phone: p.data.ship_phone || '', street: p.data.ship_street || '', suburb: p.data.ship_suburb || '', state: p.data.ship_state || '', postcode: p.data.ship_postcode || '' }, tested: p.data.alerts_tested_at || null, agreement_version: p.data.agreement_version || null }; save('profile', profile); routeToMyCity(); }
+      if (p.data && p.data.name) { profile = { name: p.data.name, role: p.data.role || '', funded: !!p.data.funded, price_city: p.data.price_city || 'townsville', city_name: p.data.city_name || '', timezone: p.data.timezone || '', calendar_token: p.data.calendar_token || '', signed_off_at: p.data.signed_off_at || null, avail_on: !!p.data.default_avail_enabled, avail_start: p.data.default_avail_start_min, avail_end: p.data.default_avail_end_min, meet: p.data.meet_location || '', ship: { name: p.data.ship_name || '', phone: p.data.ship_phone || '', street: p.data.ship_street || '', suburb: p.data.ship_suburb || '', state: p.data.ship_state || '', postcode: p.data.ship_postcode || '' }, tested: p.data.alerts_tested_at || null, agreement_version: p.data.agreement_version || null, starts_on: p.data.starts_on || null }; save('profile', profile); routeToMyCity(); }
       if (before !== profile.role && current && current !== 'login') setTimeout(function () { go(homeView()); }, 0);
       if (profile.role === 'va' && window.VA) { window.VA.refresh(); }
-      if (profile.role === 'owner') { var pl = await sb.from('partners').select('id,name,role,funded,funded_fee_cents,agreement_version,price_city,city_name,timezone,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode'); if (pl && !pl.error) { var plBefore = JSON.stringify(partnersList); partnersList = pl.data; save('partners', partnersList); if (JSON.stringify(partnersList) !== plBefore && ['omeetups', 'phones', 'oship', 'ostatement'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true); } }
+      if (profile.role === 'owner') { var pl = await sb.from('partners').select('id,name,role,funded,funded_fee_cents,starts_on,agreement_version,price_city,city_name,timezone,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode'); if (pl && !pl.error) { var plBefore = JSON.stringify(partnersList); partnersList = pl.data; save('partners', partnersList); if (JSON.stringify(partnersList) !== plBefore && ['omeetups', 'phones', 'oship', 'ostatement'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true); } }
       var s = await sb.from('app_settings').select('key,value');
       if (!s.error && s.data) { var o = {}; s.data.forEach(function (x) { o[x.key] = x.value; }); settings = o; save('settings', o); }
       await loadAgreements();
@@ -1752,7 +1754,7 @@
     return html;
   }
   // Google review link (Ethan sets it in app_settings). Partners ask every seller once they've been paid.
-  function reviewUrl() { return String(settings.review_url || '').trim(); }
+  function reviewUrl() { return String((cityName() === 'Perth' ? settings.review_url_perth : settings.review_url) || '').trim(); } // Perth has no Google listing yet, so never send its sellers to the Townsville one
   function reviewCard() {
     if (isOwner() || !reviewUrl()) return '';
     return '<div class="card"><b>⭐ Google review link</b><div class="muted" style="margin-top:2px">Ask every seller once they’ve been paid. Show them this, or send it to them.</div><div class="row" style="margin-top:10px;gap:8px"><button class="small" data-review="share">Share link</button><button class="secondary small" data-review="copy">Copy link</button></div></div>';
