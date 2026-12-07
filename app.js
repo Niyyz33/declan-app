@@ -37,7 +37,7 @@
   var agreementRows = load('agreements', []);
   var profile = load('profile', { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '', signed_off_at: null, avail_on: false, avail_start: null, avail_end: null, meet: '', ship: {}, tested: null });
   var meetups = load('meetups', []);
-  var deals = load('deals', []), dealFilter = 'new', dealCity = 'all';
+  var funds = load('funds', []), deals = load('deals', []), dealFilter = 'new', dealCity = 'all';
   var payments = load('payments', []);
   var mintSettled = load('mintsettled', []);
   var ownerPages = load('ownerpages', {});
@@ -73,7 +73,7 @@
   function fmtDate(iso) { var d = new Date(iso); return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); }
   function persistDraft() { save('draft', draft); }
   // On logout, forget the previous person's saved data so the next login on this phone starts clean.
-  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerpages', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'avail', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread', 'deals'].forEach(function (k) { save(k, null); }); askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerPages = {}; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; deals = []; meetups = []; settings = {}; partnersList = []; lastSync = null; }
+  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerpages', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'avail', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread', 'deals', 'funds'].forEach(function (k) { save(k, null); }); askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerPages = {}; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; deals = []; funds = []; meetups = []; settings = {}; partnersList = []; lastSync = null; }
   // The version stamp is year.month.day.hhmm (e.g. 2026.11.03.2013) — show it as a plain "Updated 3 Nov, 8:13 pm".
   function versionText(v) {
     var m = /^(\d{4})\.(\d\d)\.(\d\d)\.(\d\d)(\d\d)$/.exec(v || '');
@@ -539,7 +539,7 @@
     if (navigator.onLine) refreshPhones();
   }
   var refreshing = null;
-  function dataSig() { return JSON.stringify([serverPhones, serverBatches, meetups, payments, ownerData, deals]); }
+  function dataSig() { return JSON.stringify([serverPhones, serverBatches, meetups, payments, ownerData, deals, funds]); }
   // Aston keeps this open all day beside Business Suite, so when Declan's times or a booking change, his screen redraws by itself (but never over a half-filled booking form)
   function rerenderVA() {
     if (!isVA() || typingNow()) return;
@@ -578,6 +578,7 @@
         var pm = await sb.from('batch_payments').select('*'); if (pm && !pm.error) { payments = pm.data; save('payments', payments); }
         var ms = await sb.from('mint_settled').select('*'); if (ms && !ms.error) { mintSettled = ms.data; save('mintsettled', mintSettled); }
         var oc = await sb.from('owner_content').select('key,data'); if (oc && !oc.error) { ownerPages = {}; oc.data.forEach(function (x) { ownerPages[x.key] = x.data; }); save('ownerpages', ownerPages); }
+        var fd = await sb.from('partner_funds').select('*').order('at', { ascending: true }); if (fd && !fd.error) { funds = fd.data; save('funds', funds); }
         var dl = await sb.from('deals').select('*').order('found_at', { ascending: false }).limit(300); if (dl && !dl.error) { deals = dl.data; save('deals', deals); }
         var ep = await sb.from('expected_prices').select('*'), cb = await sb.from('commission_bands').select('*').order('band_no'), os = await sb.from('owner_settings').select('*'), pv = await sb.from('phone_valuations').select('*');
         if (ep && !ep.error && cb && !cb.error && os && !os.error && pv && !pv.error) { var so = {}; os.data.forEach(function (x) { so[x.key] = x.value; }); ownerData = { ff: ep.data, bands: cb.data, settings: so, valuations: pv.data }; save('ownerdata', ownerData); }
@@ -603,12 +604,12 @@
   async function loadProfile() {
     if (!sb || !session || !session.user || !navigator.onLine) return;
     try {
-      var p = await sb.from('partners').select('name,role,price_city,city_name,timezone,calendar_token,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode,alerts_tested_at,agreement_version').eq('id', session.user.id).maybeSingle();
+      var p = await sb.from('partners').select('name,role,funded,price_city,city_name,timezone,calendar_token,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode,alerts_tested_at,agreement_version').eq('id', session.user.id).maybeSingle();
       var before = profile.role;
-      if (p.data && p.data.name) { profile = { name: p.data.name, role: p.data.role || '', price_city: p.data.price_city || 'townsville', city_name: p.data.city_name || '', timezone: p.data.timezone || '', calendar_token: p.data.calendar_token || '', signed_off_at: p.data.signed_off_at || null, avail_on: !!p.data.default_avail_enabled, avail_start: p.data.default_avail_start_min, avail_end: p.data.default_avail_end_min, meet: p.data.meet_location || '', ship: { name: p.data.ship_name || '', phone: p.data.ship_phone || '', street: p.data.ship_street || '', suburb: p.data.ship_suburb || '', state: p.data.ship_state || '', postcode: p.data.ship_postcode || '' }, tested: p.data.alerts_tested_at || null, agreement_version: p.data.agreement_version || null }; save('profile', profile); routeToMyCity(); }
+      if (p.data && p.data.name) { profile = { name: p.data.name, role: p.data.role || '', funded: !!p.data.funded, price_city: p.data.price_city || 'townsville', city_name: p.data.city_name || '', timezone: p.data.timezone || '', calendar_token: p.data.calendar_token || '', signed_off_at: p.data.signed_off_at || null, avail_on: !!p.data.default_avail_enabled, avail_start: p.data.default_avail_start_min, avail_end: p.data.default_avail_end_min, meet: p.data.meet_location || '', ship: { name: p.data.ship_name || '', phone: p.data.ship_phone || '', street: p.data.ship_street || '', suburb: p.data.ship_suburb || '', state: p.data.ship_state || '', postcode: p.data.ship_postcode || '' }, tested: p.data.alerts_tested_at || null, agreement_version: p.data.agreement_version || null }; save('profile', profile); routeToMyCity(); }
       if (before !== profile.role && current && current !== 'login') setTimeout(function () { go(homeView()); }, 0);
       if (profile.role === 'va' && window.VA) { window.VA.refresh(); }
-      if (profile.role === 'owner') { var pl = await sb.from('partners').select('id,name,role,agreement_version,price_city,city_name,timezone,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode'); if (pl && !pl.error) { var plBefore = JSON.stringify(partnersList); partnersList = pl.data; save('partners', partnersList); if (JSON.stringify(partnersList) !== plBefore && ['omeetups', 'phones', 'oship', 'ostatement'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true); } }
+      if (profile.role === 'owner') { var pl = await sb.from('partners').select('id,name,role,funded,funded_fee_cents,agreement_version,price_city,city_name,timezone,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode'); if (pl && !pl.error) { var plBefore = JSON.stringify(partnersList); partnersList = pl.data; save('partners', partnersList); if (JSON.stringify(partnersList) !== plBefore && ['omeetups', 'phones', 'oship', 'ostatement'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true); } }
       var s = await sb.from('app_settings').select('key,value');
       if (!s.error && s.data) { var o = {}; s.data.forEach(function (x) { o[x.key] = x.value; }); settings = o; save('settings', o); }
       await loadAgreements();
@@ -643,7 +644,10 @@
     if (manyPartners()) { var vp = viewingPartner(); list = list.filter(function (m) { return vp && m.partner_id === vp.id; }); }
     return list;
   }
-  function readyToShip() { return allPhones().filter(function (p) { return p.type === 'damaged' && p.status === 'bought' && !p.batch_id && !p._failed; }); }
+  // "Funded" partner (Aston, temporary): Ethan's cash buys every phone, so mint AND damaged phones are Ethan's and ship to him; the partner earns a flat fee per phone.
+  function funded(p) { var pt = partnerById(p.partner_id); return !!(pt ? pt.funded : profile.funded); }
+  function ships(p) { return p.type === 'damaged' || funded(p); }
+  function readyToShip() { return allPhones().filter(function (p) { return ships(p) && p.status === 'bought' && !p.batch_id && !p._failed; }); }
   // Where a shipment is up to: waiting (for Ethan's label) -> label (ready to post) -> posted -> received.
   function allBatches() {
     var posted = {};
@@ -1056,7 +1060,7 @@
     html += '<div class="row between" style="margin-top:12px"><span><b>Total deductions</b></span><span class="fixed" style="width:120px"><input id="dtotal" type="number" inputmode="decimal" value="' + (t.total / 100) + '" style="font-weight:800;font-size:18px"></span></div>' +
       '<div class="muted" id="dnote" style="margin-top:6px">' + dnote(t) + '</div></div>';
     html += '<div class="card"><label>Type</label><div class="seg" id="typeseg"><button type="button" data-type="damaged" class="' + (draft.type === 'damaged' ? 'on damaged' : '') + '">Damaged</button><button type="button" data-type="mint" class="' + (draft.type === 'mint' ? 'on mint' : '') + '">Mint</button></div>' +
-      '<div class="hint">' + (draft.type === 'damaged' ? 'Ships to Ethan.' : 'You keep it.') + ' Suggested: ' + suggestType + (suggestType === 'mint' ? ' (you keep it and sell it yourself)' : ' (a real fault or a very bad battery, so it goes to Ethan)') + '. Not sure? Ask Ethan.</div>' +
+      '<div class="hint">' + (draft.type === 'damaged' || profile.funded ? 'Ships to Ethan.' : 'You keep it.') + ' Suggested: ' + suggestType + (suggestType === 'mint' ? (profile.funded ? ' (no real faults)' : ' (you keep it and sell it yourself)') : ' (a real fault or a very bad battery, so it goes to Ethan)') + '. Not sure? Ask Ethan.</div>' +
       bookingDamageWarn() + '<label>Price paid ($)</label><input id="paid" type="number" inputmode="decimal" value="' + esc(draft.paid) + '"><div id="capwarn"></div><div id="commhint"></div></div>';
     html += '<div class="card"><b>📷 Photo of the phone</b><div class="muted">Optional, but it makes the phones much easier to tell apart later.</div>' + (draftPhoto ? '<img class="pthumb big" alt="Your photo" src="' + draftPhoto + '">' : '') +
       '<div style="margin-top:10px"><button type="button" class="secondary small" id="takephoto">' + (draftPhoto ? 'Retake photo' : '📷 Take a photo') + '</button>' + (draftPhoto ? ' <button type="button" class="link" id="dropphoto">Remove</button>' : '') + '</div></div>';
@@ -1139,7 +1143,7 @@
     current = 'saved'; $actions.innerHTML = ''; renderTabs();
     shell('<div class="brand"><h1 class="ok">Saved ✓</h1></div><div class="card"><b>' + esc(row.model) + (row.storage_gb ? ' ' + storageText(row.storage_gb) : '') + '</b><div class="muted">' + esc(row.colour || '') + '</div><div style="margin-top:8px">Paid ' + money(row.price_paid_cents) + ' · <span class="pill ' + row.type + '">' + row.type + '</span></div></div>' +
       (navigator.onLine ? '' : '<p class="muted">No signal — it’s saved on your phone and will send by itself.</p>') +
-      (row.type === 'damaged' && readyToShip().length >= MIN_SHIP ? '<div class="tip"><b>You have ' + readyToShip().length + ' damaged phones — time to ship a batch!</b></div>' : '') +
+      (ships(row) && readyToShip().length >= MIN_SHIP ? '<div class="tip"><b>You have ' + readyToShip().length + ' damaged phones — time to ship a batch!</b></div>' : '') +
       '<button id="again">Log another</button><div class="gap"></div><button class="secondary" id="home">Home</button>');
     $app.className = '';
     $('again').onclick = function () { go('log'); }; $('home').onclick = function () { go('home'); };
@@ -1222,7 +1226,7 @@
   // ---------- my phones ----------
   var phoneFilter = 'all', phoneSearch = '';
   function statusLabel(p) {
-    if (p.type === 'mint' && p.status === 'bought') return p.sold_price_cents != null ? ['received', '✓ Sold'] : ['kept', isStaff() ? 'With ' + String((partnerById(p.partner_id) || { name: 'partner' }).name).split(' ')[0] : 'With you'];
+    if (p.type === 'mint' && p.status === 'bought' && !funded(p)) return p.sold_price_cents != null ? ['received', '✓ Sold'] : ['kept', isStaff() ? 'With ' + String((partnerById(p.partner_id) || { name: 'partner' }).name).split(' ')[0] : 'With you'];
     if (p.batch_id && p.status === 'bought') { var b = allBatches().filter(function (x) { return x.id === p.batch_id; })[0]; if (b) return STAGE_TEXT[batchStage(b)]; }
     return { bought: ['bought', 'Bought'], shipped: ['shipped', '📦 Shipped'], received: ['received', '✓ Received'] }[p.status] || ['bought', p.status];
   }
@@ -1230,7 +1234,7 @@
     var phones = allPhones();
     var filters = [['all', 'All'], ['toship', 'To ship'], ['shipped', 'Shipped'], ['received', 'Received'], ['mint', 'Mint']];
     var shown = phones.filter(function (p) {
-      if (phoneFilter === 'toship' && !(p.type === 'damaged' && p.status === 'bought')) return false;
+      if (phoneFilter === 'toship' && !(ships(p) && p.status === 'bought')) return false;
       if (phoneFilter === 'shipped' && p.status !== 'shipped') return false;
       if (phoneFilter === 'received' && p.status !== 'received') return false;
       if (phoneFilter === 'mint' && p.type !== 'mint') return false;
@@ -1247,7 +1251,7 @@
           damageLine(p) + bookedLine(p) +
           '<div style="margin-top:10px"><span class="pill ' + st[0] + '">' + st[1] + '</span>' + (overLimit(p) ? ' <span class="pill damaged">⚠ Over limit</span>' : '') + (p._failed ? ' <span class="err">couldn’t send</span>' : p._pending ? ' <span class="muted">waiting to send</span>' : '') + (track ? ' <span class="muted">· Tracking ' + esc(track) + '</span>' : '') + '</div>' +
           (p.type === 'mint' && p.sold_price_cents != null ? '<div style="margin-top:8px"><b>Sold for ' + money(p.sold_price_cents) + '</b> <span class="muted">· ' + (p.sold_price_cents - p.price_paid_cents >= 0 ? '+' : '') + money(p.sold_price_cents - p.price_paid_cents) + ' on what you paid</span>' + (priceFor(p) ? '<div class="muted">Recommended list was ' + money(priceFor(p).list_cents) + ' · ' + (p.sold_price_cents - priceFor(p).list_cents >= 0 ? '+' : '') + money(p.sold_price_cents - priceFor(p).list_cents) + '</div>' : '') + '</div>' : '') +
-          (!isOwner() && p.type === 'mint' && !p._failed ? '<div class="acts"><button class="small" data-sold="' + p.id + '">' + (p.sold_price_cents != null ? 'Change sale price' : '💰 Mark sold') + '</button>' + (p.sold_price_cents == null ? '<button class="secondary small" data-fb="' + p.id + '">📋 Facebook description</button>' : '') + (canEdit && p.sold_price_cents == null ? '<button class="secondary small" data-edit="' + p.id + '">Edit</button><button class="secondary small" data-del="' + p.id + '" style="color:var(--red)">Delete</button>' : '') + '</div>'
+          (!isOwner() && p.type === 'mint' && !funded(p) && !p._failed ? '<div class="acts"><button class="small" data-sold="' + p.id + '">' + (p.sold_price_cents != null ? 'Change sale price' : '💰 Mark sold') + '</button>' + (p.sold_price_cents == null ? '<button class="secondary small" data-fb="' + p.id + '">📋 Facebook description</button>' : '') + (canEdit && p.sold_price_cents == null ? '<button class="secondary small" data-edit="' + p.id + '">Edit</button><button class="secondary small" data-del="' + p.id + '" style="color:var(--red)">Delete</button>' : '') + '</div>'
             : canEdit ? '<div class="acts"><button class="secondary small" data-edit="' + p.id + '">Edit</button><button class="secondary small" data-del="' + p.id + '" style="color:var(--red)">Delete</button></div>' : '') + photoRow(p) + '</div>';
       }).join('') : '<div class="empty">' + (phones.length ? 'Nothing matches that.' : 'No phones yet. Log your first one!') + '</div>'));
     $('search').oninput = function () { phoneSearch = this.value; var pos = this.selectionStart; go('phones', undefined, true); var s = $('search'); s.focus(); s.setSelectionRange(pos, pos); };
@@ -1283,7 +1287,7 @@
   function stockCard() {
     var rows = partnerOptions().map(function (pt) {
       var mine = serverPhones.filter(function (p) { return p.partner_id === pt.id; });
-      var mint = mine.filter(function (p) { return p.type === 'mint' && p.sold_price_cents == null; }), dmg = mine.filter(function (p) { return p.type === 'damaged' && p.status !== 'received'; });
+      var mint = mine.filter(function (p) { return p.type === 'mint' && !ships(p) && p.sold_price_cents == null; }), dmg = mine.filter(function (p) { return ships(p) && p.status !== 'received'; });
       if (!mint.length && !dmg.length) return '';
       var list = function (label, arr) { return arr.length ? '<div style="margin-top:6px"><b>' + label + ' (' + arr.length + ')</b><div class="muted">' + arr.map(function (p) { return esc(phoneName(p)) + ' · ' + money(p.price_paid_cents); }).join('<br>') + '</div></div>' : ''; };
       return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>' + esc(pt.name) + '</b>' + list('Mint, not sold yet', mint) + list('Damaged, not with you yet', dmg) + '</div>';
@@ -1291,7 +1295,7 @@
     return '<details class="card" style="margin-bottom:14px"><summary><b>📦 What all partners are holding</b></summary>' + (rows || '<div class="muted" style="margin-top:8px">Nothing at the moment.</div>') + '</details>';
   }
   // ---- Ethan: tick the damaged phones you are physically holding; they then appear in the Cash4Phones app and the week's statement
-  function toReceive() { return allPhones().filter(function (p) { return p.type === 'damaged' && p.status === 'bought' && !p.batch_id && !p._pending; }); }
+  function toReceive() { return allPhones().filter(function (p) { return ships(p) && p.status === 'bought' && !p.batch_id && !p._pending; }); }
   function receiveCard() {
     var list = toReceive(); if (!list.length) return '';
     return '<div class="card" style="margin-bottom:14px"><b>Got damaged phones from ' + esc(pn()) + ' in person?</b><div class="muted" style="margin:4px 0 8px">Tick only the ones in your hand. They then go into your Cash4Phones app (open its Inventory tab) and onto this week’s statement.</div>' +
@@ -1564,7 +1568,45 @@
       return '<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>' + esc(l.phone.model) + (l.phone.storage_gb ? ' ' + storageText(l.phone.storage_gb) : '') + '<span class="muted"> · bought ' + fmtDate(l.phone.bought_at) + '</span></span><b class="fixed">' + money(l.fee) + ' ✓</b></div>';
     }).join('') + '</details>';
   }
+
+  // ---------- Ethan: funded partner (Aston) — Ethan's cash, every phone is Ethan's, flat fee per phone ----------
+  var FUND_KIND = { sent: 'Sent to ' , returned: 'Sent back by ', fee_paid: 'Fees paid to ' };
+  function fundsFor(pt) {
+    var rows = funds.filter(function (f) { return f.partner_id === pt.id; }), phones = serverPhones.filter(function (x) { return x.partner_id === pt.id; });
+    var sum = function (k) { return rows.filter(function (f) { return f.kind === k; }).reduce(function (a, f) { return a + f.cents; }, 0); };
+    var spent = phones.reduce(function (a, x) { return a + (x.price_paid_cents || 0); }, 0), fee = pt.funded_fee_cents || 3000;
+    var sent = sum('sent'), back = sum('returned'), feePaid = sum('fee_paid'), earned = phones.length * fee;
+    return { rows: rows, phones: phones, fee: fee, sent: sent, back: back, feePaid: feePaid, spent: spent, earned: earned, holding: sent - spent - back, owed: earned - feePaid };
+  }
+  function fundedStatement(pt) {
+    var f = fundsFor(pt), first = String(pt.name).split(' ')[0];
+    var dmg = f.phones.filter(function (x) { return x.type === 'damaged'; }).length, mint = f.phones.length - dmg;
+    var row = function (l, v, cls) { return '<div class="row between" style="padding:5px 0"><span>' + l + '</span><b class="' + (cls || '') + '" style="text-align:right">' + v + '</b></div>'; };
+    shell('<h1>Statement</h1><div class="tip"><b>' + esc(first) + ' is funded by you.</b> Every phone he buys (mint or damaged) is yours and ships to you. He earns ' + money(f.fee) + ' for each phone. No commission, and you don’t pay back the price of the phone because it was your cash.</div>' +
+      '<div class="card" style="text-align:center"><div class="muted">You owe ' + esc(first) + ' in fees</div><div class="big" style="color:' + (f.owed > 0 ? '#8ff0ab' : 'inherit') + '">' + money(f.owed) + '</div></div>' +
+      '<div class="card"><b>Your cash</b>' + row('Sent to ' + esc(first), money(f.sent)) + row('Spent on ' + f.phones.length + ' phones (' + dmg + ' damaged, ' + mint + ' mint)', '−' + money(f.spent)) + (f.back ? row('Sent back to you or kept as fees', '−' + money(f.back)) : '') +
+        '<div style="border-top:1px solid var(--line);margin-top:6px"></div>' + row(esc(first) + ' should be holding', money(f.holding), f.holding < 0 ? 'err' : 'ok') + (f.holding < 0 ? '<div class="muted">He has spent more than you sent. Send him more or check the prices.</div>' : '') + '</div>' +
+      '<div class="card"><b>Fees</b>' + row(f.phones.length + ' phones × ' + money(f.fee), money(f.earned)) + row('Already paid', '−' + money(f.feePaid)) + '<div style="border-top:1px solid var(--line);margin-top:6px"></div>' + row('You owe him', money(f.owed)) +
+        (f.owed > 0 ? '<div style="margin-top:8px"><button class="small secondary" id="ftook">He took the ' + money(f.owed) + ' from the cash</button> <button class="small secondary" id="fpaid">I paid him ' + money(f.owed) + '</button></div>' : '') + '</div>' +
+      '<h2>Record money</h2><div class="card"><label>What happened</label><select id="fkind"><option value="sent">I sent ' + esc(first) + ' money</option><option value="returned">' + esc(first) + ' sent money back to me</option><option value="fee_paid">I paid ' + esc(first) + ' his fees</option></select>' +
+        '<label>Amount ($)</label><input id="famt" type="number" inputmode="decimal"><label>Note (optional)</label><input id="fnote" autocomplete="off"><div class="err" id="ferr"></div><div class="gap"></div><button id="fsave">Save</button></div>' +
+      '<h2>Money history</h2>' + (f.rows.length ? f.rows.slice().reverse().map(function (x) { return '<div class="card"><div class="row between"><b>' + esc(FUND_KIND[x.kind] || x.kind) + (x.kind === 'returned' ? 'you' : esc(first)) + '</b><b class="fixed">' + money(x.cents) + '</b></div><div class="muted">' + esc(fmtDate(x.at)) + (x.note ? ' · ' + esc(x.note) : '') + '</div></div>'; }).join('') : '<div class="empty">Nothing recorded yet.</div>') +
+      '<h2>Phones (' + f.phones.length + ')</h2>' + (f.phones.length ? f.phones.slice().sort(function (a, b) { return new Date(b.bought_at) - new Date(a.bought_at); }).map(function (x) { return '<div class="card"><div class="row between"><b>' + esc(phoneName(x)) + '</b><span class="fixed">' + money(x.price_paid_cents) + '</span></div><div class="muted">' + fmtDate(x.bought_at) + ' · ' + esc(x.type) + ' · ' + esc((statusLabel(x) || [])[1] || x.status) + '</div></div>'; }).join('') : '<div class="empty">None yet.</div>'));
+    var add = async function (kind, cents, note) {
+      var r = await sb.from('partner_funds').insert({ partner_id: pt.id, kind: kind, cents: cents, note: note || null });
+      if (r.error) { var e = $('ferr'); if (e) e.textContent = 'Could not save. Check your signal and try again.'; return false; }
+      var fd = await sb.from('partner_funds').select('*').order('at', { ascending: true }); if (fd && !fd.error) { funds = fd.data; save('funds', funds); }
+      return true;
+    };
+    $('fsave').onclick = async function () {
+      var c = dollarsToCents($('famt').value); if (!c || c <= 0) { $('ferr').textContent = 'Type an amount, like 500.'; return; }
+      if (await add($('fkind').value, c, $('fnote').value.trim())) go('ostatement', undefined, true);
+    };
+    if ($('ftook')) $('ftook').onclick = async function () { if (await add('fee_paid', f.owed, 'Fees taken from the cash he holds') && await add('returned', f.owed, 'Kept as his fees')) go('ostatement', undefined, true); };
+    if ($('fpaid')) $('fpaid').onclick = async function () { if (await add('fee_paid', f.owed, 'Paid by transfer')) go('ostatement', undefined, true); };
+  }
   VIEWS.ostatement = function () {
+    var fvp = viewingPartner(); if (fvp && fvp.funded) return fundedStatement(fvp);
     if (stmtK === null) stmtK = S.currentPeriodIndex(Date.now());
     var st = buildStatement(stmtK), noData = !(ownerData.ff && ownerData.ff.length);
     var netHtml = st.net > 0 ? '<div class="big" style="color:#8ff0ab">You pay ' + esc(pn()) + ' ' + money(st.net) + '</div>' : st.net < 0 ? '<div class="big" style="color:#ffd27a">' + esc(pn()) + ' pays you ' + money(-st.net) + '</div>' : '<div class="big">Even</div>';
@@ -1918,14 +1960,15 @@
         if (m.status === 'booked' && m.reschedule_requested_at) todo.push({ p: p, view: 'omeetups', text: first + ': ' + m.seller_name + ' wants to reschedule' });
       });
       if (p.role === 'owner') return; // Ethan's own meetups only: no parcels, statement or free times for him
-      var inHand = phones.filter(function (x) { return x.type === 'damaged' && x.status !== 'received'; });
+      var inHand = phones.filter(function (x) { return ships(x) && x.status !== 'received'; });
       batches.forEach(function (b) {
         if (b.received_at) return;
         todo.push({ p: p, view: 'oship', text: b.posted_at ? first + '’s parcel is on the way. Mark it received when it arrives' : b.label_sent_at ? first + ' has a label but hasn’t posted yet' : first + ' is waiting for a label' });
       });
       var loose = inHand.filter(function (x) { return !x.batch_id; });
-      if (loose.length) todo.push({ p: p, view: 'phones', text: first + ' has ' + loose.length + (loose.length === 1 ? ' damaged phone' : ' damaged phones') + ' you don’t have yet' });
-      if (ownerData.ff && ownerData.ff.length) {
+      if (loose.length) todo.push({ p: p, view: 'phones', text: first + ' has ' + loose.length + (p.funded ? (loose.length === 1 ? ' phone' : ' phones') : (loose.length === 1 ? ' damaged phone' : ' damaged phones')) + ' you don’t have yet' });
+      if (p.funded) { var ff = fundsFor(p); if (ff.owed > 0) todo.push({ p: p, view: 'ostatement', text: 'You owe ' + first + ' ' + money(ff.owed) + ' in fees. He holds ' + money(ff.holding) + ' of your cash' }); }
+      else if (ownerData.ff && ownerData.ff.length) {
         var st = S.statement(S.currentPeriodIndex(now), { settled: settled, phones: phones, batches: batches, payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
         if (st.net > 0) todo.push({ p: p, view: 'ostatement', text: 'You owe ' + first + ' ' + money(st.net) });
         else if (st.net < 0) todo.push({ p: p, view: 'ostatement', text: first + ' owes you ' + money(-st.net) });
