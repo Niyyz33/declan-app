@@ -118,7 +118,22 @@
     var declanOwes = mint.reduce(function (a, l) { return a + (l.fee || 0); }, 0);
     var ethanOwes = damaged.reduce(function (a, d) { return a + d.remaining; }, 0);
     var missing = mint.filter(function (l) { return l.needsPrice; }).length + damaged.reduce(function (a, d) { return a + d.lines.filter(function (l) { return l.needsPrice; }).length; }, 0);
-    return { period: p, mint: mint, paidMint: paidMint, damaged: damaged, declanOwes: declanOwes, ethanOwes: ethanOwes, net: ethanOwes - declanOwes, missing: missing };
+    // Half is paid when a parcel is POSTED, the rest when it arrives. Commission comes off that parcel (unless an arrived lot already takes it),
+    // so the two halves are equal. Nothing is marked as settled until it arrives.
+    var posted = [], takeOff = ethanOwes > 0 ? 0 : declanOwes;
+    (ctx.batches || []).forEach(function (b) {
+      if (b.received_at || !b.posted_at || new Date(b.posted_at).getTime() >= p.end) return;
+      var phones = (ctx.phones || []).filter(function (ph) { return ph.batch_id === b.id; });
+      if (!phones.length) return;
+      var owed = phones.reduce(function (a, ph) { return a + ph.price_paid_cents + damagedFee(null, ph.price_paid_cents, { flat_cents: (ctx.settings || {}).flat_cents, bonus_after: (ctx.settings || {}).bonus_after, bonus_cents: (ctx.settings || {}).bonus_cents }, ords[ph.id]).fee; }, 0);
+      var pay = (ctx.payments || []).filter(function (x) { return x.batch_id === b.id; })[0] || {};
+      var paid = (pay.paid_on_ship_cents || 0) + (pay.paid_on_arrival_cents || 0), off = takeOff; takeOff = 0;
+      var half = Math.round(Math.max(0, owed - off) / 2);
+      posted.push({ batch: b, count: phones.length, owed: owed, takenOff: off, half: half, paid: paid, due: Math.max(0, half - paid) });
+    });
+    var dueNow = posted.reduce(function (a, x) { return a + x.due; }, 0);
+    var net = ethanOwes > 0 || !posted.length ? ethanOwes - declanOwes + dueNow : dueNow;
+    return { period: p, mint: mint, paidMint: paidMint, damaged: damaged, posted: posted, declanOwes: declanOwes, ethanOwes: ethanOwes, net: net, missing: missing };
   }
 
   var api = { monthOrdinals: monthOrdinals, period: period, currentPeriodIndex: currentPeriodIndex, expectedSale: expectedSale, sheetPrice: sheetPrice, damagedFee: damagedFee, mintCommission: mintCommission, statement: statement, chartDeductions: chartDeductions };

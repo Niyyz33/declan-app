@@ -1457,7 +1457,8 @@
           : '<div class="muted" style="margin-top:6px">Received by Ethan ' + fmtDate(b.received_at) + '</div>';
         return '<div class="card"><div class="row between"><b>' + ph.length + ' phones</b><span class="pill ' + t[0] + ' fixed">' + t[1] + '</span></div>' + body + (b._pending ? '<div class="muted">waiting to send</div>' : '') + '</div>';
       }).join('') : '';
-      shell('<h1>Ship</h1><a class="btnlink" href="ship-guide.html" style="margin-bottom:14px">📦 How to pack &amp; post</a>' + req + mine);
+      var payTip = profile.funded ? '' : '<div class="tip"><b>You get half when you post it</b> and the other half when it arrives. The sooner you ship, the sooner you’re paid.</div>';
+      shell('<h1>Ship</h1>' + payTip + '<a class="btnlink" href="ship-guide.html" style="margin-bottom:14px">📦 How to pack &amp; post</a>' + req + mine);
       all('[data-p]').forEach(function (b) { b.onclick = function () { sel[b.getAttribute('data-p')] = !sel[b.getAttribute('data-p')]; render(); }; });
       if ($('few')) $('few').onclick = function () { window._few = !window._few; render(); };
       all('[data-posted]').forEach(function (b) { b.onclick = function () { if (!confirm('Have you posted the box?')) return; queue.push({ kind: 'posted', id: b.getAttribute('data-posted'), at: new Date().toISOString() }); setQueue(queue); syncQueue(); go('ship', undefined, true); }; });
@@ -1549,6 +1550,7 @@
   function priceInput(kind, phoneId, current) { return '<div class="row" style="margin-top:6px"><input type="number" inputmode="decimal" data-val="' + kind + '" data-ph="' + phoneId + '" placeholder="' + (kind === 'expected' ? 'Expected sale $' : 'Price-sheet value $') + '" value="' + (current != null ? current / 100 : '') + '"><button class="secondary small fixed" data-saveval="' + phoneId + '" data-kind="' + kind + '">Save</button></div>'; }
   function statementText(st) {
     var L = [fmtPeriod(st.period), ''];
+    (st.posted || []).forEach(function (x) { L.push('Parcel posted (' + x.count + ' phones): ' + money(x.owed) + (x.takenOff ? ' less commission ' + money(x.takenOff) : '') + ', half now ' + money(x.half) + (x.paid ? ', paid ' + money(x.paid) : '')); });
     st.damaged.forEach(function (d) { L.push('Damaged shipment (' + d.lines.length + ' phones): reimburse ' + money(d.reimburse) + ' + fees ' + money(d.fees) + ' = ' + money(d.owed) + ', paid ' + money(d.paid) + ', still owed ' + money(d.remaining)); });
     if (st.mint.length) L.push('Mint commission owed by ' + pn() + ': ' + money(st.declanOwes) + ' (' + st.mint.length + ' phones)');
     L.push('', st.net > 0 ? 'Net: Ethan pays ' + pn() + ' ' + money(st.net) : st.net < 0 ? 'Net: ' + pn() + ' pays Ethan ' + money(-st.net) : 'Net: even');
@@ -1616,6 +1618,10 @@
     shell('<h1>Statement</h1><div class="row between" style="margin-bottom:12px"><button class="secondary small fixed" id="prevk">‹</button><b style="text-align:center">' + fmtPeriod(st.period) + '</b><button class="secondary small fixed" id="nextk">›</button></div>' +
       (noData ? '<div class="tip">The price table hasn’t loaded yet. Open this once with signal.</div>' : '') + stepUpNote() +
       '<div class="card" style="text-align:center"><div class="muted">Still to settle</div>' + netHtml + (st.missing ? '<div style="color:var(--amber);margin-top:6px">⚠ ' + st.missing + (st.missing === 1 ? ' phone needs' : ' phones need') + ' a price from you — see below</div>' : '') + '</div>' +
+      (st.posted.length ? '<h2>Parcel posted · pay half now</h2>' + st.posted.map(function (x) {
+        return '<div class="card"><b>' + x.count + (x.count === 1 ? ' phone' : ' phones') + '</b><div class="row between" style="margin-top:8px"><span>Cost plus fees</span><b class="fixed">' + money(x.owed) + '</b></div>' + (x.takenOff ? '<div class="row between"><span>Less commission</span><b class="fixed">−' + money(x.takenOff) + '</b></div>' : '') +
+          '<div class="row between"><b>First half</b><b class="fixed">' + money(x.half) + '</b></div><div class="muted" style="margin-top:6px">' + (x.due ? 'The other half is due when it arrives.' : 'First half paid ✓ The rest is due when it arrives.') + '</div></div>';
+      }).join('') : '') +
       '<h2>You owe ' + esc(pn()) + ' · damaged phones</h2>' + (st.damaged.length ? st.damaged.map(function (d) {
         return '<div class="card"><div class="row between"><b>' + d.lines.length + ' phones</b><span class="muted fixed">received ' + fmtDate(d.batch.received_at) + '</span></div>' + d.lines.map(function (l) {
           var ph = l.phone;
@@ -1632,7 +1638,8 @@
           '<div class="muted">Paid ' + money(ph.price_paid_cents) + ' · price sheet ' + (l.sheet === null ? '<span style="color:var(--amber)">needs a price</span>' : money(l.sheet)) + (l.spread === null ? '' : ' · spread ' + money(l.spread)) + '</div>' +
           (l.needsPrice || (valuationMap()[ph.id] || {}).sheet_price_cents != null ? priceInput('sheet', ph.id, (valuationMap()[ph.id] || {}).sheet_price_cents) : '') + '</div>';
       }).join('') + '<div class="row between" style="margin-top:10px"><b>Commission owed</b><b class="fixed">' + money(st.declanOwes) + '</b></div></div>' : '<div class="empty">No commission waiting.</div>') + paidMintHtml(st) +
-      (st.net || st.declanOwes || st.ethanOwes ? '<div class="gap"></div><button id="settle">✓ Done — we’ve settled this up</button><div class="muted" style="margin-top:4px">Tap after the money has been sent. It marks everything above as paid.</div><div class="err" id="settleerr"></div>' : '') +
+      (st.posted.length && !st.ethanOwes ? (st.net ? '<div class="gap"></div><button id="payhalf">✓ I’ve paid the first half</button><div class="err" id="halferr"></div>' : '') :
+      st.net || st.declanOwes || st.ethanOwes ? '<div class="gap"></div><button id="settle">✓ Done — we’ve settled this up</button><div class="muted" style="margin-top:4px">Tap after the money has been sent. It marks everything above as paid.</div><div class="err" id="settleerr"></div>' : '') +
       '<div class="gap"></div><button id="copy" class="secondary">Copy statement</button><div class="gap"></div><button class="secondary" id="rates">Change rates</button>');
     $('prevk').onclick = function () { stmtK--; go('ostatement', undefined, true); };
     $('nextk').onclick = function () { stmtK++; go('ostatement', undefined, true); };
@@ -1645,9 +1652,19 @@
       this.disabled = true;
       var now = new Date().toISOString(), err = null;
       var pays = st.damaged.filter(function (d) { return d.remaining; }).map(function (d) { var old = paymentFor(d.batch.id); return { batch_id: d.batch.id, paid_on_ship_cents: old.paid_on_ship_cents == null ? null : old.paid_on_ship_cents, paid_on_ship_at: old.paid_on_ship_at || null, paid_on_arrival_cents: (old.paid_on_arrival_cents || 0) + d.remaining, paid_on_arrival_at: now }; });
+      pays = pays.concat(halfRows(now));
       if (pays.length) err = (await sb.from('batch_payments').upsert(pays, { onConflict: 'batch_id' })).error;
       if (!err && st.mint.length) err = (await sb.from('mint_settled').upsert(st.mint.map(function (l) { return { phone_id: l.phone.id, fee_cents: l.fee, settled_at: now }; }), { onConflict: 'phone_id' })).error;
       if (err) { $('settleerr').textContent = 'Couldn’t save: ' + err.message; this.disabled = false; return; }
+      await refreshPhones(); go('ostatement', undefined, true);
+    };
+    function halfRows(now) { return st.posted.filter(function (x) { return x.due; }).map(function (x) { var old = paymentFor(x.batch.id); return { batch_id: x.batch.id, paid_on_ship_cents: (old.paid_on_ship_cents || 0) + x.due, paid_on_ship_at: now, paid_on_arrival_cents: old.paid_on_arrival_cents == null ? null : old.paid_on_arrival_cents, paid_on_arrival_at: old.paid_on_arrival_at || null }; }); }
+    if ($('payhalf')) $('payhalf').onclick = async function () {
+      if (!navigator.onLine) { $('halferr').textContent = 'You need signal to do that.'; return; }
+      if (!confirm('Have you paid ' + pn() + ' ' + money(st.net) + '?')) return;
+      this.disabled = true;
+      var r = await sb.from('batch_payments').upsert(halfRows(new Date().toISOString()), { onConflict: 'batch_id' });
+      if (r.error) { $('halferr').textContent = 'Couldn’t save: ' + r.error.message; this.disabled = false; return; }
       await refreshPhones(); go('ostatement', undefined, true);
     };
     all('[data-saveval]').forEach(function (b) {
@@ -2119,7 +2136,7 @@
     };
     var freeText = function (a) { return a ? esc(a.text) : '<span style="color:var(--amber)">not set</span>'; };
     shell('<h1>Today</h1><div id="pushcard"></div>' +
-      '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="' + (deals.some(function (x) { return x.status === 'new'; }) ? '' : 'secondary') + '" id="tdeals">🔥 iPhone deals' + (deals.filter(function (x) { return x.status === 'new'; }).length ? ' (' + deals.filter(function (x) { return x.status === 'new'; }).length + ' new)' : '') + '</button><button class="secondary" id="tmsgs">💬 Seller messages</button><button class="secondary" id="toutreach">🤝 Partner outreach</button></div>' +
+      '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="' + (deals.some(function (x) { return x.status === 'new'; }) ? '' : 'secondary') + '" id="tdeals">🔥 iPhone deals' + (deals.filter(function (x) { return x.status === 'new'; }).length ? ' (' + deals.filter(function (x) { return x.status === 'new'; }).length + ' new)' : '') + '</button><button class="secondary" id="tmsgs">💬 Seller messages</button><button class="secondary" id="toutreach">🤝 Partner outreach</button></div>' +
       '<h2>Needs you</h2>' + (d.todo.length ? d.todo.map(function (t) { return '<div class="card"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span><b class="fixed">›</b></div></div>'; }).join('') : '<div class="empty">Nothing waiting on you.</div>') +
       '<h2>Meetups today</h2>' + (d.today.length ? d.today.map(meetRow).join('') : '<div class="empty">None today.</div>') +
       '<h2>Tomorrow</h2>' + (d.tomorrow.length ? d.tomorrow.map(meetRow).join('') : '<div class="empty">None booked yet.</div>') +

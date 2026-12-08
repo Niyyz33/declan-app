@@ -104,3 +104,20 @@ assert.deepStrictEqual([edge.a, edge.b], [1, 1], 'new Brisbane month restarts th
 const shuffled = S.monthOrdinals([mk('late', new Date(AEST(2026, 11, 20, 9)).toISOString()), mk('early', new Date(AEST(2026, 11, 2, 9)).toISOString())]);
 assert.deepStrictEqual([shuffled.early, shuffled.late], [1, 2]);
 console.log('statement tests passed');
+
+// Half when posted, half on arrival; commission comes off the parcel once, so the halves match.
+{
+  const S2 = require('./statement.js'), at = '2026-12-08T02:00:00Z';
+  const bands2 = [{ min_spread_cents: null, fee_cents: 3000 }, { min_spread_cents: 25000, fee_cents: 10000 }];
+  const dmg = { id: 'x1', type: 'damaged', batch_id: 'bb', price_paid_cents: 50000, bought_at: at };
+  const mnt = { id: 'x2', type: 'mint', price_paid_cents: 30000, bought_at: at };
+  const c = (batch, payments, settled) => ({ phones: [dmg, mnt], batches: [batch], payments, settled: settled || {}, valuations: { x2: { sheet_price_cents: 55000 } }, ff: [], deds: [], bands: bands2, settings: { flat_cents: 3000 } });
+  const k = S2.currentPeriodIndex(new Date(at).getTime());
+  let r = S2.statement(k, c({ id: 'bb', posted_at: at }, []));
+  assert.strictEqual(r.net, 21500, 'half of (530 - 100) when posted');
+  r = S2.statement(k, c({ id: 'bb', posted_at: at }, [{ batch_id: 'bb', paid_on_ship_cents: 21500 }]));
+  assert.strictEqual(r.net, 0, 'nothing more until it arrives');
+  r = S2.statement(k, c({ id: 'bb', posted_at: at, received_at: at }, [{ batch_id: 'bb', paid_on_ship_cents: 21500 }]));
+  assert.strictEqual(r.net, 21500, 'the other half on arrival');
+  console.log('half-and-half tests passed');
+}

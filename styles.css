@@ -42,6 +42,7 @@ button.link { background:none; box-shadow:none; color:var(--blue2); padding:8px 
 button.small { padding:9px 12px; font-size:14px; border-radius:11px; width:auto; }
 .row { display:flex; gap:10px; align-items:center; } .row > * { flex:1; min-width:0; } .between { justify-content:space-between; }
 .row > .fixed { flex:none; }
+.tiles3 > button { padding:13px 4px; font-size:14px; align-self:stretch; }
 .gap { height:12px; }
 
 /* tappable chips */
