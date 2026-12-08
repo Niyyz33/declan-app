@@ -1103,7 +1103,7 @@
       try {
         var r = await sb.rpc('mint_commission_preview', { p_model: draft.model, p_storage: storage, p_paid_cents: paid });
         var d = r && r.data;
-        out = d && d.known ? '<div class="hint" style="color:var(--text)">Commission to Ethan on this phone: <b>' + money(d.commission_cents) + '</b>. It goes on your fortnightly statement.</div>' : '<div class="hint">Ethan will work out the commission on this one.</div>';
+        out = d && d.known ? '<div class="hint" style="color:var(--text)">Commission to Ethan on this phone: <b>' + money(d.commission_cents) + '</b>. Ethan confirms the final amount.</div>' : '<div class="hint">Ethan will work out the commission on this one.</div>';
       } catch (e) { out = '<div class="hint">The commission shows when you are online. It goes on your statement either way.</div>'; }
       if (seq === commSeq && $('commhint')) $('commhint').innerHTML = out;
     }, 350);
