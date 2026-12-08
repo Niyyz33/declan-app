@@ -7,6 +7,7 @@ node deductions.test.js
 node va-core.test.js
 node statement.test.js
 node --check app.js && node --check sw.js && node --check va.js
+bash supabase/functions/notify/build-lib.sh
 V="$(date +%Y.%m.%d.%H%M)"
 sed -i '' "s/APP_VERSION: '[^']*'/APP_VERSION: '$V'/" config.js
 sed -i '' "s/declan-app-[A-Za-z0-9.]*'/declan-app-$V'/" sw.js

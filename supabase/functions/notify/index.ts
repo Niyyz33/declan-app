@@ -3,6 +3,7 @@
 // caller isn't a logged-in user. Deploy with: supabase functions deploy notify --no-verify-jwt
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
+import { Statement } from './statement-lib.ts';
 
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString('en-AU', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -222,12 +223,43 @@ Deno.serve(async (req: Request) => {
   // (Label requests no longer send Ethan an app alert: Declan texts him from the app instead.)
   const { data: labelled } = await db.from('partner_batches').select('*').not('label_sent_at', 'is', null).is('notified_label_at', null);
   for (const b of labelled ?? []) {
-    ship += await send(b.partner_id, { title: 'Your label is ready', body: 'Print it, pack the box and post it, then tap “I’ve posted it”.', url: './?go=ship', tag: 'label-' + b.id });
+    ship += await send(b.partner_id, { title: 'Your label is ready', body: 'Print it, pack the box and post it, then tap “I’ve sent the parcel”.', url: './?go=ship', tag: 'label-' + b.id });
     await db.from('partner_batches').update({ notified_label_at: new Date().toISOString() }).eq('id', b.id);
+  }
+  // What Ethan should pay now for a posted parcel. null if it can't be worked out, or the partner is funded with Ethan's cash.
+  async function halfDue(b: any): Promise<number | null> {
+    const { data: pt } = await db.from('partners').select('funded').eq('id', b.partner_id).maybeSingle();
+    if (!pt || pt.funded) return null;
+    const { data: phones } = await db.from('partner_phones').select('*').eq('partner_id', b.partner_id);
+    const ids = (phones ?? []).map((p: any) => p.id);
+    const { data: batches } = await db.from('partner_batches').select('*').eq('partner_id', b.partner_id);
+    const [pay, val, ff, bands, os, done] = await Promise.all([
+      db.from('batch_payments').select('*').in('batch_id', (batches ?? []).map((x: any) => x.id)),
+      db.from('phone_valuations').select('*').in('phone_id', ids),
+      db.from('expected_prices').select('*'),
+      db.from('commission_bands').select('*'),
+      db.from('owner_settings').select('*'),
+      db.from('mint_settled').select('*').in('phone_id', ids),
+    ]);
+    if (pay.error || val.error || ff.error || bands.error || os.error || done.error) return null;
+    const s: Record<string, string> = {};
+    (os.data ?? []).forEach((x: any) => { s[x.key] = x.value; });
+    const st = Statement.statement(Statement.currentPeriodIndex(Date.now()), {
+      phones, batches, payments: pay.data, ff: ff.data, deds: [], bands: bands.data,
+      valuations: Object.fromEntries((val.data ?? []).map((v: any) => [v.phone_id, v])),
+      settled: Object.fromEntries((done.data ?? []).map((v: any) => [v.phone_id, v])),
+      settings: { flat_cents: +s.damaged_flat_cents || 0, pct: +s.damaged_pct || 0, bonus_after: +s.damaged_bonus_after || 0, bonus_cents: +s.damaged_bonus_cents || 0 },
+    });
+    const x = st.posted.find((p: any) => p.batch.id === b.id);
+    return x && !st.missing ? x.due : null;
   }
   const { data: posted } = await db.from('partner_batches').select('*').not('posted_at', 'is', null).is('notified_posted_at', null);
   for (const b of posted ?? []) {
-    ship += await sendOwners({ title: (who(b.partner_id)?.name ?? 'Partner') + ' posted a batch', body: `${await count(b.id)} phones · tracking ${b.tracking_number ?? ''}`, url: './?go=ship', tag: 'posted-' + b.id });
+    const due = await halfDue(b).catch(() => null);
+    const partner = who(b.partner_id)?.name ?? 'Partner';
+    const n = await count(b.id);
+    if (due) ship += await sendOwners({ title: `${partner} sent the parcel: pay $${(due / 100).toLocaleString('en-AU')} now`, body: `${n} phones. That's the first half. Tap to see it and email ${partner.split(' ')[0]}.`, url: `./?go=statement&p=${b.partner_id}`, tag: 'posted-' + b.id });
+    else ship += await sendOwners({ title: partner + ' sent the parcel', body: `${n} phones · tracking ${b.tracking_number ?? ''}`, url: './?go=ship', tag: 'posted-' + b.id });
     await db.from('partner_batches').update({ notified_posted_at: new Date().toISOString() }).eq('id', b.id);
   }
   // 4. a partner ticked off every step of the "Start here" checklist -> tell Ethan (once; again only if they un-tick and finish again)

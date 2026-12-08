@@ -875,7 +875,7 @@
       '<li>Battery under 85%: $50 off (iPhone 14 and below) or $70 off (15 and above). Always taken under 80%.</li>' +
       '<li>Smashed camera lens: $50 each. If the camera itself is exposed: $50 each.</li>' +
       '<li>A scratched or replaced screen counts as a broken screen.</li>' +
-      '<li>Damaged phones: when you have ' + MIN_SHIP + ' or more (or Ethan says it’s OK to ship fewer), tap <b>Ship › Message Ethan for a label</b>. It opens a text to Ethan, all written out for you. He sends back the label — print it, pack the box and post it, then tap <b>I’ve posted it</b>.</li>' +
+      '<li>Damaged phones: when you have ' + MIN_SHIP + ' or more (or Ethan says it’s OK to ship fewer), tap <b>Ship › Message Ethan for a label</b>. It opens a text to Ethan, all written out for you. He sends back the label — print it, pack the box and post it, then tap <b>I’ve sent the parcel</b>.</li>' +
       '<li>Mint phones you keep.</li></ul></div>' +
       '<div class="card"><b>Using the app</b><ul class="rules"><li>No signal? Keep logging. Phones are saved on your phone and send by themselves.</li>' +
       '<li>Made a mistake? In <b>Phones</b>, tap <b>Edit</b> or <b>Delete</b> — only until it’s shipped.</li>' +
@@ -1451,17 +1451,18 @@
           : n === 0 ? '<button disabled>Message Ethan for a label</button>' : '<a class="btnlink green" id="go" href="' + smsHref(labelMessage(chosen())) + '">💬 Message Ethan for a label</a>') + '<div class="err" id="err"></div>' : '<div class="empty">No damaged phones waiting to ship.</div>';
       var mine = batches.length ? '<h2>Your shipments</h2>' + batches.map(function (b) {
         var st = batchStage(b), ph = batchPhones(b.id), t = STAGE_TEXT[st];
-        var body = st === 'waiting' ? '<div class="muted">Ethan will text you the label. When he’s sent it, it shows up here with your tracking number.</div>'
-          : st === 'label' ? '<div style="margin-top:8px"><b>Tracking ' + esc(b.tracking_number || '') + '</b></div><div class="muted">Print the label, pack the box and post it. Then tap the button.</div><div class="gap"></div><button data-posted="' + b.id + '">I’ve posted it</button>'
-          : st === 'posted' ? '<div class="muted" style="margin-top:6px">Tracking ' + esc(b.tracking_number || '') + ' · posted ' + fmtDate(b.posted_at) + '</div>'
+        var sentBtn = function (cls) { return '<div class="gap"></div><button class="' + cls + '" data-posted="' + b.id + '">📦 I’ve sent the parcel</button>'; };
+        var body = st === 'waiting' ? '<div class="muted">Ethan will text you the label. Once you’ve dropped the box at the Post Office, tap the button.</div>' + sentBtn('secondary')
+          : st === 'label' ? '<div style="margin-top:8px"><b>Tracking ' + esc(b.tracking_number || '') + '</b></div><div class="muted">Print the label, pack the box and post it. Then tap the button.</div>' + sentBtn('')
+          : st === 'posted' ? '<div class="muted" style="margin-top:6px">' + (b.tracking_number ? 'Tracking ' + esc(b.tracking_number) + ' · ' : '') + 'sent ' + fmtDate(b.posted_at) + (profile.funded ? '' : '. Ethan has been told to pay you the first half.') + '</div>'
           : '<div class="muted" style="margin-top:6px">Received by Ethan ' + fmtDate(b.received_at) + '</div>';
-        return '<div class="card"><div class="row between"><b>' + ph.length + ' phones</b><span class="pill ' + t[0] + ' fixed">' + t[1] + '</span></div>' + body + (b._pending ? '<div class="muted">waiting to send</div>' : '') + '</div>';
+        return '<div class="card"><div class="row between"><b>' + ph.length + (ph.length === 1 ? ' phone' : ' phones') + '</b><span class="pill ' + t[0] + ' fixed">' + t[1] + '</span></div>' + body + (b._pending ? '<div class="muted">waiting to send</div>' : '') + '</div>';
       }).join('') : '';
       var payTip = profile.funded ? '' : '<div class="tip"><b>You get half when you post it</b> and the other half when it arrives. The sooner you ship, the sooner you’re paid.</div>';
       shell('<h1>Ship</h1>' + payTip + '<a class="btnlink" href="ship-guide.html" style="margin-bottom:14px">📦 How to pack &amp; post</a>' + req + mine);
       all('[data-p]').forEach(function (b) { b.onclick = function () { sel[b.getAttribute('data-p')] = !sel[b.getAttribute('data-p')]; render(); }; });
       if ($('few')) $('few').onclick = function () { window._few = !window._few; render(); };
-      all('[data-posted]').forEach(function (b) { b.onclick = function () { if (!confirm('Have you posted the box?')) return; queue.push({ kind: 'posted', id: b.getAttribute('data-posted'), at: new Date().toISOString() }); setQueue(queue); syncQueue(); go('ship', undefined, true); }; });
+      all('[data-posted]').forEach(function (b) { b.onclick = function () { if (!confirm('Have you dropped the box at the Post Office? Ethan is told straight away.')) return; queue.push({ kind: 'posted', id: b.getAttribute('data-posted'), at: new Date().toISOString() }); setQueue(queue); syncQueue(); go('ship', undefined, true); }; });
       if ($('go')) $('go').onclick = function (e) {
         var ids = Object.keys(sel).filter(function (k) { return sel[k]; });
         if (ids.length < MIN_SHIP && !window._few) { e.preventDefault(); $('err').textContent = 'You need ' + MIN_SHIP + ' phones, or tick that Ethan said it’s OK.'; return; }
@@ -1493,7 +1494,7 @@
     shell('<h1>Shipments</h1><div id="pushcard"></div>' + shipFromCard() + (batches.length ? batches.map(function (b) {
       var st = batchStage(b), ph = batchPhones(b.id), t = STAGE_TEXT[st], pay = paymentFor(b.id), total = ph.reduce(function (a, p) { return a + (p.price_paid_cents || 0); }, 0);
       var action = st === 'waiting' ? '<label>Tracking number from your label</label><input data-trk="' + b.id + '" autocapitalize="characters" autocomplete="off" placeholder="e.g. 34ABC123456"><div class="gap"></div><button data-label="' + b.id + '">Label sent to ' + esc(pn()) + '</button>'
-        : st !== 'received' ? '<div class="muted" style="margin-top:6px">Tracking ' + esc(b.tracking_number || '') + (st === 'posted' ? ' · posted ' + fmtDate(b.posted_at) : ' · waiting for ' + esc(pn()) + ' to post') + '</div><div class="gap"></div><button data-recv="' + b.id + '">Mark received</button>'
+        : st !== 'received' ? '<div class="muted" style="margin-top:6px">' + (b.tracking_number ? 'Tracking ' + esc(b.tracking_number) : 'No tracking number') + (st === 'posted' ? ' · sent ' + fmtDate(b.posted_at) : ' · waiting for ' + esc(pn()) + ' to post') + '</div><div class="gap"></div><button data-recv="' + b.id + '">Mark received</button>'
         : '<div class="muted" style="margin-top:6px">Tracking ' + esc(b.tracking_number || '') + ' · received ' + fmtDate(b.received_at) + '</div>';
       return '<div class="card"><div class="row between"><b>' + ph.length + ' phones · ' + money(total) + ' paid by ' + esc(pn()) + '</b><span class="pill ' + t[0] + ' fixed">' + t[1] + '</span></div>' +
         '<div class="muted" style="margin:6px 0">' + ph.map(function (p) { return esc(p.model) + (p.storage_gb ? ' ' + storageText(p.storage_gb) : ''); }).join(' · ') + '</div>' + action +
@@ -1548,6 +1549,24 @@
   }
   function fmtPeriod(p) { return 'Week to ' + new Date(p.date + 10 * 3600000).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
   function priceInput(kind, phoneId, current) { return '<div class="row" style="margin-top:6px"><input type="number" inputmode="decimal" data-val="' + kind + '" data-ph="' + phoneId + '" placeholder="' + (kind === 'expected' ? 'Expected sale $' : 'Price-sheet value $') + '" value="' + (current != null ? current / 100 : '') + '"><button class="secondary small fixed" data-saveval="' + phoneId + '" data-kind="' + kind + '">Save</button></div>'; }
+  // The email to the partner about a posted parcel, laid out the way Ethan likes it.
+  function parcelEmail(st, x) {
+    var n = 0, name = function (p) { return p.model.replace(/^iPhone /, '') + (p.storage_gb ? ' ' + storageText(p.storage_gb).replace(' ', '') : '') + (p.colour ? ' ' + String(p.colour).trim().toLowerCase() : ''); };
+    var L = ['Hi ' + pn().split(' ')[0] + ',', '', 'Here is every phone for this shipment and what I owe you. We settle each shipment: half when you post it, half when it arrives.', '', 'DAMAGED, coming to me (what you paid + fee)'];
+    x.lines.forEach(function (l) { L.push(++n + '. ' + name(l.phone) + ': ' + money(l.phone.price_paid_cents) + ' + ' + money(l.fee) + ' = ' + money(l.phone.price_paid_cents + l.fee)); });
+    L.push('Total: ' + money(x.owed));
+    if (x.takenOff) {
+      L.push('', 'MINT, you are selling');
+      st.mint.forEach(function (l) { L.push(++n + '. ' + name(l.phone) + ': paid ' + money(l.phone.price_paid_cents) + ', should sell for ' + money(l.sheet) + ', commission ' + money(l.fee)); });
+      L.push('Total commission: ' + money(x.takenOff));
+    }
+    L.push('', 'WHAT I OWE YOU', x.takenOff ? money(x.owed) + ' - ' + money(x.takenOff) + ' = ' + money(x.owed - x.takenOff) : money(x.owed), money(x.half) + ' now that you have posted them', money(Math.max(0, x.owed - x.takenOff - x.half)) + ' when they arrive and check out', '', 'Ethan');
+    return L.join('\n');
+  }
+  function parcelMailto(st, x) {
+    var v = viewingPartner(), to = v && ownerData.settings ? ownerData.settings['email_' + v.id] || '' : '';
+    return 'mailto:' + encodeURIComponent(to).replace('%40', '@') + '?subject=' + encodeURIComponent('What I owe you for this shipment') + '&body=' + encodeURIComponent(parcelEmail(st, x).replace(/\n/g, '\r\n'));
+  }
   function statementText(st) {
     var L = [fmtPeriod(st.period), ''];
     (st.posted || []).forEach(function (x) { L.push('Parcel posted (' + x.count + ' phones): ' + money(x.owed) + (x.takenOff ? ' less commission ' + money(x.takenOff) : '') + ', half now ' + money(x.half) + (x.paid ? ', paid ' + money(x.paid) : '')); });
@@ -1620,7 +1639,7 @@
       '<div class="card" style="text-align:center"><div class="muted">Still to settle</div>' + netHtml + (st.missing ? '<div style="color:var(--amber);margin-top:6px">⚠ ' + st.missing + (st.missing === 1 ? ' phone needs' : ' phones need') + ' a price from you — see below</div>' : '') + '</div>' +
       (st.posted.length ? '<h2>Parcel posted · pay half now</h2>' + st.posted.map(function (x) {
         return '<div class="card"><b>' + x.count + (x.count === 1 ? ' phone' : ' phones') + '</b><div class="row between" style="margin-top:8px"><span>Cost plus fees</span><b class="fixed">' + money(x.owed) + '</b></div>' + (x.takenOff ? '<div class="row between"><span>Less commission</span><b class="fixed">−' + money(x.takenOff) + '</b></div>' : '') +
-          '<div class="row between"><b>First half</b><b class="fixed">' + money(x.half) + '</b></div><div class="muted" style="margin-top:6px">' + (x.due ? 'The other half is due when it arrives.' : 'First half paid ✓ The rest is due when it arrives.') + '</div></div>';
+          '<div class="row between"><b>First half</b><b class="fixed">' + money(x.half) + '</b></div><div class="muted" style="margin-top:6px">' + (x.due ? 'The other half is due when it arrives.' : 'First half paid ✓ The rest is due when it arrives.') + '</div><a class="btnlink" style="margin-top:10px" href="' + parcelMailto(st, x) + '">✉️ Email ' + esc(pn().split(' ')[0]) + ' the breakdown</a></div>';
       }).join('') : '') +
       '<h2>You owe ' + esc(pn()) + ' · damaged phones</h2>' + (st.damaged.length ? st.damaged.map(function (d) {
         return '<div class="card"><div class="row between"><b>' + d.lines.length + ' phones</b><span class="muted fixed">received ' + fmtDate(d.batch.received_at) + '</span></div>' + d.lines.map(function (l) {
@@ -2309,6 +2328,7 @@
     if (deep === 'avail' && !isOwner()) go('avail');
     if (deep === 'ship') go(isOwner() ? 'oship' : 'ship');
     if (deep === 'deals' && isOwner()) go('odeals');
+    if (deep === 'statement' && isOwner()) { var dp = new URLSearchParams(location.search).get('p'); if (dp) { viewing = dp; save('viewing', viewing); } stmtK = null; go('ostatement'); }
     if (deep === 'agreement' && !isOwner()) loadProfile().then(function () { if (profile.agreement_version) go('agreement'); });
     if (deep) history.replaceState(null, '', location.pathname);
     loadCatalogue(); loadProfile(); refreshPhones(); syncQueue(); ensurePush();
