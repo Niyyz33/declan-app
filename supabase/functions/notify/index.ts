@@ -96,7 +96,6 @@ Deno.serve(async (req: Request) => {
   const tzOffsetMs = (ms: number, tz: string) => { const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms)); const g = (k: string) => parseInt(f.find((x) => x.type === k)!.value, 10); return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'), g('second')) - Math.floor(ms / 1000) * 1000; };
   const { data: morn } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('morning_reminded_at', null).gt('starts_at', new Date(now).toISOString()).lte('starts_at', new Date(now + 36 * 3600000).toISOString());
   for (const m of morn ?? []) {
-    if (forOwner(m.partner_id)) { await db.from('partner_meetups').update({ morning_reminded_at: new Date().toISOString() }).eq('id', m.id); continue; }
     const w = who(m.partner_id), tz = w?.timezone ?? 'Australia/Brisbane', meetMs = new Date(m.starts_at).getTime();
     const day = new Date(m.starts_at).toLocaleDateString('en-CA', { timeZone: tz }), [yy, mo, dd] = day.split('-').map((x: string) => parseInt(x, 10));
     const guess = Date.UTC(yy, mo - 1, dd, 8, 0, 0); let eight = guess - tzOffsetMs(guess, tz); eight = guess - tzOffsetMs(eight, tz);
@@ -108,7 +107,7 @@ Deno.serve(async (req: Request) => {
       const first = String(m.seller_name || '').split(' ')[0] || 'the seller', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
       const payload = { title: `Morning message: text ${first}`, body: `Meetup at ${clock}${m.location ? ' at ' + m.location : ''}. Tap to send the confirmation text.`, url: './?go=meetups', tag: 'morn-' + m.id, dedupe: 'morn-' + m.id + m.starts_at };
       n = await send(m.partner_id, payload);
-      if (!n && w?.va_can_book) n = await sendVAs(payload);
+      if (!n && w?.va_can_book && !forOwner(m.partner_id)) n = await sendVAs(payload);
       sentMorning += n;
     }
     await db.from('partner_meetups').update({ morning_reminded_at: new Date().toISOString() }).eq('id', m.id);

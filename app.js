@@ -1847,7 +1847,7 @@
     var tel = telFor(m.seller_contact), me = staff ? String(pt && pt.name || 'Cash for Phones').split(' ')[0] : (profile.name || 'Declan'), first = String(m.seller_name || '').split(' ')[0] || 'there';
     var phoneLine = '<div class="muted" style="margin-top:4px">' + esc(m.seller_contact) + '</div>';
     if (!staff && m.status !== 'booked') return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
-    if (m.status !== 'booked' || (staff && forOwnerMeetup(m))) return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink green" href="sms:' + tel + '">💬 Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
+    if (m.status !== 'booked') return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink green" href="sms:' + tel + '">💬 Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
     var tz = pt && pt.timezone || undefined, d = new Date(m.starts_at), clock = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }),
       isToday = d.toLocaleDateString('en-CA', { timeZone: tz }) === new Date().toLocaleDateString('en-CA', { timeZone: tz }),
       day = isToday ? 'today' : 'on ' + d.toLocaleDateString('en-AU', { weekday: 'long', timeZone: tz });
@@ -1896,10 +1896,10 @@
     var st = MEETUP_STATUS[m.status] || ['bought', m.status], owner = isStaff(), booked = m.status === 'booked', late = booked && new Date(m.starts_at) < new Date(), many = phonesOf(m);
     if (booked && outcomeMissing(m)) st = ['shipped', 'Outcome missing'];
     var acts = '';
-    if (owner && booked) acts = '<div class="acts">' + chaseButton(m) + '<button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">Cancel meetup</button></div>';
+    if (owner && booked) acts = '<div class="acts">' + (forOwnerMeetup(m) ? '<button class="small" data-mans="bought" data-id="' + m.id + '">✓ Bought</button><button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' : chaseButton(m)) + '<button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">Cancel meetup</button></div>';
     if (!owner && booked) acts = '<div class="acts">' + (many ? '' : '<button class="small" data-mlog="' + m.id + '">Log this phone</button>') + '<button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' + (reviewUrl() ? '<button class="secondary small" data-review="share">⭐ Review link</button>' : '') + '</div>' + (m.reschedule_requested_at ? '' : '<div class="acts" style="margin-top:8px"><button class="secondary small" data-resched="' + m.id + '">🔁 Seller wants to reschedule</button></div>');
     return '<div class="card phonecard"><div class="top"><div><div class="name">' + fmtWhen(m.starts_at, m.partner_id) + '</div><div class="meta">' + (late ? '<span style="color:var(--amber)">Did this happen? </span>' : '') + (many ? many.length + ' phones' : esc(m.model)) + '</div></div><span class="pill ' + st[0] + '">' + st[1] + '</span></div>' +
-      '<div style="margin-top:8px">' + (forOwnerMeetup(m) ? '<span style="color:var(--amber)">For Ethan · </span>' : '') + '<b>' + esc(m.seller_name) + '</b>' + (many ? '' : ' · Quote ' + quoteRange(m)) + '</div>' +
+      '<div style="margin-top:8px">' + (forOwnerMeetup(m) ? '<span style="color:var(--amber)">' + (isOwner() ? 'Your meetup' : 'For Ethan') + ' · </span>' : '') + '<b>' + esc(m.seller_name) + '</b>' + (many ? '' : ' · Quote ' + quoteRange(m)) + '</div>' +
       (many ? meetupPhones(m) : m.issues ? '<div class="muted">' + esc(m.issues) + '</div>' : '') +
       (m.seller_contact ? sellerButtons(m) : '') +
       (m.location ? '<div style="margin-top:6px"><a class="maplink" href="' + mapsLink(m.location) + '">📍 ' + esc(m.location) + '</a></div>' : '') +
@@ -1949,8 +1949,8 @@
     all('[data-mans]').forEach(function (b) {
       b.onclick = function () {
         var st = b.getAttribute('data-mans'), id = b.getAttribute('data-id');
-        if (!confirm(st === 'no_sale' ? 'Mark this as No sale (you met but didn’t buy)?' : 'Mark this as No show (the seller didn’t turn up)?')) return;
-        queue.push({ kind: 'meetup', id: id, patch: { status: st } }); setQueue(queue); syncQueue(); go('meetups', undefined, true);
+        if (!confirm(st === 'bought' ? 'Mark this meetup as bought?' : st === 'no_sale' ? 'Mark this as No sale (you met but didn’t buy)?' : 'Mark this as No show (the seller didn’t turn up)?')) return;
+        queue.push({ kind: 'meetup', id: id, patch: { status: st } }); setQueue(queue); syncQueue(); go(isOwner() ? current : 'meetups', undefined, true);
       };
     });
     all('[data-resched]').forEach(function (b) {
@@ -2177,6 +2177,7 @@
     var d = todayData();
     var go1 = function (p, view) { return ' data-gop="' + p.id + '|' + view + '" style="cursor:pointer"'; };
     var meetRow = function (r) {
+      if (r.p.role === 'owner') return meetupCard(r.m);
       var m = r.m, st = MEETUP_STATUS[m.status] || ['bought', m.status], clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: r.tz, hour: 'numeric', minute: '2-digit' });
       return '<div class="card"' + (r.p.role === 'owner' ? ' data-gob="' + m.id + '" style="cursor:pointer"' : go1(r.p, 'omeetups')) + '><div class="row between"><b>' + esc(clock) + ' · ' + esc(r.p.role === 'owner' ? 'You' : r.first) + '</b><span class="pill ' + st[0] + ' fixed">' + st[1] + '</span></div>' +
         '<div style="margin-top:4px;overflow-wrap:anywhere">' + esc(m.seller_name) + ' · ' + (phonesOf(m) ? phonesOf(m).length + ' phones' : esc(m.model)) + '</div>' +
@@ -2191,7 +2192,7 @@
       '<h2>Tomorrow</h2>' + (d.tomorrow.length ? d.tomorrow.map(meetRow).join('') : '<div class="empty">None booked yet.</div>') +
       '<h2>Free times</h2>' + (d.free.length ? '<div class="card">' + d.free.map(function (f) { return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>' + esc(f.first) + '</b><div class="muted">Today: ' + freeText(f.a0) + '<br>Tomorrow: ' + freeText(f.a1) + '</div></div>'; }).join('') + '</div>' : '<div class="empty">No one yet.</div>') +
       '<div class="gap"></div><button id="tbook">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="task">AI helper and partner questions</button>');
-    all('[data-gob]').forEach(function (c) { c.onclick = function () { go('obook', c.getAttribute('data-gob')); }; });
+    bindMeetupActions();
     all('[data-gop]').forEach(function (c) { c.onclick = function () { var x = c.getAttribute('data-gop').split('|'); viewing = x[0]; save('viewing', viewing); go(x[1]); }; });
     $('tbook').onclick = function () { go('obook'); };
     $('task').onclick = function () { go('ask'); };
