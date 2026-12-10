@@ -70,6 +70,8 @@ Deno.serve(async (req: Request) => {
   let sentNew = 0, sentSoon = 0;
   // meetups booked for Ethan himself (the VA can book those too): he gets ONE alert, and no "outcome missing" nagging because he logs those in his own app
   const forOwner = (partnerId: string) => who(partnerId)?.role === 'owner';
+  // deep link that opens the right screen on the right meetup: owners land on Mine (their own) or Partners (a partner's); partners and the VA land on their meetups
+  const link = (m: { id: string; partner_id: string }, toOwner: boolean) => `./?go=meetups&m=${m.id}` + (toOwner ? (forOwner(m.partner_id) ? '&own=1' : '&p=' + m.partner_id) : '');
   // 1. brand-new bookings
   const quoteOf = (q: any) => `$${Math.round(q.quoted_min_cents / 100)}${q.quoted_max_cents !== q.quoted_min_cents ? '-$' + Math.round(q.quoted_max_cents / 100) : ''}`;
   const { data: fresh } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('notified_new_at', null).gt('created_at', new Date(now - 86400000).toISOString());
@@ -87,8 +89,8 @@ Deno.serve(async (req: Request) => {
     const tz = who(m.partner_id)?.timezone ?? 'Australia/Brisbane', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
     // with a seller number on the booking: tell the partner to message them and check they're still good
     const pTitle = m.seller_contact ? `${title}: message ${m.seller_name}` : title, pBody = m.seller_contact ? `Check they’re still good for ${clock}. Tap to open your meetup.` : body;
-    sentSoon += await send(m.partner_id, { title: pTitle, body: pBody, url: './?go=meetups', tag: 'soon-' + m.id, dedupe: 'soon-' + m.id + m.starts_at });
-    if (!forOwner(m.partner_id)) await sendOwners({ title: (who(m.partner_id)?.name ?? 'Partner') + ': ' + title.toLowerCase(), body, url: './?go=meetups', tag: 'osoon-' + m.id, dedupe: 'osoon-' + m.id + m.starts_at });
+    sentSoon += await send(m.partner_id, { title: pTitle, body: pBody, url: link(m, forOwner(m.partner_id)), tag: 'soon-' + m.id, dedupe: 'soon-' + m.id + m.starts_at });
+    if (!forOwner(m.partner_id)) await sendOwners({ title: (who(m.partner_id)?.name ?? 'Partner') + ': ' + title.toLowerCase(), body, url: link(m, true), tag: 'osoon-' + m.id, dedupe: 'osoon-' + m.id + m.starts_at });
     await db.from('partner_meetups').update({ reminded_at: new Date().toISOString() }).eq('id', m.id);
   }
   // 1b. the morning-of reminder to message the seller (8am the partner's time; later if the meetup is early; skipped if it was booked after that): a push to the partner, the app has the drafted text
@@ -105,7 +107,7 @@ Deno.serve(async (req: Request) => {
     let n = 0;
     if (booked < target && meetMs - now > 75 * 60000) {
       const first = String(m.seller_name || '').split(' ')[0] || 'the seller', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
-      const payload = { title: `Morning message: text ${first}`, body: `Meetup at ${clock}${m.location ? ' at ' + m.location : ''}. Tap to send the confirmation text.`, url: './?go=meetups', tag: 'morn-' + m.id, dedupe: 'morn-' + m.id + m.starts_at };
+      const payload = { title: `Morning message: text ${first}`, body: `Meetup at ${clock}${m.location ? ' at ' + m.location : ''}. Tap to send the confirmation text.`, url: link(m, forOwner(m.partner_id)), tag: 'morn-' + m.id, dedupe: 'morn-' + m.id + m.starts_at };
       n = await send(m.partner_id, payload);
       if (!n && w?.va_can_book && !forOwner(m.partner_id)) n = await sendVAs(payload);
       sentMorning += n;
@@ -131,7 +133,7 @@ Deno.serve(async (req: Request) => {
       if (movedTime) { title = 'Meetup moved'; body = `Your ${clockOf(was)} meetup ${dayWord(was)} with ${who2} has been moved to ${dayWord(m.starts_at)} at ${clockOf(m.starts_at)}${movedSpot && m.location ? ', at ' + m.location : ''}.`; }
       else if (movedSpot) { title = 'Meetup spot changed'; body = `Your ${clockOf(m.starts_at)} meetup ${dayWord(m.starts_at)} with ${who2} is now at ${m.location || 'a new spot'}.`; }
     }
-    if (title) sentChanged += await send(m.partner_id, { title, body, url: './?go=meetups', tag: 'chg-' + m.id + '-' + now });
+    if (title) sentChanged += await send(m.partner_id, { title, body, url: link(m, forOwner(m.partner_id)), tag: 'chg-' + m.id + '-' + now });
     const marked = await db.from('partner_meetups').update({ change_alerted_at: new Date().toISOString() }).eq('id', m.id);
     if (marked.error) console.error('could not mark change alert', m.id, marked.error.message);
   }
@@ -141,7 +143,7 @@ Deno.serve(async (req: Request) => {
   for (const m of overdue ?? []) {
     if (forOwner(m.partner_id)) { await db.from('partner_meetups').update({ outcome_reminded_at: new Date().toISOString() }).eq('id', m.id); continue; }
     const tz = who(m.partner_id)?.timezone ?? 'Australia/Brisbane', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
-    sentOutcome += await send(m.partner_id, { title: `How did the ${clock} meetup go?`, body: `${m.model} with ${m.seller_name}. Log the phone, or tap No sale or No show.`, url: './?go=meetups', tag: 'out-' + m.id, dedupe: 'out-' + m.id + m.starts_at });
+    sentOutcome += await send(m.partner_id, { title: `How did the ${clock} meetup go?`, body: `${m.model} with ${m.seller_name}. Log the phone, or tap No sale or No show.`, url: link(m, forOwner(m.partner_id)), tag: 'out-' + m.id, dedupe: 'out-' + m.id + m.starts_at });
     await db.from('partner_meetups').update({ outcome_reminded_at: new Date().toISOString() }).eq('id', m.id);
   }
   // 2c. 60 minutes after the start and still "booked": tell Ethan (and the VA) the outcome is missing, so they can text the partner
@@ -150,7 +152,7 @@ Deno.serve(async (req: Request) => {
   for (const m of stale ?? []) {
     if (forOwner(m.partner_id)) { await db.from('partner_meetups').update({ outcome_alerted_at: new Date().toISOString() }).eq('id', m.id); continue; }
     const w = who(m.partner_id), tz = w?.timezone ?? 'Australia/Brisbane', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
-    const chase = { title: (w?.name ?? 'Partner') + ': outcome missing', body: `${clock} meetup with ${m.seller_name} (${m.model}). Tap to text ${(w?.name ?? 'them').split(' ')[0]}.`, url: './?go=meetups', tag: 'chase-' + m.id, dedupe: 'chase-' + m.id + m.starts_at };
+    const chase = { title: (w?.name ?? 'Partner') + ': outcome missing', body: `${clock} meetup with ${m.seller_name} (${m.model}). Tap to text ${(w?.name ?? 'them').split(' ')[0]}.`, url: link(m, true), tag: 'chase-' + m.id, dedupe: 'chase-' + m.id + m.starts_at };
     sentChase += await sendOwners(chase);
     if (w?.va_can_book) sentChase += await sendVAs(chase);
     await db.from('partner_meetups').update({ outcome_alerted_at: new Date().toISOString() }).eq('id', m.id);
@@ -161,7 +163,7 @@ Deno.serve(async (req: Request) => {
   for (const m of resched ?? []) {
     if (forOwner(m.partner_id)) { await db.from('partner_meetups').update({ reschedule_alerted_at: new Date().toISOString() }).eq('id', m.id); continue; }
     const w = who(m.partner_id), tz = w?.timezone ?? 'Australia/Brisbane', first = (w?.name ?? 'Partner').split(' ')[0];
-    const alert = { title: `${first}: seller wants to reschedule`, body: `${m.seller_name} (${m.model}), booked ${when(m.starts_at, tz)}.${m.reschedule_note ? ' They said: "' + String(m.reschedule_note).slice(0, 120) + '".' : ''} Tap to rebook.`, url: './?go=meetups', tag: 'resch-' + m.id + '-' + new Date(m.reschedule_requested_at).getTime() };
+    const alert = { title: `${first}: seller wants to reschedule`, body: `${m.seller_name} (${m.model}), booked ${when(m.starts_at, tz)}.${m.reschedule_note ? ' They said: "' + String(m.reschedule_note).slice(0, 120) + '".' : ''} Tap to rebook.`, url: link(m, true), tag: 'resch-' + m.id + '-' + new Date(m.reschedule_requested_at).getTime() };
     sentResched += await sendOwners(alert);
     if (w?.va_can_book) sentResched += await sendVAs(alert);
     await db.from('partner_meetups').update({ reschedule_alerted_at: new Date().toISOString() }).eq('id', m.id);

@@ -241,3 +241,5 @@ textarea { resize:none; }
 .dl-row + .dl-row { margin-top: 0; }
 .dl-k { font-size: 22px; line-height: 1.2; flex: none; }
 .dl-t { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+@keyframes mflash { 0%,60% { box-shadow: 0 0 0 3px var(--accent, #0b5fd0); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.phonecard.flash { animation: mflash 2.5s ease-out; }

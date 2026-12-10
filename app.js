@@ -1874,6 +1874,14 @@
   });
   // "Outcome missing": a booked meetup that started 30+ minutes ago with no result logged yet
   // a meetup booked for Ethan himself has no outcome to log here (he keeps those in his own app)
+  // scroll to a meetup card and flash it; the list may still be loading after a notification tap, so try for a few seconds
+  function focusMeetupCard(id) {
+    var tries = 0, t = setInterval(function () {
+      var el = document.getElementById('mu-' + id); tries++;
+      if (el) { clearInterval(t); el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(function () { el.classList.remove('flash'); }, 2500); }
+      else if (tries > 20) clearInterval(t);
+    }, 300);
+  }
   function forOwnerMeetup(m) { var p = partnerById(m.partner_id); return !!(p && p.role === 'owner'); }
   function outcomeMissing(m) { return m.status === 'booked' && !forOwnerMeetup(m) && Date.now() - new Date(m.starts_at).getTime() >= 30 * 60000; }
   // owner / VA: one tap opens a text to the partner asking how it went (only if the partner's number is saved)
@@ -1900,7 +1908,7 @@
     var acts = '';
     if (owner && booked) acts = '<div class="acts">' + (forOwnerMeetup(m) ? '<button class="small" data-mans="bought" data-id="' + m.id + '">✓ Bought</button><button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' : chaseButton(m)) + '<button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">Cancel meetup</button></div>';
     if (!owner && booked) acts = '<div class="acts">' + (many ? '' : '<button class="small" data-mlog="' + m.id + '">Log this phone</button>') + '<button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' + (reviewUrl() ? '<button class="secondary small" data-review="share">⭐ Review link</button>' : '') + '</div>' + (m.reschedule_requested_at ? '' : '<div class="acts" style="margin-top:8px"><button class="secondary small" data-resched="' + m.id + '">🔁 Seller wants to reschedule</button></div>');
-    return '<div class="card phonecard"><div class="top"><div><div class="name">' + fmtWhen(m.starts_at, m.partner_id) + '</div><div class="meta">' + (late ? '<span style="color:var(--amber)">Did this happen? </span>' : '') + (many ? many.length + ' phones' : esc(m.model)) + '</div></div><span class="pill ' + st[0] + '">' + st[1] + '</span></div>' +
+    return '<div class="card phonecard" id="mu-' + m.id + '"><div class="top"><div><div class="name">' + fmtWhen(m.starts_at, m.partner_id) + '</div><div class="meta">' + (late ? '<span style="color:var(--amber)">Did this happen? </span>' : '') + (many ? many.length + ' phones' : esc(m.model)) + '</div></div><span class="pill ' + st[0] + '">' + st[1] + '</span></div>' +
       '<div style="margin-top:8px">' + (forOwnerMeetup(m) ? '<span style="color:var(--amber)">' + (isOwner() ? 'Your meetup' : 'For Ethan') + ' · </span>' : '') + '<b>' + esc(m.seller_name) + '</b>' + (many ? '' : ' · Quote ' + quoteRange(m)) + '</div>' +
       (many ? meetupPhones(m) : m.issues ? '<div class="muted">' + esc(m.issues) + '</div>' : '') +
       (m.seller_contact ? sellerButtons(m) : '') +
@@ -2388,6 +2396,12 @@
     if (isVA() && deep === 'followups') go('vafollow');
     if (isVA() && deep === 'meetups') go('vameetups');
     if (deep === 'meetups' && !isOwner() && !isVA()) go('meetups');
+    // notification taps open the exact screen: Ethan's own meetup -> Mine, a partner's -> Partners on that partner; the card is scrolled into view once it has loaded
+    if (deep === 'meetups' && isOwner()) {
+      var dq = new URLSearchParams(location.search), dm = dq.get('m'), dpp = dq.get('p');
+      if (dq.get('own')) go('omine'); else { if (dpp) { viewing = dpp; save('viewing', viewing); } go('omeetups'); }
+      if (dm) focusMeetupCard(dm);
+    } else if (deep === 'meetups' && new URLSearchParams(location.search).get('m')) focusMeetupCard(new URLSearchParams(location.search).get('m'));
     if (deep === 'avail' && !isOwner()) go('avail');
     if (deep === 'ship') go(isOwner() ? 'oship' : 'ship');
     if (deep === 'deals' && isOwner()) go('odeals');
