@@ -486,7 +486,8 @@
     cal: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
     doc: '<svg viewBox="0 0 24 24"><path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M14.5 3.5V7.5h4M9 12h6M9 15.5h6"/></svg>',
     box: '<svg viewBox="0 0 24 24"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>',
-    chat: '<svg viewBox="0 0 24 24"><path d="M4.5 5h15v10.5H10L5.5 19.5v-4H4.5z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg>'
+    chat: '<svg viewBox="0 0 24 24"><path d="M4.5 5h15v10.5H10L5.5 19.5v-4H4.5z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg>',
+    me: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/></svg>'
   };
 
   // ---------- offline queue ----------
@@ -619,7 +620,7 @@
       if (mt && !mt.error) { meetups = mt.data; save('meetups', meetups); }
       if (isVA() && window.VA) window.VA.refresh();
       if (dataSig() === before) { var sl = $('syncline'); if (sl) sl.innerHTML = syncLine(); return; }
-      if (['home', 'phones', 'ship', 'oship', 'meetups', 'omeetups', 'ostatement', 'otoday', 'odeals'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true);
+      if (['home', 'phones', 'ship', 'oship', 'meetups', 'omeetups', 'omine', 'ostatement', 'otoday', 'odeals'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true);
       rerenderVA();
     } catch (e) { /* offline */ }
   }
@@ -735,14 +736,14 @@
     var hide = !session || current === 'login' || current === 'log' || current === 'edit' || current === 'sold' || current === 'fbdesc' || current === 'avail' || current === 'details' || !current;
     $tabs.hidden = hide;
     if (hide) return;
-    var active = current === 'omsgs' || current === 'ooutreach' || current === 'odeals' ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'ostatement' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
+    var active = current === 'omsgs' || current === 'ooutreach' || current === 'odeals' || current === 'oship' ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'ostatement' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
     var ready = readyToShip().length;
     function tab(id, label, icon, extra) { return '<button class="tab ' + id + (active === id ? ' on' : '') + '" data-tab="' + id + '">' + icon + (extra || '') + '<span>' + label + '</span></button>'; }
     if (isVA() && window.VA) { $tabs.innerHTML = window.VA.tabs(tab, ICON); }
     else if (isOwner()) {
       var waiting = allBatches().filter(function (b) { return batchStage(b) === 'waiting'; }).length;
       var newDeals = deals.filter(function (d) { return d.status === 'new'; }).length;
-      $tabs.innerHTML = tab('otoday', 'Today', ICON.home, newDeals ? '<span class="dot">' + newDeals + '</span>' : '') + tab('omeetups', 'Meetups', ICON.cal) + tab('obook', 'Book', ICON.plus) + tab('oship', 'Ship', ICON.box, waiting ? '<span class="dot">' + waiting + '</span>' : '') + tab('phones', 'Phones', ICON.list) + tab('ostatement', 'Statement', ICON.doc);
+      $tabs.innerHTML = tab('otoday', 'Today', ICON.home, newDeals ? '<span class="dot">' + newDeals + '</span>' : '') + tab('omeetups', 'Partners', ICON.cal) + tab('obook', 'Book', ICON.plus) + tab('omine', 'Mine', ICON.me) + tab('phones', 'Phones', ICON.list) + tab('ostatement', 'Statement', ICON.doc);
     }
     else {
       var labelsReady = allBatches().filter(function (b) { return batchStage(b) === 'label'; }).length;
@@ -1847,7 +1848,7 @@
     var tel = telFor(m.seller_contact), me = staff ? String(pt && pt.name || 'Cash for Phones').split(' ')[0] : (profile.name || 'Declan'), first = String(m.seller_name || '').split(' ')[0] || 'there';
     var phoneLine = '<div class="muted" style="margin-top:4px">' + esc(m.seller_contact) + '</div>';
     if (!staff && m.status !== 'booked') return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
-    if (m.status !== 'booked') return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink green" href="sms:' + tel + '">💬 Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
+    if (m.status !== 'booked' || (forOwnerMeetup(m) && new Date(m.starts_at).getTime() < Date.now() - 3600000)) return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink green" href="sms:' + tel + '">💬 Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
     var tz = pt && pt.timezone || undefined, d = new Date(m.starts_at), clock = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }),
       isToday = d.toLocaleDateString('en-CA', { timeZone: tz }) === new Date().toLocaleDateString('en-CA', { timeZone: tz }),
       day = isToday ? 'today' : 'on ' + d.toLocaleDateString('en-AU', { weekday: 'long', timeZone: tz });
@@ -1929,10 +1930,10 @@
     return 'Hey ' + first + ', it’s ' + me + ' from Cash for Phones. Thanks again for today! We’re growing our Google reviews. Would you mind leaving us a quick one? It only takes a minute: ' + reviewUrl();
   }
   var showOldMeetups = false;
-  function meetupSections() {
-    var now = new Date(), list = sortedMeetups(), booked = list.filter(function (m) { return m.status === 'booked'; });
+  function meetupSections(opts) {
+    var now = new Date(), list = (opts && opts.list) || sortedMeetups(), booked = list.filter(function (m) { return m.status === 'booked'; });
     var upcoming = booked.filter(function (m) { return new Date(m.starts_at) >= now; });
-    var toClose = booked.filter(function (m) { return new Date(m.starts_at) < now && !forOwnerMeetup(m); });
+    var toClose = booked.filter(function (m) { return new Date(m.starts_at) < now && ((opts && opts.mine) || !forOwnerMeetup(m)); });
     // finished and cancelled meetups only show the last 7 days, so the list never piles up; "Show older" opens the rest
     var finished = list.filter(function (m) { return m.status !== 'booked'; }).reverse(), cutoff = Date.now() - 7 * 86400000;
     var shown = showOldMeetups ? finished.slice(0, 100) : finished.filter(function (m) { return new Date(m.starts_at).getTime() >= cutoff; });
@@ -2191,15 +2192,28 @@
       '<h2>Meetups today</h2>' + (d.today.length ? d.today.map(meetRow).join('') : '<div class="empty">None today.</div>') +
       '<h2>Tomorrow</h2>' + (d.tomorrow.length ? d.tomorrow.map(meetRow).join('') : '<div class="empty">None booked yet.</div>') +
       '<h2>Free times</h2>' + (d.free.length ? '<div class="card">' + d.free.map(function (f) { return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>' + esc(f.first) + '</b><div class="muted">Today: ' + freeText(f.a0) + '<br>Tomorrow: ' + freeText(f.a1) + '</div></div>'; }).join('') + '</div>' : '<div class="empty">No one yet.</div>') +
-      '<div class="gap"></div><button id="tbook">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="task">AI helper and partner questions</button>');
+      '<div class="gap"></div><button id="tbook">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tship">📦 Parcels from partners</button><div class="gap"></div><button class="secondary" id="task">AI helper and partner questions</button>');
     bindMeetupActions();
     all('[data-gop]').forEach(function (c) { c.onclick = function () { var x = c.getAttribute('data-gop').split('|'); viewing = x[0]; save('viewing', viewing); go(x[1]); }; });
-    $('tbook').onclick = function () { go('obook'); };
+    $('tbook').onclick = function () { window.__bookFor = 'me'; go('obook'); };
+    $('tship').onclick = function () { go('oship'); };
     $('task').onclick = function () { go('ask'); };
     $('tdeals').onclick = function () { go('odeals'); };
     $('tmsgs').onclick = function () { go('omsgs'); };
     $('toutreach').onclick = function () { go('ooutreach'); };
     renderPushCard();
+  };
+  // Ethan's own meetups, all in one place (cards with the texts, call, map and outcome buttons)
+  function ownerMeetups() {
+    var patches = {}; queue.forEach(function (i) { if (i.kind === 'meetup') patches[i.id] = Object.assign(patches[i.id] || {}, i.patch); });
+    return meetups.map(function (m) { return patches[m.id] ? Object.assign({}, m, patches[m.id], { _pending: true }) : m; }).filter(forOwnerMeetup).sort(function (a, b) { return new Date(a.starts_at) - new Date(b.starts_at); });
+  }
+  VIEWS.omine = function () {
+    shell('<h1>My meetups</h1><div id="pushcard"></div><button id="book">＋ Book a meetup</button>' + meetupSections({ list: ownerMeetups(), mine: true }) + '<div class="gap"></div><button class="secondary" id="toship">📦 Parcels from partners</button>');
+    $('book').onclick = function () { window.__bookFor = 'me'; go('obook'); };
+    $('toship').onclick = function () { go('oship'); };
+    renderPushCard();
+    bindMeetupActions();
   };
   VIEWS.omeetups = function () {
     shell('<h1>' + pn() + '’s meetups</h1><a class="btnlink" href="guides.html" style="margin-bottom:12px">📖 Preview the guides</a><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button>' + meetupSections() +
@@ -2272,7 +2286,9 @@
   }
   VIEWS.obook = function (id) {
     var m = id ? meetups.filter(function (x) { return x.id === id; })[0] : null;
-    var who = m ? partnerById(m.partner_id) : viewingPartner(), tz = who ? (who.timezone || 'Australia/Brisbane') : 'Australia/Brisbane';
+    var who = m ? partnerById(m.partner_id) : viewingPartner(), forMe = window.__bookFor === 'me'; window.__bookFor = null;
+    if (!m && forMe) who = partnersList.filter(function (p) { return p.role === 'owner'; })[0] || who;
+    var tz = who ? (who.timezone || 'Australia/Brisbane') : 'Australia/Brisbane';
     shell('<h1>' + (m ? 'Edit meetup' : 'Book a meetup') + '</h1><div class="card">' +
       (!m && bookOptions().length > 1 ? '<label>Booking for</label><select id="sp">' + bookOptions().map(function (p) { return '<option value="' + p.id + '"' + (who && who.id === p.id ? ' selected' : '') + '>' + esc(bookName(p)) + (p.role !== 'owner' && p.city_name ? ' · ' + esc(p.city_name) : '') + '</option>'; }).join('') + '</select>' : '') +
       '<label>Seller’s name</label><input id="sn" autocomplete="off" value="' + esc(m ? m.seller_name : '') + '">' +
