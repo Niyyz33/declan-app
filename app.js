@@ -275,9 +275,39 @@
     }
     return '<div class="card avt"><div class="row between"><b>' + esc(v.name) + '’s times, next 7 days</b><span class="muted">' + free + ' of 7 days free' + (nb ? ' · ' + nb + ' booked' : '') + '</span></div>' + rows + '<div class="muted avt-note">“Open” is free time with no meetup in it (each meetup takes about 30 minutes).</div></div>';
   }
+  // Ethan's view of the week: ONE list per day. His own meetups and the partner's are mixed in time order (each tagged with who), under the partner's free times, with what is still open.
+  function weekCard(v) {
+    if (!v) return '';
+    var tz = v.timezone || 'Australia/Brisbane', me = partnersList.filter(function (p) { return p.role === 'owner'; })[0], first = String(v.name).split(' ')[0], rows = '', freeDays = 0, total = 0;
+    function dayOfIso(iso) { var p = tzParts(new Date(iso).getTime(), tz); return p.year + '-' + p.month + '-' + p.day; }
+    function minOf(iso) { var p = tzParts(new Date(iso).getTime(), tz); return (+p.hour % 24) * 60 + +p.minute; }
+    for (var d = 0; d < 7; d++) {
+      var key = dayKey(d, tz), a = availFor(v, key), wins = a && a.ok ? (a.wins || [[a.start, a.end]]) : [];
+      if (a && a.ok) freeDays++;
+      var list = meetups.filter(function (m) { return m.status === 'booked' && (m.partner_id === v.id || (me && m.partner_id === me.id)) && dayOfIso(m.starts_at) === key; }).sort(function (x, y) { return new Date(x.starts_at) - new Date(y.starts_at); });
+      total += list.length;
+      var theirs = list.filter(function (m) { return m.partner_id === v.id; }).map(function (m) { return minOf(m.starts_at); }).sort(function (x, y) { return x - y; });
+      var open = [], nowMin = null; if (d === 0) { var np = tzParts(Date.now(), tz); nowMin = (+np.hour % 24) * 60 + +np.minute; }
+      wins.forEach(function (w) {
+        var cur = nowMin !== null ? Math.max(w[0], nowMin) : w[0];
+        theirs.forEach(function (b) { if (b >= w[1] || b + 30 <= cur) return; if (b > cur) open.push([cur, b]); cur = Math.max(cur, b + 30); });
+        if (cur < w[1]) open.push([cur, w[1]]);
+      });
+      open = open.filter(function (x) { return x[1] - x[0] >= 30; });
+      var lab = new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
+      var avl = !a ? '<span class="wk-pill unset">' + esc(first) + ': times not set</span>' : !a.ok ? '<span class="wk-pill off">' + esc(first) + ' is off</span>' : '<span class="wk-pill free">' + esc(first) + ' free ' + esc(winsText(wins)) + '</span>';
+      var meet = list.map(function (m) {
+        var mine = me && m.partner_id === me.id, p = tzParts(new Date(m.starts_at).getTime(), tz);
+        return '<div class="wk-m" data-wkm="' + m.id + '"><span class="wk-time">' + esc(hmText((+p.hour % 24) * 60 + +p.minute)) + '</span><span class="wk-tag ' + (mine ? 'you' : 'them') + '">' + (mine ? 'You' : esc(first)) + '</span><span class="wk-who">' + esc(m.seller_name || '') + (m.location ? ' · ' + esc(m.location) : '') + '</span></div>';
+      }).join('');
+      rows += '<div class="wk-day"><div class="wk-h"><b>' + esc(lab) + '</b>' + (d === 0 ? '<span class="muted">today</span>' : d === 1 ? '<span class="muted">tomorrow</span>' : '') + '</div>' + avl + meet +
+        (a && a.ok && open.length ? '<div class="wk-open">' + esc(first) + ' still open: <b>' + esc(winsText(open)) + '</b></div>' : '') + (!list.length ? '<div class="muted wk-none">Nothing booked</div>' : '') + '</div>';
+    }
+    return '<div class="card wk"><div class="row between"><b>Next 7 days</b><span class="muted">' + esc(first) + ' free ' + freeDays + ' of 7' + (total ? ' · ' + total + ' booked' : '') + '</span></div>' + rows + '<div class="muted wk-note">You and ' + esc(first) + ' together. Tap a meetup to change it. Each meetup takes about 30 minutes.</div></div>';
+  }
   function availOwnerCard() {
     var v = viewingPartner(); if (!v) return '';
-    return timesTable(v);
+    return weekCard(v);
   }
   function viewAvail() {
     var me = myPartner(), days = [0, 1, 2, 3, 4, 5, 6].map(function (d) { return dayKey(d); }), every = !!profile.avail_on, ev = { s: profile.avail_start != null ? profile.avail_start : 16 * 60, e: profile.avail_end != null ? profile.avail_end : 20 * 60 };
@@ -2174,6 +2204,7 @@
     shell('<h1>' + pn() + '’s meetups</h1><a class="btnlink" href="guides.html" style="margin-bottom:12px">📖 Preview the guides</a><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button>' + meetupSections() +
       '<div class="row" style="margin-top:18px"><span class="muted">' + esc(profile.name || 'Ethan') + ' · owner · ' + esc(versionText(VERSION)) + '</span><button class="link" id="out" style="text-align:right">Log out</button></div>');
     $('book').onclick = function () { go('obook'); };
+    all('[data-wkm]').forEach(function (c) { c.onclick = function () { go('obook', c.getAttribute('data-wkm')); }; });
     bindOnbOwner(); bindAgreementsOwner();
     renderPushCard();
     $('out').onclick = async function () { try { await sb.auth.signOut(); } catch (e) { /* offline */ } session = null; current = ''; clearCaches(); go('login'); };
@@ -2257,6 +2288,7 @@
     // what the partner said about the day you're booking
     function availHint() {
       var p = $('sp') ? partnerById($('sp').value) : who, v = $('sw').value; if (!p) return null;
+      if (p.role === 'owner') { $('avh').textContent = ''; return null; } // booking for yourself: no one to check with
       if (!v) { $('avh').textContent = ''; return null; }
       var a = availFor(p, v.slice(0, 10)), mins = inputMin(v.slice(11)), out = false;
       if (!a) { $('avh').innerHTML = '<span class="muted">' + esc(p.name) + ' hasn’t said when he’s free that day.</span>'; return null; }

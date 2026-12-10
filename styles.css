@@ -218,3 +218,21 @@ a.btnlink.green { background:var(--green); box-shadow:none; }
 .chips { display:flex; flex-wrap:wrap; gap:8px; }
 .chips button { text-align:left; }
 textarea { resize:none; }
+
+/* Ethan's week view: one list a day, his meetups and the partner's together */
+.wk .wk-day { padding: 12px 0; border-top: 1px solid var(--line, #2a2a30); margin-top: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wk .wk-h { display: flex; gap: 8px; align-items: baseline; }
+.wk .wk-pill { display: inline-block; align-self: flex-start; padding: 4px 12px; border-radius: 999px; font-weight: 700; font-size: 14px; max-width: 100%; overflow-wrap: anywhere; }
+.wk .wk-pill.free { background: rgba(37, 194, 77, .14); color: var(--green, #25c24d); }
+.wk .wk-pill.unset { background: rgba(240, 180, 40, .16); color: var(--amber, #e3a21a); }
+.wk .wk-pill.off { background: rgba(200, 200, 210, .14); color: var(--muted, #9a9aa5); }
+.wk .wk-m { display: grid; grid-template-columns: max-content max-content 1fr; gap: 8px; align-items: baseline; padding: 6px 0; cursor: pointer; min-width: 0; }
+.wk .wk-time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.wk .wk-tag { display: inline-block; text-align: center; padding: 2px 8px; border-radius: 8px; font-size: 12px; font-weight: 800; letter-spacing: .03em; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wk .wk-tag.you { background: rgba(42, 111, 214, .22); color: #8ab8ff; }
+.wk .wk-tag.them { background: rgba(240, 180, 40, .2); color: var(--amber, #e3a21a); }
+.wk .wk-who { min-width: 0; overflow-wrap: anywhere; }
+.wk .wk-open { font-size: 14px; color: var(--muted, #9a9aa5); }
+.wk .wk-none, .wk .wk-note { font-size: 13px; }
+.wk .wk-note { margin-top: 8px; }
+@media (max-width: 380px) { .wk .wk-m { gap: 6px; } .wk .wk-time { font-size: 15px; } }
