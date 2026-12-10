@@ -67,7 +67,8 @@ Deno.serve(async (req: Request) => {
       url: './?go=deals', tag: 'deal-' + id + (event === 'drop' ? '-drop' : ''),
     });
     for (const s of subs) {
-      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload); pushed++; }
+      // urgency 'high' = delivered straight away even when the phone is saving power (the default can be held back); a deal that is 15 minutes late is not worth buzzing about
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { urgency: row.kind === 'near' || row.kind === 'review' ? 'normal' : 'high', TTL: 900 }); pushed++; }
       catch (e) { const c = (e as { statusCode?: number }).statusCode; if (c === 404 || c === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); }
     }
   }

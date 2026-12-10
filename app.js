@@ -2109,6 +2109,19 @@
     var h = Math.round(m / 60); if (h < 24) return h + ' hr ago';
     var d = Math.round(h / 24); return d + (d === 1 ? ' day ago' : ' days ago');
   }
+  // a deal nobody touched for 3 days is old news: it moves out of New so New only shows what is worth a message
+  function dealStale(d) { return Date.now() - new Date(d.found_at).getTime() > 72 * 3600000; }
+  // the deals card at the top of Today: what is new and worth a message, right there
+  function dealsCard() {
+    var fresh = deals.filter(function (d) { return d.status === 'new' && Date.now() - new Date(d.found_at).getTime() < 36 * 3600000; });
+    var rank = { deal: 0, damaged: 1, check: 2, near: 3, review: 4 }, top = fresh.slice().sort(function (a, b) { return (rank[a.kind] - rank[b.kind]) || (new Date(b.found_at) - new Date(a.found_at)); }).slice(0, 4);
+    var hot = fresh.filter(function (d) { return d.kind === 'deal'; }).length, last = deals.length ? deals.slice().sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); })[0] : null;
+    var rows = top.map(function (d) {
+      var k = DEAL_KIND[d.kind] || DEAL_KIND.deal, extra = d.kind === 'damaged' ? (d.eric_price != null ? 'Eric ~' + dealMoney(d.eric_price) : '') : (d.spread != null ? 'Spread ' + dealMoney(d.spread) : '');
+      return '<div class="dl-row" data-opendeals="1"><span class="dl-k">' + k[0] + '</span><span class="dl-t"><b>' + esc(dealName(d)) + ' · ' + dealMoney(d.asking) + '</b><span class="muted">' + esc([d.city, extra, dealAgo(d.found_at)].filter(Boolean).join(' · ')) + '</span></span></div>';
+    }).join('');
+    return '<div class="card dl" data-opendeals="1"><div class="row between"><b style="font-size:18px">🔥 iPhone deals</b><span class="pill ' + (hot ? 'bought' : 'kept') + ' fixed">' + (fresh.length ? fresh.length + ' new' : 'none new') + (hot ? ' · ' + hot + ' hot' : '') + '</span></div>' + (rows || '<div class="muted" style="margin-top:8px">Nothing new in the last day.' + (last ? ' Last one ' + esc(dealAgo(last.found_at)) + '.' : '') + '</div>') + (fresh.length > top.length ? '<div class="muted" style="margin-top:6px">+ ' + (fresh.length - top.length) + ' more</div>' : '') + '<div class="muted" style="margin-top:8px">Tap to open all deals ›</div></div>';
+  }
   function dealName(d) { return [d.model || d.title || 'iPhone', d.storage_gb ? d.storage_gb + 'GB' : ''].filter(Boolean).join(' '); }
   async function setDeal(id, patch) {
     var d = deals.filter(function (x) { return x.listing_id === id; })[0]; if (!d) return;
@@ -2120,12 +2133,12 @@
   VIEWS.odeals = function () {
     COPIES = [];
     var muted = (ownerData.settings || {}).deals_alerts === 'off';
-    var counts = { new: 0, messaged: 0, done: 0 };
-    deals.forEach(function (d) { if (d.status === 'new') counts.new++; else if (d.status === 'messaged') counts.messaged++; else counts.done++; });
+    var counts = { new: 0, messaged: 0, done: 0, old: 0 };
+    deals.forEach(function (d) { if (d.status === 'new' && dealStale(d)) counts.old++; else if (d.status === 'new') counts.new++; else if (d.status === 'messaged') counts.messaged++; else counts.done++; });
     var cities = []; deals.forEach(function (d) { if (d.city && cities.indexOf(d.city) < 0) cities.push(d.city); });
     var list = deals.filter(function (d) {
       if (dealCity !== 'all' && d.city !== dealCity) return false;
-      return dealFilter === 'all' ? true : dealFilter === 'new' ? d.status === 'new' : dealFilter === 'messaged' ? d.status === 'messaged' : ['bought', 'skipped', 'gone'].indexOf(d.status) > -1;
+      return dealFilter === 'all' ? true : dealFilter === 'new' ? d.status === 'new' && !dealStale(d) : dealFilter === 'old' ? d.status === 'new' && dealStale(d) : dealFilter === 'messaged' ? d.status === 'messaged' : ['bought', 'skipped', 'gone'].indexOf(d.status) > -1;
     });
     var chip = function (id, label, n) { return '<button type="button" class="chip' + (dealFilter === id ? ' on' : '') + '" data-df="' + id + '">' + label + (n != null ? ' (' + n + ')' : '') + '</button>'; };
     var row = function (label, val, cls) { return '<div class="row between" style="padding:3px 0"><span class="muted">' + label + '</span><b class="' + (cls || '') + '" style="overflow-wrap:anywhere;text-align:right">' + val + '</b></div>'; };
@@ -2151,8 +2164,8 @@
       return h;
     };
     shell('<h1>iPhone deals</h1>' +
-      '<div class="card"><div class="row between" style="gap:10px"><span style="overflow-wrap:anywhere"><b>Phone alerts</b><div class="muted">' + (muted ? 'Off. Deals still land here, silently.' : 'On. New deals buzz this phone (Pushover keeps working too).') + '</div></span><button class="small fixed ' + (muted ? '' : 'secondary') + '" id="dmute">' + (muted ? 'Turn on' : 'Turn off') + '</button></div></div>' +
-      '<div class="chips" style="margin-bottom:10px">' + chip('new', 'New', counts.new) + chip('messaged', 'Messaged', counts.messaged) + chip('done', 'Done', counts.done) + chip('all', 'All', deals.length) + '</div>' +
+      '<div class="card"><div class="row between" style="gap:10px"><span style="overflow-wrap:anywhere"><b>Phone alerts</b><div class="muted">' + (muted ? 'Off. Deals still land here, silently.' : 'On. New deals buzz this phone. Pushover now only sends warnings.') + '</div></span><button class="small fixed ' + (muted ? '' : 'secondary') + '" id="dmute">' + (muted ? 'Turn on' : 'Turn off') + '</button></div></div>' +
+      '<div class="chips" style="margin-bottom:10px">' + chip('new', 'New', counts.new) + chip('messaged', 'Messaged', counts.messaged) + chip('done', 'Done', counts.done) + (counts.old ? chip('old', 'Older', counts.old) : '') + chip('all', 'All', deals.length) + '</div>' +
       (cities.length > 1 ? '<div class="chips" style="margin-bottom:12px"><button type="button" class="chip' + (dealCity === 'all' ? ' on' : '') + '" data-dc="all">All cities</button>' + cities.map(function (c) { return '<button type="button" class="chip' + (dealCity === c ? ' on' : '') + '" data-dc="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '') +
       (list.length ? list.map(card).join('') : '<div class="empty">' + (deals.length ? 'Nothing in this list.' : 'No deals yet. The Pi sends them here as it finds them.') + '</div>') +
       '<div class="gap"></div><button class="secondary" id="back">Back to Today</button>');
@@ -2188,7 +2201,7 @@
     };
     var freeText = function (a) { return a ? esc(a.text) : '<span style="color:var(--amber)">not set</span>'; };
     shell('<h1>Today</h1><div id="pushcard"></div>' +
-      '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="' + (deals.some(function (x) { return x.status === 'new'; }) ? '' : 'secondary') + '" id="tdeals">🔥 iPhone deals' + (deals.filter(function (x) { return x.status === 'new'; }).length ? ' (' + deals.filter(function (x) { return x.status === 'new'; }).length + ' new)' : '') + '</button><button class="secondary" id="tmsgs">💬 Seller messages</button><button class="secondary" id="toutreach">🤝 Partner outreach</button></div>' +
+      dealsCard() + '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="secondary" id="tmsgs">💬 Seller messages</button><button class="secondary" id="toutreach">🤝 Partner outreach</button></div>' +
       '<h2>Needs you</h2>' + (d.todo.length ? d.todo.map(function (t) { return '<div class="card"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span><b class="fixed">›</b></div></div>'; }).join('') : '<div class="empty">Nothing waiting on you.</div>') +
       '<h2>Meetups today</h2>' + (d.today.length ? d.today.map(meetRow).join('') : '<div class="empty">None today.</div>') +
       '<h2>Tomorrow</h2>' + (d.tomorrow.length ? d.tomorrow.map(meetRow).join('') : '<div class="empty">None booked yet.</div>') +
@@ -2199,7 +2212,7 @@
     $('tbook').onclick = function () { window.__bookFor = 'me'; go('obook'); };
     $('tship').onclick = function () { go('oship'); };
     $('task').onclick = function () { go('ask'); };
-    $('tdeals').onclick = function () { go('odeals'); };
+    all('[data-opendeals]').forEach(function (c) { c.onclick = function () { dealFilter = 'new'; dealCity = 'all'; go('odeals'); }; });
     $('tmsgs').onclick = function () { go('omsgs'); };
     $('toutreach').onclick = function () { go('ooutreach'); };
     renderPushCard();
