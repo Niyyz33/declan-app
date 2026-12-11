@@ -27,7 +27,7 @@
     var v = R.value(d); if (v == null) return null;
     var ask = d.asking != null ? Number(d.asking) : null;
     var offer = v - 50; if (ask != null) offer = Math.min(offer, ask - 20);
-    offer = Math.round(offer / 5) * 5; if (offer < 20) return null;
+    offer = Math.floor(offer / 10) * 10; if (offer < 20) return null;
     var f = faultsOf(d).join(' ').toLowerCase(), parts = [];
     if (/back/.test(f)) parts.push('back'); if (/screen|display/.test(f)) parts.push('screen'); if (/lens/.test(f)) parts.push('camera lens'); else if (/camera/.test(f)) parts.push('camera');
     if (/charg/.test(f)) parts.push('charging port'); if (/face ?id/.test(f)) parts.push('Face ID');
