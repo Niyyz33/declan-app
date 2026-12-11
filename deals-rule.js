@@ -9,7 +9,8 @@
     if (/^iPhone Air/.test(model || '')) return 17;
     return null;
   }
-  function value(d) { var v = d.eric_price != null ? Number(d.eric_price) : d.ben_price != null ? Number(d.ben_price) : null; return v != null && isFinite(v) && v > 0 ? v : null; }
+  // Eric's price only: Ben's sheet is for good phones and gave wrong numbers for broken ones (the scraper no longer prices a broken phone from it)
+  function value(d) { var v = d.eric_price != null ? Number(d.eric_price) : null; return v != null && isFinite(v) && v > 0 ? v : null; }
   function faultsOf(d) { return Array.isArray(d && d.faults) ? d.faults.map(String) : []; }
   function inArea(d) { var city = String((d && d.city) || '').toLowerCase(); return city === 'brisbane' || city === 'townsville'; }
   function isLocked(d) { return faultsOf(d).some(function (f) { return /activation|icloud/i.test(f); }); }

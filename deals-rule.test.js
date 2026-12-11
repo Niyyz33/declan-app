@@ -16,7 +16,7 @@ assert.strictEqual(R.isBuzz(Object.assign({}, base, { asking: 30 })), false, 'un
 assert.strictEqual(R.isBuzz(Object.assign({}, base, { city: 'Sydney' })), false, 'other cities never buzz');
 assert.strictEqual(R.isHot(Object.assign({}, base, { model: null })), false, 'no model, no buzz');
 assert.strictEqual(R.isHot(Object.assign({}, base, { eric_price: null })), false, 'no value, no buzz');
-assert.strictEqual(R.isHot(Object.assign({}, base, { eric_price: null, ben_price: 300 })), true, 'Ben value works when Eric has none');
+assert.strictEqual(R.isHot(Object.assign({}, base, { eric_price: null, ben_price: 300 })), false, 'Ben is never used for a broken phone');
 assert.strictEqual(R.isHot(Object.assign({}, base, { faults: ['Activation Lock'] })), false, 'locked phones never buzz');
 assert.strictEqual(R.isHot(Object.assign({}, base, { faults: ['Unclear issue (needs inspection)'] })), false, 'unclear only is not enough');
 assert.strictEqual(R.isHot(Object.assign({}, base, { faults: ['Unclear issue (needs inspection)', 'Cracked back'] })), true);

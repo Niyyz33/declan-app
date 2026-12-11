@@ -2477,7 +2477,8 @@
     } else if (deep === 'meetups' && new URLSearchParams(location.search).get('m')) focusMeetupCard(new URLSearchParams(location.search).get('m'));
     if (deep === 'avail' && !isOwner()) go('avail');
     if (deep === 'ship') go(isOwner() ? 'oship' : 'ship');
-    if (deep === 'deals' && isOwner()) { var dl = new URLSearchParams(location.search).get('l'); dealFilter = new URLSearchParams(location.search).get('f') === 'chase' ? 'messaged' : 'all'; dealCity = 'all'; go('odeals'); if (dl) focusDealCard(dl); }
+    if (deep === 'deals' && isOwner()) { var dl = new URLSearchParams(location.search).get('l'); dealFilter = new URLSearchParams(location.search).get('f') === 'chase' ? 'messaged' : 'all'; dealCity = 'all';
+      if (dl) { var tapped = deals.filter(function (x) { return x.listing_id === dl; })[0]; if (tapped && !dealBroken(tapped)) dealFilter = 'other'; else if (tapped && !(dealFresh(tapped) || dealActive(tapped))) dealFilter = ['bought', 'skipped', 'gone'].indexOf(tapped.status) > -1 ? 'done' : 'old'; } go('odeals'); if (dl) focusDealCard(dl); }
     if (deep === 'statement' && isOwner()) { var dp = new URLSearchParams(location.search).get('p'); if (dp) { viewing = dp; save('viewing', viewing); } stmtK = null; go('ostatement'); }
     if (deep === 'agreement' && !isOwner()) loadProfile().then(function () { if (profile.agreement_version) go('agreement'); });
     if (deep) history.replaceState(null, '', location.pathname);

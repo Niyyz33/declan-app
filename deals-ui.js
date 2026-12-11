@@ -10,7 +10,7 @@
 
   // the buyer value, who it comes from, what the opener offers, and what is left if the seller says yes
   function numbers(d) {
-    var v = R.value(d), who = d.eric_price != null && Number(d.eric_price) > 0 ? 'Eric' : 'Ben';
+    var v = R.value(d), who = 'Eric';
     var ask = d.asking != null ? Number(d.asking) : null, offer = R.offerOf(d);
     return { value: v, who: who, ask: ask, offer: offer, gap: v != null && ask != null ? ask - v : null, left: v != null && offer != null ? v - offer : null };
   }
