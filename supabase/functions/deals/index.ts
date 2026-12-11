@@ -117,10 +117,16 @@ Deno.serve(async (req: Request) => {
   const ratio = ratioRow && isFinite(Number(ratioRow.value)) && Number(ratioRow.value) > 0 ? Number(ratioRow.value) : undefined; // Ethan can loosen or tighten the 1.6x rule
   row.hot = DealsRule.isHot(row, ratio);
 
-  const { data: existing } = await db.from('deals').select('listing_id,asking,status').eq('listing_id', id).maybeSingle();
-  let event: 'new' | 'drop' | 'same' = 'new';
+  const { data: existing } = await db.from('deals').select('listing_id,asking,status,availability').eq('listing_id', id).maybeSingle();
+  let event: 'new' | 'drop' | 'back' | 'same' = 'new';
   if (!existing) {
     const { error } = await db.from('deals').insert(row);
+    if (error) return json({ error: error.message }, 500);
+  } else if (existing.availability && !row.availability) {
+    // it was pending (or sold/removed) and the scraper is posting it again as available: put it back in the list and buzz
+    event = 'back';
+    const patch = Object.fromEntries(Object.entries(row).filter(([k, v]) => v !== null && k !== 'found_at' && !(Array.isArray(v) && !v.length)));
+    const { error } = await db.from('deals').update({ ...patch, availability: null, availability_at: new Date().toISOString(), status: existing.status === 'gone' || existing.status === 'skipped' ? 'new' : existing.status, status_at: null }).eq('listing_id', id);
     if (error) return json({ error: error.message }, 500);
   } else if (row.asking != null && existing.asking != null && row.asking < Number(existing.asking)) {
     event = 'drop';
