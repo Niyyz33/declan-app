@@ -236,7 +236,7 @@
       var r = await sb.from('partner_availability').select('partner_id,day,available,start_min,end_min,extra').gte('day', dayKey(-1)).order('day');
       if (r.error) return;
       var before = JSON.stringify(avail); avail = r.data; save('avail', avail);
-      if (JSON.stringify(avail) !== before && ['home', 'omeetups', 'otoday', 'avail'].indexOf(current) > -1 && current !== 'avail' && !typingNow()) go(current, undefined, true);
+      if (JSON.stringify(avail) !== before && ['home', 'omeetups', 'otoday', 'avail'].indexOf(current) > -1 && current !== 'avail' && !typingNow()) softRefresh();
       if (JSON.stringify(avail) !== before) rerenderVA();
     } catch (e) { /* offline */ }
   }
@@ -595,7 +595,7 @@
       var pr = await sb.from('onboarding_progress').select('partner_id,item_id');
       if (it.error || pr.error) return;
       var before = JSON.stringify(onb); onb = { items: it.data, progress: pr.data }; save('onb', onb);
-      if (JSON.stringify(onb) !== before && ['home', 'omeetups'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true);
+      if (JSON.stringify(onb) !== before && ['home', 'omeetups'].indexOf(current) > -1 && !typingNow()) softRefresh();
     } catch (e) { /* offline */ }
   }
   async function doRefreshPhones() {
@@ -620,7 +620,7 @@
       if (mt && !mt.error) { meetups = mt.data; save('meetups', meetups); }
       if (isVA() && window.VA) window.VA.refresh();
       if (dataSig() === before) { var sl = $('syncline'); if (sl) sl.innerHTML = syncLine(); return; }
-      if (['home', 'phones', 'ship', 'oship', 'meetups', 'omeetups', 'omine', 'ostatement', 'otoday', 'odeals'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true);
+      if (['home', 'phones', 'ship', 'oship', 'meetups', 'omeetups', 'omine', 'ostatement', 'otoday', 'odeals'].indexOf(current) > -1 && !typingNow()) softRefresh();
       rerenderVA();
     } catch (e) { /* offline */ }
   }
@@ -726,12 +726,18 @@
     if (keepScroll) window.scrollTo(0, scroll);
     renderTabs();
   }
-  var noAnim = false;
+  var noAnim = false, lastShellHtml = '', lastShellView = '', renderPinned = false, lastTabsHtml = '', softTimer = null;
+  // several data loads finish within a second of opening: draw once, not once each
+  function softRefresh() { clearTimeout(softTimer); softTimer = setTimeout(function () { if (!typingNow()) go(current, undefined, true); }, 250); }
   function shell(html) {
     if (PARTNER_VIEWS.indexOf(current) > -1 && manyPartners()) html = html.replace('</h1>', '</h1>' + partnerBar());
-    $app.innerHTML = '<div class="view"' + (noAnim ? ' style="animation:none"' : '') + '>' + html + '</div>';
+    // A refresh that produces exactly the same screen must not redraw it (that redraw is the flicker you see when the app opens and its data arrives)
+    if (noAnim && lastShellView === current && lastShellHtml === html && $app.firstChild) { renderPinned = true; }
+    else { $app.innerHTML = '<div class="view"' + (noAnim ? ' style="animation:none"' : '') + '>' + html + '</div>'; renderPinned = false; }
+    lastShellHtml = html; lastShellView = current;
     all('[data-vp]').forEach(function (b) { b.onclick = function () { viewing = b.getAttribute('data-vp'); save('viewing', viewing); go(current, undefined, true); }; });
   }
+  function setTabs(html) { if (html !== lastTabsHtml || !$tabs.firstChild) { $tabs.innerHTML = html; lastTabsHtml = html; } }
   function renderTabs() {
     var hide = !session || current === 'login' || current === 'log' || current === 'edit' || current === 'sold' || current === 'fbdesc' || current === 'avail' || current === 'details' || !current;
     $tabs.hidden = hide;
@@ -739,17 +745,17 @@
     var active = current === 'omsgs' || current === 'ooutreach' || current === 'odeals' || current === 'oship' ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'ostatement' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
     var ready = readyToShip().length;
     function tab(id, label, icon, extra) { return '<button class="tab ' + id + (active === id ? ' on' : '') + '" data-tab="' + id + '">' + icon + (extra || '') + '<span>' + label + '</span></button>'; }
-    if (isVA() && window.VA) { $tabs.innerHTML = window.VA.tabs(tab, ICON); }
+    if (isVA() && window.VA) { setTabs(window.VA.tabs(tab, ICON)); }
     else if (isOwner()) {
       var waiting = allBatches().filter(function (b) { return batchStage(b) === 'waiting'; }).length;
-      var newDeals = deals.filter(function (d) { return d.status === 'new'; }).length;
-      $tabs.innerHTML = tab('otoday', 'Today', ICON.home, newDeals ? '<span class="dot">' + newDeals + '</span>' : '') + tab('omeetups', 'Partners', ICON.cal) + tab('obook', 'Book', ICON.plus) + tab('omine', 'Mine', ICON.me) + tab('phones', 'Phones', ICON.list) + tab('ostatement', 'Statement', ICON.doc);
+      var newDeals = deals.filter(function (d) { return dealBroken(d) && dealFresh(d); }).length;
+      setTabs(tab('otoday', 'Today', ICON.home, newDeals ? '<span class="dot">' + newDeals + '</span>' : '') + tab('omeetups', 'Partners', ICON.cal) + tab('obook', 'Book', ICON.plus) + tab('omine', 'Mine', ICON.me) + tab('phones', 'Phones', ICON.list) + tab('ostatement', 'Statement', ICON.doc));
     }
     else {
       var labelsReady = allBatches().filter(function (b) { return batchStage(b) === 'label'; }).length;
       var due = allMeetups().filter(function (m) { return m.status === 'booked' && new Date(m.starts_at) < new Date(); }).length;
-      $tabs.innerHTML = tab('home', 'Home', ICON.home) + tab('meetups', 'Meetups', ICON.cal, due ? '<span class="dot">' + due + '</span>' : '') + tab('log', 'Log', ICON.plus) + tab('phones', 'Phones', ICON.list) +
-        tab('ship', 'Ship', ICON.box, labelsReady ? '<span class="dot">' + labelsReady + '</span>' : ready >= MIN_SHIP ? '<span class="dot">' + ready + '</span>' : '') + (askOn() ? tab('ask', 'Ask AI', ICON.chat) : '');
+      setTabs(tab('home', 'Home', ICON.home) + tab('meetups', 'Meetups', ICON.cal, due ? '<span class="dot">' + due + '</span>' : '') + tab('log', 'Log', ICON.plus) + tab('phones', 'Phones', ICON.list) +
+        tab('ship', 'Ship', ICON.box, labelsReady ? '<span class="dot">' + labelsReady + '</span>' : ready >= MIN_SHIP ? '<span class="dot">' + ready + '</span>' : '') + (askOn() ? tab('ask', 'Ask AI', ICON.chat) : ''));
     }
     all('[data-tab]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-tab')); }; });
   }
@@ -2163,6 +2169,7 @@
     var find = function (id) { return deals.filter(function (x) { return x.listing_id === id; })[0]; };
     all('[data-dgo]', root).forEach(function (b) {
       // a real link: iOS can hand a tapped link to the Facebook app, which a scripted window.open could not. Copy the opener, then let the tap follow the link.
+      if (b.__dgo) return; b.__dgo = 1;
       b.addEventListener('click', function () {
         var d = find(b.getAttribute('data-dgo')); if (!d) return;
         var box = b.closest('.dc').querySelector('[data-dmsg]'), text = box ? box.textContent : '';
