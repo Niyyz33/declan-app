@@ -89,6 +89,7 @@
       o += '<div class="muted" style="margin-top:8px">' + ({ bought: 'Bought', skipped: 'Skipped', gone: 'Gone or sold' }[d.status] || h.esc(d.status)) + '</div><div class="dc-row">' + btn('new', 'Put back in New') + '</div>';
     }
     if (d.status !== 'bought' && d.status !== 'gone' && d.status !== 'skipped') o += '<div class="dc-row"><button type="button" class="secondary small" data-dremind="' + id + '">⏰ Remind me in 1 hr</button></div>';
+    if (d.seller_name && d.status === 'new') o += '<div class="dc-row"><button type="button" class="link small" data-dblock="' + id + '">🚫 Never alert me for ' + h.esc(String(d.seller_name).split(' ')[0]) + ' (phone shop)</button></div>';
     o += '<input class="dc-notein" data-dnote="' + id + '" autocomplete="off" placeholder="Note (e.g. meet 5pm)" value="' + h.esc(d.notes || '') + '">';
     return o + '</div>';
   }

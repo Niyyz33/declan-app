@@ -117,10 +117,23 @@ Deno.serve(async (req: Request) => {
   const ratio = ratioRow && isFinite(Number(ratioRow.value)) && Number(ratioRow.value) > 0 ? Number(ratioRow.value) : undefined; // Ethan can loosen or tighten the 1.6x rule
   row.hot = DealsRule.isHot(row, ratio);
 
+  // Phone shops are not who Ethan buys from (they hold firm on price): a blocked seller, shop words in the listing, or a seller with 3+ listings of 2+ different models in a week is stored silently and hidden.
+  let shopWhy: string | null = null;
+  const { data: blk } = await db.from('owner_settings').select('value').eq('key', 'deals_blocked_sellers').maybeSingle();
+  const blocked: string[] = (() => { try { return JSON.parse(blk?.value ?? '[]'); } catch { return []; } })();
+  const nm = String(row.seller_name ?? '').trim().toLowerCase();
+  if (nm && blocked.some((x) => String(x).trim().toLowerCase() === nm)) shopWhy = 'blocked seller';
+  else if (/\bwarranty\b|\bBH\b|tax invoice|\bABN\b|\bshop\b|\bwe (sell|offer|buy)\b|\bour store\b/i.test(`${row.title ?? ''} ${row.description ?? ''}`)) shopWhy = 'shop wording (warranty / BH / invoice)';
+  else if (nm) {
+    const { data: mine } = await db.from('deals').select('model').eq('seller_name', row.seller_name).gte('found_at', new Date(Date.now() - 7 * 86400000).toISOString());
+    const models = new Set([...(mine ?? []).map((x: { model: string | null }) => x.model ?? ''), row.model ?? '']);
+    if ((mine ?? []).length + 1 >= 3 && models.size >= 2) shopWhy = 'sells many phones (3+ listings in a week)';
+  }
+
   const { data: existing } = await db.from('deals').select('listing_id,asking,status,availability').eq('listing_id', id).maybeSingle();
   let event: 'new' | 'drop' | 'back' | 'same' = 'new';
   if (!existing) {
-    const { error } = await db.from('deals').insert(row);
+    const { error } = await db.from('deals').insert(shopWhy ? ({ ...row, status: 'skipped', status_at: new Date().toISOString(), notes: 'Phone shop: ' + shopWhy } as Record<string, unknown>) : row);
     if (error) return json({ error: error.message }, 500);
   } else if (existing.availability && !row.availability) {
     // it was pending (or sold/removed) and the scraper is posting it again as available: put it back in the list and buzz
@@ -136,7 +149,7 @@ Deno.serve(async (req: Request) => {
   } else return json({ ok: true, new: false });
 
   // every broken phone in Brisbane and Townsville buzzes (locked and junk excluded); other kinds are stored silently
-  if (row.availability || !DealsRule.isBuzz(row)) return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed: 0, hot: false });
+  if (shopWhy || row.availability || !DealsRule.isBuzz(row)) return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed: 0, hot: false });
   const r = await buzz(db, row, event, existing ? Number(existing.asking) : null);
   const pushed = r.pushed;
   if (r.muted) return json({ ok: true, new: event === 'new', pushed: 0, muted: true });

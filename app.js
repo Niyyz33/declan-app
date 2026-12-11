@@ -2175,6 +2175,17 @@
       var col = { messaged: 'messaged_at', replied: 'replied_at', booked: 'booked_at', bought: 'bought_at' }[x[1]]; if (col) patch[col] = now;
       setDeal(x[0], patch);
     }; });
+    all('[data-dblock]', root).forEach(function (b) {
+      b.onclick = async function () {
+        var d = find(b.getAttribute('data-dblock')); if (!d || !d.seller_name) return;
+        var cur = (ownerData.settings || {}).deals_blocked_sellers, list = []; try { list = JSON.parse(cur || '[]'); } catch (e) { list = []; }
+        if (list.indexOf(d.seller_name) < 0) list.push(d.seller_name);
+        var r = await sb.from('owner_settings').upsert({ key: 'deals_blocked_sellers', value: JSON.stringify(list) }, { onConflict: 'key' });
+        if (r.error) { alert('Could not save that. Check your signal and try again.'); return; }
+        ownerData.settings = Object.assign({}, ownerData.settings, { deals_blocked_sellers: JSON.stringify(list) });
+        deals.filter(function (x) { return x.seller_name === d.seller_name && x.status === 'new'; }).forEach(function (x) { setDeal(x.listing_id, { status: 'skipped', status_at: new Date().toISOString(), notes: 'Phone shop (blocked)' }); });
+      };
+    });
     all('[data-dnote]', root).forEach(function (i) { i.onchange = function () { setDeal(i.getAttribute('data-dnote'), { notes: i.value.trim() || null }); }; });
     all('[data-dremind]', root).forEach(function (b) {
       b.onclick = async function () {
