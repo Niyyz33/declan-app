@@ -2119,10 +2119,12 @@
   var DH = { esc: esc, money: dealMoney, ago: dealAgo };
   // a deal nobody touched for a day is probably sold: it moves out of the lists so they only show what is still worth a message
   function dealStale(d) { return Date.now() - new Date(d.found_at).getTime() > 24 * 3600000; }
-  function dealBroken(d) { return window.DealsRule ? window.DealsRule.isBroken(d) : d.kind === 'damaged'; }
+  // phones Ethan never buys (iCloud / Activation locked, or will not turn on) are kept in the database but never shown
+  function dealUnbuyable(d) { return !!(window.DealsRule && (window.DealsRule.isLocked(d) || window.DealsRule.isDead(d))); }
+  function dealBroken(d) { return window.DealsRule ? window.DealsRule.isBroken(d) && !dealUnbuyable(d) : d.kind === 'damaged'; }
   function dealHot(d) { return d.hot === true || (d.hot === undefined && window.DealsRule && window.DealsRule.isHot(d)); }
   function dealActive(d) { return d.status === 'messaged' || d.status === 'replied' || d.status === 'booked'; }
-  function dealFresh(d) { return d.status === 'new' && !dealStale(d) && !d.availability; }
+  function dealFresh(d) { return d.status === 'new' && !dealStale(d) && !d.availability && !dealUnbuyable(d); }
   // the card at the top of Today: the broken phones worth a message, right there
   function dealsCard() {
     var fresh = deals.filter(function (d) { return dealBroken(d) && d.status === 'new' && !d.availability && Date.now() - new Date(d.found_at).getTime() < 12 * 3600000; })
