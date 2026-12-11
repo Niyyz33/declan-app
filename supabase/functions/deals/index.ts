@@ -5,6 +5,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { DealsRule } from './rule-lib.ts';
+import { driveFromHome } from './drive.ts';
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 const same = (a: string, b: string) => { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
@@ -32,6 +33,7 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
     if (event === 'drop') bits.push(`Price dropped ${money(prevAsking)} → ${money(row.asking)}`);
     bits.push(row.eric_price != null ? `Eric ~${money(row.eric_price)}` : row.ben_price != null ? `Ben ~${money(row.ben_price)}` : null);
     const offer = DealsRule.offerOf(row); if (offer != null) bits.push(`offer ${money(offer)}`);
+    if (row.suburb) bits.push(row.drive_km != null ? `${String(row.suburb).replace(/^~/, '')} ${Math.round(row.drive_km)} km, ${row.drive_min} min` : String(row.suburb));
     if (faults.length) bits.push(faults.slice(0, 3).join(', '));
     // when the listing went up and when this buzz left the server, so a late buzz on the phone can be told apart from a late listing
     bits.push((row.listed_text ? String(row.listed_text).replace(/^Listed /i, 'listed ') + ' · ' : '') + 'sent ' + new Date().toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit', hour12: true }).replace(' ', ''));
@@ -94,6 +96,7 @@ Deno.serve(async (req: Request) => {
     for (const [k, n] of [['message', 1200], ['note', 300], ['model', 80], ['description', 1500], ['listed_text', 120], ['title', 300], ['suburb', 60]] as [string, number][]) if (has(k)) patch[k] = str(b[k], n);
     if (has('faults')) patch.faults = Array.isArray(b.faults) ? b.faults.map((f) => String(f).slice(0, 80)).slice(0, 12) : [];
     if (has('kind') && KINDS.includes(String(b.kind))) patch.kind = String(b.kind);
+    if (has('suburb') && patch.suburb && String(cur.city ?? '').toLowerCase() === 'brisbane') { const dr = await driveFromHome(db3, String(patch.suburb)); if (dr) { patch.drive_km = dr.km; patch.drive_min = dr.min; } }
     patch.hot = DealsRule.isHot({ ...cur, ...patch }, undefined);
     const { error } = await db3.from('deals').update(patch).eq('listing_id', lid);
     if (error) return json({ error: error.message }, 500);
@@ -135,6 +138,7 @@ Deno.serve(async (req: Request) => {
     if ((mine ?? []).length + 1 >= 3 && models.size >= 2) maybeShop = 'sells many phones (3+ listings in a week)';
   }
 
+  if (row.suburb && String(row.city ?? '').toLowerCase() === 'brisbane') { const dr = await driveFromHome(db, row.suburb); if (dr) { (row as Record<string, unknown>).drive_km = dr.km; (row as Record<string, unknown>).drive_min = dr.min; } }
   if (maybeShop) row.note = [row.note, 'Maybe a phone shop: ' + maybeShop].filter(Boolean).join(' | ');
   const { data: existing } = await db.from('deals').select('listing_id,asking,status,availability').eq('listing_id', id).maybeSingle();
   let event: 'new' | 'drop' | 'back' | 'same' = 'new';
