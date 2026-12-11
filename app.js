@@ -2269,7 +2269,7 @@
         case 'old': return d.status === 'new' && dealStale(d);
         default: return true;
       }
-    }).sort(function (a, b) { return (dealActive(b) ? 1 : 0) - (dealActive(a) ? 1 : 0) || (dealHot(b) ? 1 : 0) - (dealHot(a) ? 1 : 0) || new Date(b.found_at) - new Date(a.found_at); });
+    }).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); });
     var cut = Date.now() - 14 * 86400000, win = broken.filter(function (d) { return new Date(d.found_at).getTime() > cut; });
     var n = function (f) { return win.filter(f).length; };
     var opened = n(function (d) { return d.opened_at || d.messaged_at; }), sent = n(function (d) { return d.messaged_at; }), replied = n(function (d) { return d.replied_at; }), booked = n(function (d) { return d.booked_at; }), bought = n(function (d) { return d.status === 'bought'; });
@@ -2283,7 +2283,14 @@
       '<div class="dl-alerts">' + (muted ? '🔕 Alerts are off, listings still arrive silently' : '🔔 Alerts on for Brisbane and Townsville') + ' · <button type="button" class="link" id="dmute">' + (muted ? 'Turn on' : 'Turn off') + '</button></div>' +
       '<div class="dc-chips">' + chip('all', 'All', counts.all) + chip('hot', '🔥 Worth it', counts.hot) + chip('messaged', 'In progress', counts.messaged) + (counts.pending ? chip('pending', '⏳ Pending', counts.pending) : '') + chip('done', 'Done', counts.done) + (counts.old ? chip('old', 'Older', counts.old) : '') + (counts.other ? chip('other', 'Other phones', counts.other) : '') + '</div>' +
       (cities.length > 1 ? '<div class="dc-chips"><button type="button" class="chip' + (dealCity === 'all' ? ' on' : '') + '" data-dc="all">All cities</button>' + cities.map(function (c) { return '<button type="button" class="chip' + (dealCity === c ? ' on' : '') + '" data-dc="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '') +
-      (list.length ? list.map(function (d) { return window.DealsUI.card(d, DH, dealHot(d)); }).join('') : '<div class="empty">' + empty + '</div>') +
+      (function () {
+        var card = function (d) { return window.DealsUI.card(d, DH, dealHot(d)); };
+        if (dealFilter !== 'all') return list.length ? list.map(card).join('') : '<div class="empty">' + empty + '</div>';
+        // All: the listings you have not touched come first, newest on top; the ones you are already chasing sit underneath in their own section
+        var fresh = list.filter(function (d) { return !dealActive(d); }), mine = list.filter(dealActive);
+        return (fresh.length ? fresh.map(card).join('') : '<div class="empty">Nothing new. Everything here is one you have already opened.</div>') +
+          (mine.length ? '<h2>💬 In progress (' + mine.length + ')</h2>' + mine.map(card).join('') : '');
+      })() +
       funnel + '<div class="gap"></div><button class="secondary" id="back">Back to Today</button>');
     bindDealCard(document);
     $('drefresh').onclick = function () { var b = this; b.classList.add('spin'); Promise.resolve(refreshPhones()).then(function () { setTimeout(function () { b.classList.remove('spin'); softRefresh(); }, 1200); }); };
