@@ -2123,7 +2123,7 @@
   function dealUnbuyable(d) { return !!(window.DealsRule && (window.DealsRule.isLocked(d) || window.DealsRule.isDead(d))); }
   function dealBroken(d) { return window.DealsRule ? window.DealsRule.isBroken(d) && !dealUnbuyable(d) : d.kind === 'damaged'; }
   function dealHot(d) { return d.hot === true || (d.hot === undefined && window.DealsRule && window.DealsRule.isHot(d)); }
-  function dealActive(d) { return d.status === 'messaged' || d.status === 'replied' || d.status === 'booked'; }
+  function dealActive(d) { return d.status === 'messaged' || d.status === 'replied' || d.status === 'booked' || (d.status === 'new' && !!d.opened_at && !dealUnbuyable(d)); }
   function dealFresh(d) { return d.status === 'new' && !dealStale(d) && !d.availability && !dealUnbuyable(d); }
   // the card at the top of Today: the broken phones worth a message, right there
   function dealsCard() {
@@ -2155,14 +2155,13 @@
   function bindDealCard(root) {
     var find = function (id) { return deals.filter(function (x) { return x.listing_id === id; })[0]; };
     all('[data-dgo]', root).forEach(function (b) {
-      b.onclick = function () {
+      // a real link: iOS can hand a tapped link to the Facebook app, which a scripted window.open could not. Copy the opener, then let the tap follow the link.
+      b.addEventListener('click', function () {
         var d = find(b.getAttribute('data-dgo')); if (!d) return;
         var box = b.closest('.dc').querySelector('[data-dmsg]'), text = box ? box.textContent : '';
         if (text) copyText(text);
-        window.open(d.url, '_blank', 'noopener');
         if (!d.opened_at) { d.opened_at = new Date().toISOString(); save('deals', deals); sb.from('deals').update({ opened_at: d.opened_at }).eq('listing_id', d.listing_id).then(function () {}); }
-        b.textContent = text ? '✓ Copied. Paste it in Messenger, then tap I sent it' : 'Opened the listing';
-      };
+      });
     });
     all('[data-offer]', root).forEach(function (b) {
       b.onclick = function () {
@@ -2191,8 +2190,10 @@
     all('[data-dnote]', root).forEach(function (i) { i.onchange = function () { setDeal(i.getAttribute('data-dnote'), { notes: i.value.trim() || null }); }; });
     all('[data-dremind]', root).forEach(function (b) {
       b.onclick = async function () {
-        var d = find(b.getAttribute('data-dremind')); if (!d) return;
-        var r = await sb.from('owner_reminders').insert({ remind_at: new Date(Date.now() + 3600000).toISOString(), title: 'Deal: ' + dealName(d), body: 'Check if ' + (d.seller_name || 'the seller') + ' replied. ' + d.url });
+        var x = b.getAttribute('data-dremind').split('|'), d = find(x[0]); if (!d) return;
+        var at = new Date(); if (x[1] === '3h') at = new Date(Date.now() + 3 * 3600000); else { at.setDate(at.getDate() + (x[1] === '2d' ? 2 : 1)); at.setHours(9, 0, 0, 0); }
+        var first = d.seller_name ? String(d.seller_name).split(' ')[0] : 'the seller';
+        var r = await sb.from('owner_reminders').insert({ remind_at: at.toISOString(), title: 'Chase ' + first + ' · ' + dealName(d), body: (d.notes ? d.notes + '. ' : '') + 'Check if ' + first + ' replied, or message them again.', url: './?go=deals&l=' + encodeURIComponent(d.listing_id) });
         b.textContent = r.error ? 'Could not set it' : 'Reminder set ✓'; b.disabled = !r.error;
       };
     });
@@ -2458,7 +2459,7 @@
     } else if (deep === 'meetups' && new URLSearchParams(location.search).get('m')) focusMeetupCard(new URLSearchParams(location.search).get('m'));
     if (deep === 'avail' && !isOwner()) go('avail');
     if (deep === 'ship') go(isOwner() ? 'oship' : 'ship');
-    if (deep === 'deals' && isOwner()) { var dl = new URLSearchParams(location.search).get('l'); dealFilter = 'all'; dealCity = 'all'; go('odeals'); if (dl) focusDealCard(dl); }
+    if (deep === 'deals' && isOwner()) { var dl = new URLSearchParams(location.search).get('l'); dealFilter = new URLSearchParams(location.search).get('f') === 'chase' ? 'messaged' : 'all'; dealCity = 'all'; go('odeals'); if (dl) focusDealCard(dl); }
     if (deep === 'statement' && isOwner()) { var dp = new URLSearchParams(location.search).get('p'); if (dp) { viewing = dp; save('viewing', viewing); } stmtK = null; go('ostatement'); }
     if (deep === 'agreement' && !isOwner()) loadProfile().then(function () { if (profile.agreement_version) go('agreement'); });
     if (deep) history.replaceState(null, '', location.pathname);

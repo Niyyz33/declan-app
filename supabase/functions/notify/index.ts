@@ -214,9 +214,22 @@ Deno.serve(async (req: Request) => {
       }
       continue;
     }
-    const n = await sendOwners({ title: r.title, body: r.body, url: './', tag: 'rem-' + r.id });
+    const n = await sendOwners({ title: r.title, body: r.body, url: r.url || './', tag: 'rem-' + r.id });
     // only ticked off once it actually reached a phone; given up on after a day so it can't hang around
     if (n || now - new Date(r.remind_at).getTime() > 86400000) { await db.from('owner_reminders').update({ sent_at: new Date().toISOString() }).eq('id', r.id); reminders += n; }
+  }
+  // 2f. Broken-phone chase list: once a day from 9am Brisbane, the sellers Ethan opened or messaged in the last 3 days who have no outcome yet (nothing marked bought, skipped or gone)
+  const bris = new Date(now + 10 * 3600000), brisDay = bris.toISOString().slice(0, 10), brisHour = bris.getUTCHours();
+  if (brisHour >= 9 && brisHour < 20) {
+    const { data: lastChase } = await db.from('owner_settings').select('value').eq('key', 'chase_digest_day').maybeSingle();
+    if (!lastChase || lastChase.value !== brisDay) {
+      await db.from('owner_settings').upsert({ key: 'chase_digest_day', value: brisDay }, { onConflict: 'key' }); // ticked off first so it can only go once
+      const { data: open } = await db.from('deals').select('seller_name,model,storage_gb,status,opened_at').or('status.in.(messaged,replied,booked),and(status.eq.new,opened_at.not.is.null)').is('availability', null).gte('found_at', new Date(now - 3 * 86400000).toISOString()).order('found_at', { ascending: false }).limit(20);
+      if (open && open.length) {
+        const names = open.slice(0, 4).map((d: { seller_name: string | null; model: string | null }) => `${(d.seller_name ?? 'Seller').split(' ')[0]} (${(d.model ?? 'iPhone').replace('iPhone ', '')})`).join(', ');
+        await sendOwners({ title: `Chase ${open.length} seller${open.length > 1 ? 's' : ''}`, body: names + (open.length > 4 ? ` and ${open.length - 4} more` : '') + '. Tap to see who to message again.', url: './?go=deals&f=chase', tag: 'chase-' + brisDay });
+      }
+    }
   }
   // 3. shipping: Ethan sent the label -> tell Declan; Declan posted it -> tell Ethan
   let ship = 0;

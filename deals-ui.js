@@ -78,8 +78,7 @@
     var id = h.esc(d.listing_id);
     var btn = function (st, label, cls) { return '<button type="button" class="' + (cls || 'secondary') + ' small" data-ds="' + id + '|' + st + '">' + label + '</button>'; };
     if (d.status === 'new') {
-      o += '<button type="button" class="dc-go" data-dgo="' + id + '">💬 Copy opener and open listing</button>' +
-        (/^https:\/\//.test(d.url || '') ? '<a class="dc-safari" href="x-safari-' + h.esc(d.url) + '">Open in the Safari app instead (try this if you get a white screen)</a>' : '') +
+      o += (/^https:\/\//.test(d.url || '') ? '<a class="btnlink green dc-go" data-dgo="' + id + '" href="' + h.esc(d.url) + '" target="_blank" rel="noopener">💬 Copy opener and open Facebook</a>' : '') +
         '<div class="dc-row">' + btn('messaged', '✓ I sent it') + btn('skipped', 'Skip') + btn('gone', 'Gone') + '</div>';
     } else if (d.status === 'messaged' || d.status === 'replied' || d.status === 'booked') {
       var step = { messaged: 'Sent ' + h.ago(d.messaged_at || d.status_at), replied: 'They replied', booked: 'Meetup booked' }[d.status];
@@ -89,7 +88,8 @@
     } else {
       o += '<div class="muted" style="margin-top:8px">' + ({ bought: 'Bought', skipped: 'Skipped', gone: 'Gone or sold' }[d.status] || h.esc(d.status)) + '</div><div class="dc-row">' + btn('new', 'Put back in New') + '</div>';
     }
-    if (d.status !== 'bought' && d.status !== 'gone' && d.status !== 'skipped') o += '<div class="dc-row"><button type="button" class="secondary small" data-dremind="' + id + '">⏰ Remind me in 1 hr</button></div>';
+    if (d.status !== 'bought' && d.status !== 'gone' && d.status !== 'skipped') o += '<div class="dc-chase"><span class="muted">Remind me to chase:</span><div class="dc-row">' +
+      '<button type="button" class="secondary small" data-dremind="' + id + '|3h">In 3 hours</button><button type="button" class="secondary small" data-dremind="' + id + '|tom">Tomorrow 9am</button><button type="button" class="secondary small" data-dremind="' + id + '|2d">In 2 days</button></div></div>';
     if (d.seller_name && d.status === 'new') o += '<div class="dc-row"><button type="button" class="link small" data-dblock="' + id + '">🚫 Never alert me for ' + h.esc(String(d.seller_name).split(' ')[0]) + ' (phone shop)</button></div>';
     o += '<input class="dc-notein" data-dnote="' + id + '" autocomplete="off" placeholder="Note (e.g. meet 5pm)" value="' + h.esc(d.notes || '') + '">';
     return o + '</div>';
