@@ -7,6 +7,8 @@
 
   function name(d) { return [d.model || d.title || 'iPhone', d.storage_gb ? d.storage_gb + 'GB' : ''].filter(Boolean).join(' '); }
   function faultsOf(d) { return Array.isArray(d.faults) ? d.faults.map(String) : []; }
+  // the chips and the Today row leave out the scraper's "battery flagged" marker (the battery % is in the note)
+  function shownFaults(d) { return faultsOf(d).filter(function (f) { return !/battery health flagged/i.test(f); }); }
 
   // the buyer value, who it comes from, what the opener offers, and what is left if the seller says yes
   function numbers(d) {
@@ -59,20 +61,24 @@
 
   // one full card. opts.message is the current opening text (so the offer stepper survives a redraw).
   function card(d, h, hotFlag) {
-    var n = numbers(d), faults = faultsOf(d), k = KIND[d.kind] || KIND.deal, hot = hotFlag !== undefined ? hotFlag : !!d.hot, broken = R.isBroken(d);
+    var n = numbers(d), faults = shownFaults(d), k = KIND[d.kind] || KIND.deal, hot = hotFlag !== undefined ? hotFlag : !!d.hot, broken = R.isBroken(d);
     var o = '<div class="dc' + (hot ? ' hot' : '') + (d.status !== 'new' ? ' done' : '') + '" id="dl-' + h.esc(d.listing_id) + '">';
-    o += '<div class="dc-top">' + photo(d, h, 84) + '<div class="dc-main">' +
+    var hasPhoto = d.image_url && /^https:\/\//.test(d.image_url);
+    o += '<div class="dc-top' + (hasPhoto ? '' : ' nophoto') + '">' + (hasPhoto ? photo(d, h, 84) : '') + '<div class="dc-main">' +
       '<div class="dc-tags">' + (d.availability === 'pending' ? '<span class="dc-kind">⏳ Pending</span>' : hot ? '<span class="dc-hot">🔥 Worth a message</span>' : '<span class="dc-kind">' + (broken ? KIND.damaged[0] + ' ' + KIND.damaged[1] : k[0] + ' ' + k[1]) + '</span>') +
       '<span class="dc-where">' + h.esc(d.city || '') + ' · ' + h.esc(h.ago(d.found_at)) + '</span>' + (d.status === 'new' && Date.now() - new Date(d.found_at).getTime() > 2 * 3600000 ? '<span class="dc-old">⏰ may be sold</span>' : '') + '</div>' +
-      '<div class="dc-name">' + h.esc(name(d)) + '</div>' + (d.suburb ? '<div class="dc-sub">📍 ' + h.esc(d.suburb) + (d.drive_km != null ? ' · ' + h.esc(Math.round(+d.drive_km)) + ' km, about ' + h.esc(d.drive_min) + ' min by the toll roads' : '') + '</div>' : '') +
+      '<div class="dc-name">' + h.esc(name(d)) + '</div>' + (d.suburb ? '<div class="dc-sub">📍 ' + h.esc(d.suburb) + (d.drive_km != null ? ' · ' + h.esc(Math.round(+d.drive_km)) + ' km · ' + h.esc(d.drive_min) + ' min via tolls' : '') + '</div>' : '') +
       '<div class="dc-price"><b>' + h.money(d.asking) + '</b>' + (d.prior_asking ? ' <span class="dc-drop">↓ was ' + h.money(d.prior_asking) + '</span>' : '') + '</div></div></div>';
 
     if (d.availability === 'pending') o += '<div class="dc-gap">Marked pending on Facebook. You get a buzz if it comes back.</div>';
     if (broken && n.value != null) {
+      if ((d.status === 'messaged' || d.status === 'replied' || d.status === 'booked')) o += '<div class="dc-gap">Asked <b>' + h.money(n.ask) + '</b> · ' + n.who + ' <b>~' + h.money(n.value) + '</b> · your offer <b>' + (n.offer != null ? h.money(n.offer) : '?') + '</b></div>';
+      else {
       o += '<div class="dc-nums"><div><span>Asking</span><b>' + h.money(n.ask) + '</b></div><div><span>' + n.who + ' pays</span><b>~' + h.money(n.value) + '</b></div><div><span>Your offer</span><b>' + (n.offer != null ? h.money(n.offer) : '?') + '</b></div></div>';
-      var line = n.gap != null ? (n.gap <= 0 ? 'Seller asks <b class="ok">' + h.money(-n.gap) + ' less</b> than ' + n.who + ' pays' : 'Seller wants <b class="dc-over">' + h.money(n.gap) + ' more</b> than ' + n.who + ' pays') : '';
-      if (n.left != null) line += (line ? '. ' : '') + 'At your offer you make about <b class="' + (n.left >= 50 ? 'ok' : 'dc-over') + '">' + h.money(n.left) + '</b>';
+      var line = n.left != null ? 'At your offer you make about <b class="' + (n.left >= 50 ? 'ok' : 'dc-over') + '">' + h.money(n.left) + '</b>' : '';
+      if (n.gap != null && n.gap > 0) line += (line ? ' · ' : '') + '<span class="muted">seller wants ' + h.money(n.gap) + ' over ' + n.who + '</span>';
       if (line) o += '<div class="dc-gap">' + line + '</div>';
+      }
     } else if (!broken) {
       var bits = [];
       if (d.max_buy != null) bits.push('Max buy <b>' + h.money(d.max_buy) + '</b>');
@@ -87,15 +93,19 @@
     if (d.seller_name) who.push(d.seller_url && /^https:\/\//.test(d.seller_url) ? '<a href="' + h.esc(d.seller_url) + '" target="_blank" rel="noopener">' + h.esc(d.seller_name) + ' ›</a>' : h.esc(d.seller_name));
     if (d.listed_text) who.push(h.esc(String(d.listed_text).replace(/^Listed /i, 'listed ')) + ' when found');
     if (who.length) o += '<div class="dc-seller">' + who.join(' · ') + '</div>';
-    var noteShown = String(d.note || '').split(' | ').filter(function (p) { return p && !(broken && /max buy price|^Saves you|just under your|at or under your max/i.test(p)); }).join(' | ');
-    if (noteShown) o += '<div class="dc-note">' + h.esc(noteShown) + '</div>';
-    if (d.description) o += '<details class="dc-desc"><summary>What the seller wrote</summary><div>' + h.esc(d.description) + '</div></details>';
+    var noteParts = String(d.note || '').split(' | ').filter(function (p) { return p && !(broken && /max buy price|^Saves you|just under your|at or under your max/i.test(p)); });
+    if (noteParts.some(function (p) { return /^Battery \d+%:/.test(p); })) noteParts = noteParts.filter(function (p) { return !/^Battery health \d+%$/.test(p); });
+    if (noteParts.length) o += '<div class="dc-notes">' + noteParts.map(function (p) { return '<span class="dc-np' + (/protector|phone shop|may not turn on|no eric price|long shot/i.test(p) ? ' warn' : '') + '">' + h.esc(p) + '</span>'; }).join('') + '</div>';
+    var extra = d.description ? '<details class="dc-desc" open><summary>What the seller wrote</summary><div>' + h.esc(d.description) + '</div></details>' : '';
 
+    var msgHtml = '';
     if (d.message) {
-      o += '<div class="dc-msgwrap"><div class="dc-msghead"><span>Your opener</span>' +
+      msgHtml = '<div class="dc-msgwrap"><div class="dc-msghead"><span>Your opener</span>' +
         (n.offer != null && d.status === 'new' ? '<span class="dc-step"><button type="button" class="dc-sb" data-offer="-10" aria-label="Offer $10 less">−10</button><button type="button" class="dc-sb" data-offer="10" aria-label="Offer $10 more">+10</button></span>' : '') +
         '</div><div class="dc-msg" data-dmsg>' + h.esc(d.message) + '</div></div>';
     }
+    var inProgress = (d.status === 'messaged' || d.status === 'replied' || d.status === 'booked');
+    if (!inProgress) o += msgHtml;
 
     var id = h.esc(d.listing_id);
     var btn = function (st, label, cls) { return '<button type="button" class="' + (cls || 'secondary') + ' small" data-ds="' + id + '|' + st + '">' + label + '</button>'; };
@@ -112,8 +122,10 @@
     }
     if (d.status === 'messaged' || d.status === 'replied' || d.status === 'booked') o += '<div class="dc-chase"><button type="button" class="secondary small" data-dfollow="' + id + '">📋 Copy a follow-up message</button><span class="muted" style="display:block;margin-top:8px">Remind me to chase:</span><div class="dc-row">' +
       '<button type="button" class="secondary small" data-dremind="' + id + '|3h">In 3 hours</button><button type="button" class="secondary small" data-dremind="' + id + '|tom">Tomorrow 9am</button><button type="button" class="secondary small" data-dremind="' + id + '|2d">In 2 days</button></div></div>';
-    if (d.seller_name && d.status === 'new') o += '<div class="dc-row"><button type="button" class="link small" data-dblock="' + id + '">🚫 Never alert me for ' + h.esc(String(d.seller_name).split(' ')[0]) + ' (phone shop)</button></div>';
-    o += '<input class="dc-notein" data-dnote="' + id + '" autocomplete="off" placeholder="Note (e.g. meet 5pm)" value="' + h.esc(d.notes || '') + '">';
+    if (d.seller_name && d.status === 'new') extra += '<div class="dc-row"><button type="button" class="link small" data-dblock="' + id + '">🚫 Never alert me for ' + h.esc(String(d.seller_name).split(' ')[0]) + ' (phone shop)</button></div>';
+    extra += '<input class="dc-notein" data-dnote="' + id + '" autocomplete="off" placeholder="Note (e.g. meet 5pm)" value="' + h.esc(d.notes || '') + '">';
+    if (inProgress) extra = msgHtml + extra;
+    o += d.status === 'new' ? '<details class="dc-more"><summary>More' + (d.description ? ': what they wrote' : '') + ', note, block seller</summary>' + extra + '</details>' : inProgress ? '<details class="dc-more"><summary>Opener, notes</summary>' + extra + '</details>' : extra;
     return o + '</div>';
   }
 
@@ -121,7 +133,7 @@
   function row(d, h) {
     var n = numbers(d);
     return '<div class="dl-row" data-opendeal="' + h.esc(d.listing_id) + '">' + photo(d, h, 46) + '<span class="dl-t"><b>' + h.esc(name(d)) + ' · ' + h.money(d.asking) + '</b><span class="muted">' +
-      h.esc([d.city, n.value != null ? n.who + ' ~' + h.money(n.value) : '', faultsOf(d).slice(0, 2).join(', '), h.ago(d.found_at)].filter(Boolean).join(' · ')) + '</span></span></div>';
+      h.esc([n.value != null ? n.who + ' ~' + h.money(n.value) : '', n.offer != null ? 'offer ' + h.money(n.offer) : '', shownFaults(d).slice(0, 2).join(', '), h.ago(d.found_at)].filter(Boolean).join(' · ')) + '</span></span></div>';
   }
 
   // the offer stepper: change the first dollar amount in the opener by delta (never below $10)

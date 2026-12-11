@@ -300,3 +300,25 @@ textarea { resize:none; }
 .dc-chase{margin-top:10px}.dc-chase .dc-row{margin-top:6px}a.dc-go{margin-top:12px}
 .dl-active{margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
 .dc-sub{font-size:13px;color:var(--muted);margin-top:2px}
+/* broken phones screen: compact header, one-row filters, folded details */
+.dl-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dl-head h1{margin:0}
+.dl-ref{width:44px;height:44px;padding:0;border-radius:22px;font-size:22px;line-height:1;background:var(--card2);border:1px solid var(--line);box-shadow:none;color:var(--text)}
+.dl-ref.spin{animation:dlspin .9s linear infinite}
+@keyframes dlspin{to{transform:rotate(360deg)}}
+.dl-alerts{font-size:13px;color:var(--muted);margin:2px 2px 10px}
+.dl-alerts .link{width:auto;padding:0;display:inline;font-size:13px}
+.dc-chips{flex-wrap:nowrap !important;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px}
+.dc-chips::-webkit-scrollbar{display:none}
+.dc-chips .chip{flex:0 0 auto;white-space:nowrap}
+.dc-top.nophoto{gap:0}
+.dc-more{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.dc-more>summary{font-size:13px;color:var(--muted);cursor:pointer;list-style:none}
+.dc-more>summary::-webkit-details-marker{display:none}
+.dc-more>summary::before{content:'▸ '}
+.dc-more[open]>summary::before{content:'▾ '}
+.dc-funnel{margin-top:14px;padding:12px 0 0;border-top:1px solid var(--line)}
+.dc-fn{grid-template-columns:repeat(4,minmax(0,1fr)) !important}
+.dc-notes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.dc-np{font-size:12px;padding:3px 9px;border-radius:10px;background:var(--card2);border:1px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
+.dc-np.warn{color:var(--amber);border-color:rgba(227,168,47,.5)}
