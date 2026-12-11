@@ -79,6 +79,7 @@
     var btn = function (st, label, cls) { return '<button type="button" class="' + (cls || 'secondary') + ' small" data-ds="' + id + '|' + st + '">' + label + '</button>'; };
     if (d.status === 'new') {
       o += '<button type="button" class="dc-go" data-dgo="' + id + '">💬 Copy opener and open listing</button>' +
+        (/^https:\/\//.test(d.url || '') ? '<a class="dc-safari" href="x-safari-' + h.esc(d.url) + '">Open in the Safari app instead (try this if you get a white screen)</a>' : '') +
         '<div class="dc-row">' + btn('messaged', '✓ I sent it') + btn('skipped', 'Skip') + btn('gone', 'Gone') + '</div>';
     } else if (d.status === 'messaged' || d.status === 'replied' || d.status === 'booked') {
       var step = { messaged: 'Sent ' + h.ago(d.messaged_at || d.status_at), replied: 'They replied', booked: 'Meetup booked' }[d.status];
