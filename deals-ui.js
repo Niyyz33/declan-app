@@ -1,0 +1,93 @@
+// Broken-phone cards for the HQ deals screen and the Today card. Pure string building (no app state) so the layout can be previewed and tested on its own.
+// h = { esc, money, ago } supplied by app.js.
+(function (root) {
+  var R = root.DealsRule || (typeof require !== 'undefined' ? require('./deals-rule.js') : null);
+
+  var KIND = { deal: ['🔥', 'Deal'], damaged: ['🔧', 'Broken'], review: ['⚠️', 'Check it'], near: ['💰', 'Near miss'], check: ['❓', 'Too cheap?'] };
+
+  function name(d) { return [d.model || d.title || 'iPhone', d.storage_gb ? d.storage_gb + 'GB' : ''].filter(Boolean).join(' '); }
+  function faultsOf(d) { return Array.isArray(d.faults) ? d.faults.map(String) : []; }
+
+  // the buyer value, who it comes from, what the opener offers, and what is left if the seller says yes
+  function numbers(d) {
+    var v = R.value(d), who = d.eric_price != null && Number(d.eric_price) > 0 ? 'Eric' : 'Ben';
+    var ask = d.asking != null ? Number(d.asking) : null, offer = R.offerOf(d);
+    return { value: v, who: who, ask: ask, offer: offer, gap: v != null && ask != null ? ask - v : null, left: v != null && offer != null ? v - offer : null };
+  }
+
+  function photo(d, h, size) {
+    var ok = d.image_url && /^https:\/\//.test(d.image_url);
+    return '<a class="dc-photo" style="width:' + size + 'px;height:' + size + 'px" href="' + h.esc(d.url) + '" target="_blank" rel="noopener" aria-label="Open the listing">' +
+      (ok ? '<img src="' + h.esc(d.image_url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '<span class="dc-ph">📱</span></a>';
+  }
+
+  // one full card. opts.message is the current opening text (so the offer stepper survives a redraw).
+  function card(d, h, hotFlag) {
+    var n = numbers(d), faults = faultsOf(d), k = KIND[d.kind] || KIND.deal, hot = hotFlag !== undefined ? hotFlag : !!d.hot, broken = d.kind === 'damaged';
+    var o = '<div class="dc' + (hot ? ' hot' : '') + (d.status !== 'new' ? ' done' : '') + '" id="dl-' + h.esc(d.listing_id) + '">';
+    o += '<div class="dc-top">' + photo(d, h, 84) + '<div class="dc-main">' +
+      '<div class="dc-tags">' + (hot ? '<span class="dc-hot">🔥 Worth a message</span>' : '<span class="dc-kind">' + k[0] + ' ' + k[1] + '</span>') +
+      '<span class="dc-where">' + h.esc(d.city || '') + ' · ' + h.esc(h.ago(d.found_at)) + '</span></div>' +
+      '<div class="dc-name">' + h.esc(name(d)) + '</div>' +
+      '<div class="dc-price"><b>' + h.money(d.asking) + '</b>' + (d.prior_asking ? ' <span class="dc-drop">↓ was ' + h.money(d.prior_asking) + '</span>' : '') + '</div></div></div>';
+
+    if (broken && n.value != null) {
+      o += '<div class="dc-nums"><div><span>Asking</span><b>' + h.money(n.ask) + '</b></div><div><span>' + n.who + ' pays</span><b>~' + h.money(n.value) + '</b></div><div><span>Your offer</span><b>' + (n.offer != null ? h.money(n.offer) : '?') + '</b></div></div>';
+      var line = n.gap != null ? (n.gap <= 0 ? '<b class="ok">' + h.money(-n.gap) + ' under</b> ' + n.who + "'s price" : '<b class="dc-over">' + h.money(n.gap) + ' over</b> ' + n.who + "'s price") : '';
+      if (n.left != null) line += (line ? ' · ' : '') + 'if they say yes, about <b class="' + (n.left >= 50 ? 'ok' : 'dc-over') + '">' + h.money(n.left) + '</b> left';
+      if (line) o += '<div class="dc-gap">' + line + '</div>';
+    } else if (!broken) {
+      var bits = [];
+      if (d.max_buy != null) bits.push('Max buy <b>' + h.money(d.max_buy) + '</b>');
+      if (d.spread != null) bits.push('Spread <b class="' + (+d.spread >= 0 ? 'ok' : 'dc-over') + '">' + h.money(d.spread) + '</b>');
+      if (bits.length) o += '<div class="dc-gap">' + bits.join(' · ') + '</div>';
+    } else {
+      o += '<div class="dc-gap muted">No buyer price on file for this one.</div>';
+    }
+
+    if (faults.length) o += '<div class="dc-faults">' + faults.map(function (f) { return '<span class="dc-f' + (/activation|icloud/i.test(f) ? ' bad' : '') + '">' + h.esc(f) + '</span>'; }).join('') + '</div>';
+    var who = [];
+    if (d.seller_name) who.push(d.seller_url && /^https:\/\//.test(d.seller_url) ? '<a href="' + h.esc(d.seller_url) + '" target="_blank" rel="noopener">' + h.esc(d.seller_name) + ' ›</a>' : h.esc(d.seller_name));
+    if (d.listed_text) who.push(h.esc(d.listed_text));
+    if (who.length) o += '<div class="dc-seller">' + who.join(' · ') + '</div>';
+    if (d.note) o += '<div class="dc-note">' + h.esc(d.note) + '</div>';
+    if (d.description) o += '<details class="dc-desc"><summary>What the seller wrote</summary><div>' + h.esc(d.description) + '</div></details>';
+
+    if (d.message) {
+      o += '<div class="dc-msgwrap"><div class="dc-msghead"><span>Your opener</span>' +
+        (n.offer != null ? '<span class="dc-step"><button type="button" class="dc-sb" data-offer="-10" aria-label="Offer $10 less">−10</button><button type="button" class="dc-sb" data-offer="10" aria-label="Offer $10 more">+10</button></span>' : '') +
+        '</div><div class="dc-msg" data-dmsg>' + h.esc(d.message) + '</div></div>';
+    }
+
+    var id = h.esc(d.listing_id);
+    if (d.status === 'new') {
+      o += '<button type="button" class="dc-go" data-dgo="' + id + '">💬 Copy opener and open listing</button>' +
+        '<div class="dc-row"><button type="button" class="secondary small" data-ds="' + id + '|messaged">✓ Sent</button><button type="button" class="secondary small" data-ds="' + id + '|skipped">Skip</button><button type="button" class="secondary small" data-ds="' + id + '|gone">Gone</button></div>';
+    } else if (d.status === 'messaged') {
+      o += '<a class="btnlink" href="' + h.esc(d.url) + '" target="_blank" rel="noopener">Open the chat on Facebook</a>' +
+        '<div class="dc-row"><button type="button" class="small" data-ds="' + id + '|bought">Bought it</button><button type="button" class="secondary small" data-ds="' + id + '|skipped">No luck</button><button type="button" class="secondary small" data-ds="' + id + '|gone">Gone</button></div>';
+    } else {
+      o += '<div class="muted" style="margin-top:8px">' + ({ bought: 'Bought', skipped: 'Skipped', gone: 'Gone or sold' }[d.status] || h.esc(d.status)) + '</div><div class="dc-row"><button type="button" class="secondary small" data-ds="' + id + '|new">Put back in New</button></div>';
+    }
+    if (d.status === 'new' || d.status === 'messaged') o += '<div class="dc-row"><button type="button" class="secondary small" data-dremind="' + id + '">⏰ Remind me in 1 hr</button></div>';
+    o += '<input class="dc-notein" data-dnote="' + id + '" autocomplete="off" placeholder="Note (e.g. meet 5pm)" value="' + h.esc(d.notes || '') + '">';
+    return o + '</div>';
+  }
+
+  // one compact row for the Today card
+  function row(d, h) {
+    var n = numbers(d);
+    return '<div class="dl-row" data-opendeal="' + h.esc(d.listing_id) + '">' + photo(d, h, 46) + '<span class="dl-t"><b>' + h.esc(name(d)) + ' · ' + h.money(d.asking) + '</b><span class="muted">' +
+      h.esc([d.city, n.value != null ? n.who + ' ~' + h.money(n.value) : '', faultsOf(d).slice(0, 2).join(', '), h.ago(d.found_at)].filter(Boolean).join(' · ')) + '</span></span></div>';
+  }
+
+  // the offer stepper: change the first dollar amount in the opener by delta (never below $10)
+  function stepOffer(text, delta) {
+    var m = /\$\s?(\d[\d,]*)/.exec(text); if (!m) return text;
+    var cur = parseInt(m[1].replace(/,/g, ''), 10), next = Math.max(10, cur + delta);
+    return text.slice(0, m.index) + '$' + next + text.slice(m.index + m[0].length);
+  }
+
+  var api = { card: card, row: row, name: name, numbers: numbers, stepOffer: stepOffer, KIND: KIND };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DealsUI = api;
+})(typeof window !== 'undefined' ? window : this);

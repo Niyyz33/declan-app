@@ -243,3 +243,50 @@ textarea { resize:none; }
 .dl-t { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 @keyframes mflash { 0%,60% { box-shadow: 0 0 0 3px var(--accent, #0b5fd0); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .phonecard.flash { animation: mflash 2.5s ease-out; }
+
+/* ---- broken-phone deal cards (HQ) ---- */
+.dc { background:linear-gradient(180deg, var(--card2), var(--card)); border:1px solid var(--line); border-radius:20px; padding:14px; margin-bottom:14px; box-shadow:0 6px 20px rgba(0,0,0,.28); min-width:0; overflow:hidden; }
+.dc.hot { border-color:#c98a1d; box-shadow:0 0 0 1px rgba(245,185,66,.35), 0 8px 24px rgba(0,0,0,.34); }
+.dc.done { opacity:.78; }
+.dc-top { display:flex; gap:12px; align-items:flex-start; min-width:0; }
+.dc-photo { position:relative; flex:none; display:block; border-radius:14px; overflow:hidden; background:#0b2148; border:1px solid var(--line); }
+.dc-photo img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+.dc-ph { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:26px; opacity:.55; }
+.dc-main { min-width:0; flex:1; }
+.dc-tags { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; font-size:12.5px; }
+.dc-hot { background:#3a2a07; color:#ffd27a; border:1px solid #8a6417; border-radius:999px; padding:2px 9px; font-weight:700; }
+.dc-kind { background:var(--card); color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:2px 9px; font-weight:600; }
+.dc-where { color:var(--muted); }
+.dc-name { font-size:19px; font-weight:800; line-height:1.2; margin-top:5px; overflow-wrap:anywhere; }
+.dc-price { margin-top:3px; font-size:22px; font-weight:800; }
+.dc-price b { color:#fff; }
+.dc-drop { font-size:13px; font-weight:700; color:var(--green); margin-left:4px; }
+.dc-nums { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin-top:12px; }
+.dc-nums > div { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:8px 6px; text-align:center; min-width:0; }
+.dc-nums span { display:block; font-size:11.5px; color:var(--muted); letter-spacing:.2px; }
+.dc-nums b { display:block; font-size:17px; margin-top:2px; overflow-wrap:anywhere; }
+.dc-gap { margin-top:9px; font-size:14px; color:var(--muted); overflow-wrap:anywhere; }
+.dc-over { color:var(--amber); }
+.dc-faults { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.dc-f { background:#2a1a12; color:#ffc9a3; border:1px solid #5b3a24; border-radius:999px; padding:4px 10px; font-size:13px; max-width:100%; overflow-wrap:anywhere; }
+.dc-f.bad { background:#3a1215; color:#ffb3b5; border-color:#7a2a2e; }
+.dc-seller { margin-top:9px; font-size:13.5px; color:var(--muted); overflow-wrap:anywhere; }
+.dc-seller a { color:var(--blue2); text-decoration:none; }
+.dc-note { margin-top:7px; font-size:13.5px; color:var(--muted); overflow-wrap:anywhere; }
+.dc-desc { margin-top:9px; font-size:14px; }
+.dc-desc summary { color:var(--blue2); cursor:pointer; font-weight:600; }
+.dc-desc div { margin-top:6px; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--text); }
+.dc-msgwrap { margin-top:12px; }
+.dc-msghead { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; color:var(--muted); margin-bottom:6px; }
+.dc-step { display:flex; gap:6px; }
+.dc-sb { width:auto; padding:6px 12px; border-radius:999px; font-size:14px; background:var(--card); border:1px solid var(--line); box-shadow:none; color:var(--text); }
+.dc-msg { background:var(--card); border:1px dashed #2a4f8e; border-radius:14px; padding:10px 12px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:15px; }
+.dc-go { margin-top:12px; }
+.dc-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:9px; }
+.dc-row button { flex:1 1 0; min-width:0; }
+.dc-notein { margin-top:10px; }
+.dl-row .dc-photo { border-radius:11px; }
+.dl-row { align-items:center; }
+.dl-row .dl-t { min-width:0; }
+.dc-chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.dc.flash { animation: mflash 2.5s ease-out; }

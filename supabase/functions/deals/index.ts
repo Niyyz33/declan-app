@@ -1,8 +1,10 @@
 // iPhone deals from the Pi scraper -> HQ. POST {action:"ingest", ...deal} with header x-deals-key.
-// Stores the deal (once per listing_id), buzzes Ethan's phone, and re-buzzes if the seller drops the price.
+// Stores the deal (once per listing_id), buzzes Ethan's phone ONLY for broken phones that are worth a message (DealsRule.isHot), and re-buzzes if the seller drops the price.
+// Every other kind (deal / near / check / review) and every junk broken listing is stored silently.
 // Deploy with: supabase functions deploy deals --remote=udkbhgzmmnrwmadqakia --no-verify-jwt --use-api --yes
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
+import { DealsRule } from './rule-lib.ts';
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 const same = (a: string, b: string) => { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
@@ -29,8 +31,14 @@ Deno.serve(async (req: Request) => {
     storage_gb: num(b.storage_gb), faults, asking: num(b.asking), max_buy: num(b.max_buy), spread: num(b.spread), fee: num(b.fee),
     eric_price: num(b.eric_price), ben_price: num(b.ben_price), note: str(b.note, 300), message: str(b.message, 1200), url,
     seller_name: str(b.seller_name, 80), image_url: /^https:\/\//.test(String(b.image_url ?? '')) ? String(b.image_url).slice(0, 1000) : null,
+    suggested_offer: num(b.suggested_offer), description: str(b.description, 1500), listed_text: str(b.listed_text, 120), seller_url: /^https:\/\//.test(String(b.seller_url ?? '')) ? String(b.seller_url).slice(0, 500) : null,
+    hot: false,
     found_at: b.found_at ? new Date(String(b.found_at)).toISOString() : new Date().toISOString(),
   };
+
+  const { data: ratioRow } = await db.from('owner_settings').select('value').eq('key', 'deals_ratio').maybeSingle();
+  const ratio = ratioRow && isFinite(Number(ratioRow.value)) && Number(ratioRow.value) > 0 ? Number(ratioRow.value) : undefined; // Ethan can loosen or tighten the 1.6x rule
+  row.hot = DealsRule.isHot(row, ratio);
 
   const { data: existing } = await db.from('deals').select('listing_id,asking,status').eq('listing_id', id).maybeSingle();
   let event: 'new' | 'drop' | 'same' = 'new';
@@ -44,6 +52,8 @@ Deno.serve(async (req: Request) => {
     if (error) return json({ error: error.message }, 500);
   } else return json({ ok: true, new: false });
 
+  // only worth-it broken phones buzz; the rest are stored silently (visible in the app)
+  if (!row.hot) return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed: 0, hot: false });
   // muted? (Ethan can switch alerts off in the Deals screen; deals still arrive silently)
   const { data: mute } = await db.from('owner_settings').select('value').eq('key', 'deals_alerts').maybeSingle();
   if (mute && mute.value === 'off') return json({ ok: true, new: event === 'new', pushed: 0, muted: true });
@@ -57,20 +67,19 @@ Deno.serve(async (req: Request) => {
     const name = [row.model ?? row.title ?? 'iPhone', row.storage_gb ? row.storage_gb + 'GB' : null].filter(Boolean).join(' ');
     const bits: (string | null)[] = [];
     if (event === 'drop') bits.push(`Price dropped ${money(Number(existing!.asking))} → ${money(row.asking)}`);
-    if (row.kind === 'damaged') bits.push(row.eric_price != null ? `Eric ~${money(row.eric_price)}` : row.ben_price != null ? `Ben ~${money(row.ben_price)}` : null);
-    else if (row.max_buy != null) bits.push(`Max buy ${money(row.max_buy)}`);
-    if (row.spread != null && row.kind !== 'damaged') bits.push(`Spread ${money(row.spread)}`);
+    bits.push(row.eric_price != null ? `Eric ~${money(row.eric_price)}` : row.ben_price != null ? `Ben ~${money(row.ben_price)}` : null);
+    const offer = DealsRule.offerOf(row); if (offer != null) bits.push(`offer ${money(offer)}`);
     if (faults.length) bits.push(faults.slice(0, 3).join(', '));
     const payload = JSON.stringify({
       title: `${EMOJI[row.kind]} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
-      body: bits.filter(Boolean).join(' · ') || 'New deal',
-      url: './?go=deals', tag: 'deal-' + id + (event === 'drop' ? '-drop' : ''),
+      body: bits.filter(Boolean).join(' · ') || 'Broken phone',
+      url: './?go=deals&l=' + encodeURIComponent(id), tag: 'deal-' + id + (event === 'drop' ? '-drop' : ''),
     });
     for (const s of subs) {
       // urgency 'high' = delivered straight away even when the phone is saving power (the default can be held back); a deal that is 15 minutes late is not worth buzzing about
-      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { urgency: row.kind === 'near' || row.kind === 'review' ? 'normal' : 'high', TTL: 900 }); pushed++; }
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { urgency: 'high', TTL: 900 }); pushed++; }
       catch (e) { const c = (e as { statusCode?: number }).statusCode; if (c === 404 || c === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); }
     }
   }
-  return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed });
+  return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed, hot: true });
 });

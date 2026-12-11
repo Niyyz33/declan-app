@@ -1,0 +1,18 @@
+var UI = require('./deals-ui.js'), R = require('./deals-rule.js'), assert = require('assert');
+var h = { esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }, money: function (n) { return n == null ? '?' : '$' + Math.round(+n); }, ago: function () { return '5 min ago'; } };
+var d = { listing_id: '123', city: 'Brisbane', kind: 'damaged', status: 'new', model: 'iPhone 14', storage_gb: 128, asking: 450, eric_price: 305, faults: ['Cracked screen', '<b>x</b>'], message: 'Hey! can pick up for $205 😁', url: 'https://www.facebook.com/marketplace/item/123/', seller_name: 'Ash <script>', hot: true };
+var html = UI.card(d, h, true);
+assert(/Worth a message/.test(html) && /iPhone 14 128GB/.test(html) && /Eric pays/.test(html) && /\$205/.test(html), 'card shows model, Eric price and offer');
+assert(/\$145 over/.test(html), 'gap is asking minus Eric price');
+assert(/about <b class="ok">\$100<\/b> left/.test(html), 'left = Eric price minus offer');
+assert(!/<b>x<\/b>/.test(html) && !/<script>/.test(html), 'seller text is escaped');
+assert(/data-dgo="123"/.test(html) && /data-ds="123\|messaged"/.test(html), 'main buttons present');
+assert(UI.stepOffer('can pick up for $205 ok', -10) === 'can pick up for $195 ok');
+assert(UI.stepOffer('for $15', -10) === 'for $10', 'offer never below $10');
+assert(UI.stepOffer('no price', 10) === 'no price');
+var drop = UI.card(Object.assign({}, d, { prior_asking: 499, status: 'messaged' }), h, false);
+assert(/was \$499/.test(drop) && /Open the chat on Facebook/.test(drop) && !/Worth a message/.test(drop));
+var near = UI.card({ listing_id: '9', kind: 'near', status: 'new', city: 'Brisbane', model: 'iPhone 15', asking: 500, max_buy: 480, spread: -20, faults: [], url: 'https://x.y/', found_at: '2026-12-11' }, h, false);
+assert(/Max buy/.test(near) && !/Eric pays/.test(near));
+assert(/dl-row/.test(UI.row(d, h)));
+console.log('deals-ui tests passed');
