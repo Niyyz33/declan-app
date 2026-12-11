@@ -298,3 +298,4 @@ textarea { resize:none; }
 .dc-old{font-size:12px;font-weight:700;color:var(--amber);white-space:nowrap}
 .dc-safari{display:block;margin:6px 2px 0;font-size:12px;color:var(--muted);text-decoration:underline}
 .dc-chase{margin-top:10px}.dc-chase .dc-row{margin-top:6px}a.dc-go{margin-top:12px}
+.dl-active{margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}

@@ -2138,9 +2138,11 @@
     var nHot = fresh.filter(dealHot).length;
     var last = deals.filter(dealBroken).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); })[0];
     var rows = fresh.slice(0, 3).map(function (d) { return window.DealsUI.row(d, DH); }).join('');
+    var active = deals.filter(function (d) { return dealBroken(d) && dealActive(d) && !d.availability && Date.now() - new Date(d.found_at).getTime() < 7 * 86400000; });
+    var activeLine = active.length ? '<div class="dl-active" data-openactive="1">💬 <b>' + active.length + ' in progress:</b> ' + esc(active.slice(0, 3).map(function (d) { return (d.seller_name || 'Seller').split(' ')[0] + ' (' + String(d.model || 'iPhone').replace('iPhone ', '') + ')'; }).join(', ')) + (active.length > 3 ? ' + ' + (active.length - 3) + ' more' : '') + ' ›</div>' : '';
     return '<div class="card dl" data-opendeals="1"><div class="row between"><b style="font-size:18px">🔧 Broken phones</b><span class="pill ' + (fresh.length ? 'bought' : 'kept') + ' fixed">' + (fresh.length ? fresh.length + ' new' + (nHot ? ' · ' + nHot + ' worth it' : '') : 'none right now') + '</span></div>' +
       (rows || '<div class="muted" style="margin-top:8px">No new broken phones in the last day.' + (last ? ' Last one ' + esc(dealAgo(last.found_at)) + '.' : '') + '</div>') +
-      (fresh.length > 3 ? '<div class="muted" style="margin-top:6px">+ ' + (fresh.length - 3) + ' more</div>' : '') + '<div class="muted" style="margin-top:8px">Tap to see them all ›</div></div>';
+      (fresh.length > 3 ? '<div class="muted" style="margin-top:6px">+ ' + (fresh.length - 3) + ' more</div>' : '') + activeLine + '<div class="muted" style="margin-top:8px">Tap to see them all ›</div></div>';
   }
   function dealName(d) { return [d.model || d.title || 'iPhone', d.storage_gb ? d.storage_gb + 'GB' : ''].filter(Boolean).join(' '); }
   // inPlace: keep the card where it is (redrawn with its new buttons) instead of redrawing the whole list, so after "I sent it" the chase reminder buttons are right there
@@ -2219,7 +2221,7 @@
     var broken = deals.filter(dealBroken);
     var counts = {
       hot: broken.filter(function (d) { return dealFresh(d) && dealHot(d); }).length,
-      all: broken.filter(dealFresh).length,
+      all: broken.filter(function (d) { return dealFresh(d) || dealActive(d); }).length,
       pending: broken.filter(function (d) { return d.status === 'new' && d.availability === 'pending'; }).length,
       messaged: deals.filter(dealActive).length,
       done: deals.filter(function (d) { return ['bought', 'skipped', 'gone'].indexOf(d.status) > -1; }).length,
@@ -2231,7 +2233,7 @@
       if (dealCity !== 'all' && d.city !== dealCity) return false;
       switch (dealFilter) {
         case 'hot': return dealBroken(d) && dealHot(d) && dealFresh(d);
-        case 'all': return dealBroken(d) && dealFresh(d);
+        case 'all': return dealBroken(d) && (dealFresh(d) || dealActive(d));
         case 'pending': return dealBroken(d) && d.status === 'new' && d.availability === 'pending';
         case 'messaged': return dealActive(d);
         case 'done': return ['bought', 'skipped', 'gone'].indexOf(d.status) > -1;
@@ -2239,7 +2241,7 @@
         case 'old': return d.status === 'new' && dealStale(d);
         default: return true;
       }
-    }).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); });
+    }).sort(function (a, b) { return (dealActive(b) ? 1 : 0) - (dealActive(a) ? 1 : 0) || new Date(b.found_at) - new Date(a.found_at); });
     var cut = Date.now() - 14 * 86400000, win = broken.filter(function (d) { return new Date(d.found_at).getTime() > cut; });
     var n = function (f) { return win.filter(f).length; };
     var opened = n(function (d) { return d.opened_at || d.messaged_at; }), sent = n(function (d) { return d.messaged_at; }), replied = n(function (d) { return d.replied_at; }), booked = n(function (d) { return d.booked_at; }), bought = n(function (d) { return d.status === 'bought'; });
@@ -2290,6 +2292,7 @@
     $('tship').onclick = function () { go('oship'); };
     $('task').onclick = function () { go('ask'); };
     all('[data-opendeals]').forEach(function (c) { c.onclick = function () { dealFilter = 'all'; dealCity = 'all'; go('odeals'); }; });
+    all('[data-openactive]').forEach(function (c) { c.onclick = function (e) { e.stopPropagation(); dealFilter = 'messaged'; dealCity = 'all'; go('odeals'); }; });
     all('[data-opendeal]').forEach(function (c) { c.onclick = function (e) { e.stopPropagation(); var id = c.getAttribute('data-opendeal'); dealFilter = 'all'; dealCity = 'all'; go('odeals'); focusDealCard(id); }; });
     $('tmsgs').onclick = function () { go('omsgs'); };
     $('toutreach').onclick = function () { go('ooutreach'); };
