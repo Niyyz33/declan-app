@@ -2185,6 +2185,7 @@
     });
   }
   VIEWS.odeals = function () {
+    deals.forEach(function (d) { if (!d.message && d.status === 'new' && dealBroken(d) && window.DealsUI.fallbackMessage) { var m = window.DealsUI.fallbackMessage(d); if (m) { d.message = m; d.message_fallback = true; } } });
     var muted = (ownerData.settings || {}).deals_alerts === 'off';
     var broken = deals.filter(dealBroken);
     var counts = {

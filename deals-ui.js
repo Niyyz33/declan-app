@@ -21,6 +21,21 @@
       (ok ? '<img src="' + h.esc(d.image_url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '<span class="dc-ph">📱</span></a>';
   }
 
+  // When the scraper could not build an opener (its offer came out at zero or less, so the quote was dropped), still give Ethan something to paste:
+  // the lowest offer that keeps his $50 minimum profit, as a long shot. Null when even that is under $20.
+  function fallbackMessage(d) {
+    var v = R.value(d); if (v == null) return null;
+    var ask = d.asking != null ? Number(d.asking) : null;
+    var offer = v - 50; if (ask != null) offer = Math.min(offer, ask - 20);
+    offer = Math.round(offer / 5) * 5; if (offer < 20) return null;
+    var f = faultsOf(d).join(' ').toLowerCase(), parts = [];
+    if (/back/.test(f)) parts.push('back'); if (/screen|display/.test(f)) parts.push('screen'); if (/lens/.test(f)) parts.push('camera lens'); else if (/camera/.test(f)) parts.push('camera');
+    if (/charg/.test(f)) parts.push('charging port'); if (/face ?id/.test(f)) parts.push('Face ID');
+    var first = d.seller_name ? String(d.seller_name).split(' ')[0] : '', hi = first ? 'Hey ' + first + '!' : 'Hey!';
+    var what = parts.length ? ' as we\'ll have to get the ' + parts.join(' and ') + ' ' + (parts.indexOf('Face ID') > -1 ? 'repaired' : 'replaced') : '';
+    return hi + ' super interested and can pick up for $' + offer + what + ' \ud83d\ude01 Does that work for you? Can leave shortly.';
+  }
+
   // one full card. opts.message is the current opening text (so the offer stepper survives a redraw).
   function card(d, h, hotFlag) {
     var n = numbers(d), faults = faultsOf(d), k = KIND[d.kind] || KIND.deal, hot = hotFlag !== undefined ? hotFlag : !!d.hot, broken = R.isBroken(d);
@@ -91,6 +106,6 @@
     return text.slice(0, m.index) + '$' + next + text.slice(m.index + m[0].length);
   }
 
-  var api = { card: card, row: row, name: name, numbers: numbers, stepOffer: stepOffer, KIND: KIND };
+  var api = { fallbackMessage: fallbackMessage, card: card, row: row, name: name, numbers: numbers, stepOffer: stepOffer, KIND: KIND };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DealsUI = api;
 })(typeof window !== 'undefined' ? window : this);

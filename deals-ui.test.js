@@ -15,4 +15,8 @@ assert(/was \$499/.test(drop) && /Open the chat on Facebook/.test(drop) && !/Wor
 var near = UI.card({ listing_id: '9', kind: 'near', status: 'new', city: 'Brisbane', model: 'iPhone 15', asking: 500, max_buy: 480, spread: -20, faults: [], url: 'https://x.y/', found_at: '2026-12-11' }, h, false);
 assert(/Max buy/.test(near) && !/Eric pays/.test(near));
 assert(/dl-row/.test(UI.row(d, h)));
+var fb = UI.fallbackMessage({ model: 'iPhone 13 Pro', asking: 300, eric_price: 85, faults: ['Cracked back', 'Camera lens cracked'], seller_name: 'Sophie Lang', city: 'Brisbane' });
+assert.ok(/^Hey Sophie! super interested and can pick up for \$35 as we'll have to get the back and camera lens replaced/.test(fb), fb);
+assert.strictEqual(UI.fallbackMessage({ asking: 300, eric_price: 60, faults: ['Cracked back'] }), null, 'under $20 is not worth a message');
+assert.strictEqual(UI.fallbackMessage({ asking: 300, faults: ['Cracked back'] }), null, 'no value, no fallback');
 console.log('deals-ui tests passed');
