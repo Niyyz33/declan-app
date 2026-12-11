@@ -37,7 +37,25 @@
   }
 
   // no price to quote and nothing else to say: ask what is wrong with it
-  function questionMessage(d) { var first = d.seller_name ? String(d.seller_name).split(' ')[0] : ''; return (first ? 'Hey ' + first + '!' : 'Hey!') + " what's wrong with it?"; }
+  function questionMessage(d) {
+    var first = d.seller_name ? String(d.seller_name).split(' ')[0] : '', hi = first ? 'Hey ' + first + '!' : 'Hey!';
+    var model = d.model ? String(d.model) : null;
+    return model ? hi + ' Interested in your ' + model + ', can pick up today with cash \ud83d\ude01 What\'s the damage, and does it turn on okay?'
+      : hi + ' Interested in your iPhone, can pick up today with cash \ud83d\ude01 Which model and storage is it, and what\'s the damage?';
+  }
+  // varied follow-ups for a seller who has gone quiet (the same one each time looks like a bot)
+  var FOLLOW = [
+    function (f, m) { return 'Hey ' + f + '! Just checking in on the ' + m + ', is it still available? \ud83d\ude01'; },
+    function (f, m) { return 'Hey ' + f + ', still got the ' + m + '? Still keen if so \ud83d\udc4d'; },
+    function (f, m) { return 'Hi ' + f + '! Any luck deciding on the ' + m + '? Happy to sort it whenever suits.'; },
+    function (f, m) { return 'Hey ' + f + ', circling back on the ' + m + '. Let me know if you are still selling \ud83d\ude01'; },
+    function (f, m) { return 'Hey ' + f + '! Is the ' + m + ' still up for grabs? Keen to get it sorted.'; }
+  ];
+  function followUp(d, n) {
+    var f = d.seller_name ? String(d.seller_name).split(' ')[0] : 'there', m = d.model ? String(d.model) : 'phone', h = 0, id = String(d.listing_id || '');
+    for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+    return FOLLOW[(h + (n || 0)) % FOLLOW.length](f, m);
+  }
 
   // one full card. opts.message is the current opening text (so the offer stepper survives a redraw).
   function card(d, h, hotFlag) {
@@ -46,7 +64,7 @@
     o += '<div class="dc-top">' + photo(d, h, 84) + '<div class="dc-main">' +
       '<div class="dc-tags">' + (d.availability === 'pending' ? '<span class="dc-kind">⏳ Pending</span>' : hot ? '<span class="dc-hot">🔥 Worth a message</span>' : '<span class="dc-kind">' + (broken ? KIND.damaged[0] + ' ' + KIND.damaged[1] : k[0] + ' ' + k[1]) + '</span>') +
       '<span class="dc-where">' + h.esc(d.city || '') + ' · ' + h.esc(h.ago(d.found_at)) + '</span>' + (d.status === 'new' && Date.now() - new Date(d.found_at).getTime() > 2 * 3600000 ? '<span class="dc-old">⏰ may be sold</span>' : '') + '</div>' +
-      '<div class="dc-name">' + h.esc(name(d)) + '</div>' +
+      '<div class="dc-name">' + h.esc(name(d)) + '</div>' + (d.suburb ? '<div class="dc-sub">📍 ' + h.esc(d.suburb) + '</div>' : '') +
       '<div class="dc-price"><b>' + h.money(d.asking) + '</b>' + (d.prior_asking ? ' <span class="dc-drop">↓ was ' + h.money(d.prior_asking) + '</span>' : '') + '</div></div></div>';
 
     if (d.availability === 'pending') o += '<div class="dc-gap">Marked pending on Facebook. You get a buzz if it comes back.</div>';
@@ -92,7 +110,7 @@
     } else {
       o += '<div class="muted" style="margin-top:8px">' + ({ bought: 'Bought', skipped: 'Skipped', gone: 'Gone or sold' }[d.status] || h.esc(d.status)) + '</div><div class="dc-row">' + btn('new', 'Put back in New') + '</div>';
     }
-    if (d.status === 'messaged' || d.status === 'replied' || d.status === 'booked') o += '<div class="dc-chase"><span class="muted">Remind me to chase:</span><div class="dc-row">' +
+    if (d.status === 'messaged' || d.status === 'replied' || d.status === 'booked') o += '<div class="dc-chase"><button type="button" class="secondary small" data-dfollow="' + id + '">📋 Copy a follow-up message</button><span class="muted" style="display:block;margin-top:8px">Remind me to chase:</span><div class="dc-row">' +
       '<button type="button" class="secondary small" data-dremind="' + id + '|3h">In 3 hours</button><button type="button" class="secondary small" data-dremind="' + id + '|tom">Tomorrow 9am</button><button type="button" class="secondary small" data-dremind="' + id + '|2d">In 2 days</button></div></div>';
     if (d.seller_name && d.status === 'new') o += '<div class="dc-row"><button type="button" class="link small" data-dblock="' + id + '">🚫 Never alert me for ' + h.esc(String(d.seller_name).split(' ')[0]) + ' (phone shop)</button></div>';
     o += '<input class="dc-notein" data-dnote="' + id + '" autocomplete="off" placeholder="Note (e.g. meet 5pm)" value="' + h.esc(d.notes || '') + '">';
@@ -113,6 +131,6 @@
     return text.slice(0, m.index) + '$' + next + text.slice(m.index + m[0].length);
   }
 
-  var api = { questionMessage: questionMessage, fallbackMessage: fallbackMessage, card: card, row: row, name: name, numbers: numbers, stepOffer: stepOffer, KIND: KIND };
+  var api = { followUp: followUp, questionMessage: questionMessage, fallbackMessage: fallbackMessage, card: card, row: row, name: name, numbers: numbers, stepOffer: stepOffer, KIND: KIND };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DealsUI = api;
 })(typeof window !== 'undefined' ? window : this);

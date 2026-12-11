@@ -2192,6 +2192,10 @@
       var col = { messaged: 'messaged_at', replied: 'replied_at', booked: 'booked_at', bought: 'bought_at' }[x[1]]; if (col) patch[col] = now;
       setDeal(x[0], patch, ['messaged', 'replied', 'booked'].indexOf(x[1]) > -1);
     }; });
+    all('[data-dfollow]', root).forEach(function (b) {
+      var taps = 0;
+      b.onclick = function () { var d = find(b.getAttribute('data-dfollow')); if (!d) return; copyText(window.DealsUI.followUp(d, taps++)); b.textContent = '✓ Copied. Tap again for a different one'; };
+    });
     all('[data-dblock]', root).forEach(function (b) {
       b.onclick = async function () {
         var d = find(b.getAttribute('data-dblock')); if (!d || !d.seller_name) return;
@@ -2241,7 +2245,7 @@
         case 'old': return d.status === 'new' && dealStale(d);
         default: return true;
       }
-    }).sort(function (a, b) { return (dealActive(b) ? 1 : 0) - (dealActive(a) ? 1 : 0) || new Date(b.found_at) - new Date(a.found_at); });
+    }).sort(function (a, b) { return (dealActive(b) ? 1 : 0) - (dealActive(a) ? 1 : 0) || (dealHot(b) ? 1 : 0) - (dealHot(a) ? 1 : 0) || new Date(b.found_at) - new Date(a.found_at); });
     var cut = Date.now() - 14 * 86400000, win = broken.filter(function (d) { return new Date(d.found_at).getTime() > cut; });
     var n = function (f) { return win.filter(f).length; };
     var opened = n(function (d) { return d.opened_at || d.messaged_at; }), sent = n(function (d) { return d.messaged_at; }), replied = n(function (d) { return d.replied_at; }), booked = n(function (d) { return d.booked_at; }), bought = n(function (d) { return d.status === 'bought'; });

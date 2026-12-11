@@ -231,6 +231,36 @@ Deno.serve(async (req: Request) => {
       }
     }
   }
+  // 2g. Held broken-phone buzzes: once 2 minutes have passed since the last buzz, everything held during a burst goes out as ONE summary
+  const { count: recentDealBuzz } = await db.from('deals').select('listing_id', { count: 'exact', head: true }).gte('buzzed_at', new Date(now - 110000).toISOString());
+  if (!recentDealBuzz) {
+    const { data: held } = await db.from('deals').select('listing_id,city,model,storage_gb,asking,eric_price,suggested_offer,hot,status,availability').eq('buzz_pending', true).order('found_at', { ascending: false }).limit(30);
+    if (held && held.length) {
+      const stamp = new Date().toISOString();
+      await db.from('deals').update({ buzz_pending: false, buzzed_at: stamp }).in('listing_id', held.map((d: { listing_id: string }) => d.listing_id));
+      const live = held.filter((d: { status: string; availability: string | null }) => d.status === 'new' && !d.availability).sort((a: { hot: boolean }, b: { hot: boolean }) => Number(b.hot) - Number(a.hot));
+      const { data: dmute } = await db.from('owner_settings').select('value').eq('key', 'deals_alerts').maybeSingle();
+      if (live.length && !(dmute && dmute.value === 'off')) {
+        const m = (n: number | null) => (n == null ? '?' : '$' + Math.round(n));
+        const line = (d: { hot: boolean; model: string | null; storage_gb: number | null; asking: number | null; eric_price: number | null; suggested_offer: number | null }) => `${d.hot ? '🔥 ' : ''}${(d.model ?? 'iPhone').replace('iPhone ', '')}${d.storage_gb ? ' ' + d.storage_gb : ''} ${m(d.asking)}${d.eric_price != null ? ', Eric ~' + m(d.eric_price) : ''}${d.suggested_offer != null ? ', offer ' + m(d.suggested_offer) : ''}`;
+        const one = live.length === 1 ? live[0] : null;
+        await sendOwners(one
+          ? { title: `${one.hot ? '🔥' : '🔧'} ${(one.city ?? '').toUpperCase()} · ${(one.model ?? 'iPhone')}${one.storage_gb ? ' ' + one.storage_gb + 'GB' : ''} · ${m(one.asking)}`, body: line(one), url: './?go=deals&l=' + encodeURIComponent(one.listing_id), tag: 'deal-' + one.listing_id }
+          : { title: `${live.length} more broken phones`, body: live.slice(0, 3).map(line).join(' · ') + (live.length > 3 ? ` · +${live.length - 3} more` : ''), url: './?go=deals', tag: 'deals-batch-' + Math.floor(now / 60000) });
+      }
+    }
+  }
+  // 2h. End-of-day line at 8pm Brisbane: how today's broken-phone alerts went
+  if (brisHour >= 20 && brisHour < 22) {
+    const { data: lastSum } = await db.from('owner_settings').select('value').eq('key', 'daily_summary_day').maybeSingle();
+    if (!lastSum || lastSum.value !== brisDay) {
+      await db.from('owner_settings').upsert({ key: 'daily_summary_day', value: brisDay }, { onConflict: 'key' });
+      const dayStart = new Date(Date.UTC(bris.getUTCFullYear(), bris.getUTCMonth(), bris.getUTCDate()) - 10 * 3600000).toISOString();
+      const cnt = async (col: string) => (await db.from('deals').select('listing_id', { count: 'exact', head: true }).gte(col, dayStart)).count ?? 0;
+      const [alerts, opened, messaged, bought] = [await cnt('buzzed_at'), await cnt('opened_at'), await cnt('messaged_at'), await cnt('bought_at')];
+      if (alerts) await sendOwners({ title: 'Broken phones today', body: `${alerts} alerts · opened ${opened} · messaged ${messaged} · bought ${bought}`, url: './?go=deals&f=chase', tag: 'daysum-' + brisDay });
+    }
+  }
   // 3. shipping: Ethan sent the label -> tell Declan; Declan posted it -> tell Ethan
   let ship = 0;
   const count = async (batchId: string) => (await db.from('partner_phones').select('id', { count: 'exact', head: true }).eq('batch_id', batchId)).count ?? 0;
