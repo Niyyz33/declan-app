@@ -2126,7 +2126,7 @@
   // a listing nobody touched for 8 hours is probably sold (Ethan's own taps: sold ones were found sold 4 to 10 hours after the alert): it moves out of the lists so they only show what is still worth a message
   function dealStale(d) { return Date.now() - new Date(d.found_at).getTime() > 8 * 3600000; }
   // phones Ethan never buys (iCloud / Activation locked, or will not turn on) are kept in the database but never shown
-  function dealUnbuyable(d) { return !!(window.DealsRule && (window.DealsRule.isLocked(d) || window.DealsRule.isDead(d))); }
+  function dealUnbuyable(d) { return !!(window.DealsRule && (window.DealsRule.isLocked(d) || window.DealsRule.isDead(d) || (d.asking != null && Number(d.asking) < 40))); }
   function dealBroken(d) { return window.DealsRule ? window.DealsRule.isBroken(d) && !dealUnbuyable(d) : d.kind === 'damaged'; }
   function dealHot(d) { return d.hot === true || (d.hot === undefined && window.DealsRule && window.DealsRule.isHot(d)); }
   function dealActive(d) { return d.status === 'messaged' || d.status === 'replied' || d.status === 'booked' || (d.status === 'new' && !!d.opened_at && !dealUnbuyable(d)); }
@@ -2216,7 +2216,7 @@
     });
   }
   VIEWS.odeals = function () {
-    deals.forEach(function (d) { if (!d.message && d.status === 'new' && dealBroken(d) && window.DealsUI.fallbackMessage) { var m = window.DealsUI.fallbackMessage(d); if (m) { d.message = m; d.message_fallback = true; } } });
+    deals.forEach(function (d) { if (!d.message && d.status === 'new' && dealBroken(d) && window.DealsUI.fallbackMessage) { var m = window.DealsUI.fallbackMessage(d) || (window.DealsRule.isLocked(d) ? null : window.DealsUI.questionMessage(d)); if (m) { d.message = m; d.message_fallback = true; } } });
     var muted = (ownerData.settings || {}).deals_alerts === 'off';
     var broken = deals.filter(dealBroken);
     var counts = {
