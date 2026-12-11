@@ -4,18 +4,37 @@
 const UA = { 'User-Agent': 'cash4phones-hq/1.0' };
 const clean = (s: string) => s.replace(/^~/, '').replace(/[^\p{L}\p{N}\s'.-]/gu, ' ').replace(/\s+/g, ' ').trim();
 
+// Brisbane's centre: suburb names repeat across Queensland (there is a Springfield 360 km away), so only a match near Brisbane is believed
+const BNE = { lat: -27.4698, lng: 153.0251 };
+const km = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => { const r = (x: number) => x * Math.PI / 180, dl = r(b.lat - a.lat), dg = r(b.lng - a.lng); const q = Math.sin(dl / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dg / 2) ** 2; return 6371 * 2 * Math.asin(Math.sqrt(q)); };
+const nearBne = (p: { lat: number; lng: number }) => isFinite(p.lat) && isFinite(p.lng) && km(p, BNE) <= 110;
+
 async function centre(db: any, suburb: string): Promise<{ lat: number; lng: number } | null> {
   const name = clean(suburb).toLowerCase(); if (!name || name.length > 50) return null;
   const { data: hit } = await db.from('suburb_cache').select('lat,lng').eq('name', name).maybeSingle();
   if (hit && hit.lat != null) return { lat: hit.lat, lng: hit.lng };
   if (hit) return null; // looked up before and not found
+  let found: { lat: number; lng: number } | null = null, answered = false;
+  // 1) Open-Meteo's free geocoder (no key, fine for a server), 2) OpenStreetMap Nominatim as a backup
   try {
-    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=au&q=' + encodeURIComponent(name + ', Queensland, Australia'), { headers: UA, signal: AbortSignal.timeout(3500) });
-    const j = await r.json();
-    const lat = j && j[0] ? Number(j[0].lat) : null, lng = j && j[0] ? Number(j[0].lon) : null;
-    await db.from('suburb_cache').upsert({ name, lat, lng }, { onConflict: 'name' });
-    return lat != null && isFinite(lat) ? { lat, lng: lng! } : null;
-  } catch { return null; }
+    const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&countryCode=AU&name=' + encodeURIComponent(name), { headers: UA, signal: AbortSignal.timeout(3500) });
+    if (!r.ok) throw new Error('open-meteo HTTP ' + r.status);
+    const j = await r.json(); answered = true;
+    const near = (j.results ?? []).filter((x: any) => String(x.admin1 ?? '') === 'Queensland').map((x: any) => ({ lat: Number(x.latitude), lng: Number(x.longitude) })).filter(nearBne).sort((a: any, b: any) => km(a, BNE) - km(b, BNE));
+    if (near[0]) found = near[0];
+  } catch (e) { await db.from('owner_settings').upsert({ key: 'drive_last_error', value: String((e as Error).message ?? e).slice(0, 200) }, { onConflict: 'key' }); }
+  if (!found) {
+    try {
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=au&q=' + encodeURIComponent(name + ', Queensland, Australia') + '&viewbox=152.5,-27.0,153.6,-28.2', { headers: UA, signal: AbortSignal.timeout(3500) });
+      if (!r.ok) throw new Error('nominatim HTTP ' + r.status);
+      const j = await r.json(); answered = true;
+      const p = j && j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon) } : null;
+      if (p && nearBne(p)) found = p;
+    } catch (e) { await db.from('owner_settings').upsert({ key: 'drive_last_error', value: String((e as Error).message ?? e).slice(0, 200) }, { onConflict: 'key' }); }
+  }
+  if (found && isFinite(found.lat)) { await db.from('suburb_cache').upsert({ name, lat: found.lat, lng: found.lng }, { onConflict: 'name' }); return found; }
+  if (answered) await db.from('suburb_cache').upsert({ name, lat: null, lng: null }, { onConflict: 'name' }); // a place neither service knows: do not ask again
+  return null;
 }
 
 export async function driveFromHome(db: any, suburb: string | null): Promise<{ km: number; min: number } | null> {
@@ -26,8 +45,9 @@ export async function driveFromHome(db: any, suburb: string | null): Promise<{ k
   if (!a || !b) return null;
   try {
     const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=false`, { headers: UA, signal: AbortSignal.timeout(3500) });
+    if (!r.ok) throw new Error('osrm HTTP ' + r.status);
     const j = await r.json(); const rt = j?.routes?.[0];
     if (!rt) return null;
     return { km: Math.round(rt.distance / 100) / 10, min: Math.max(1, Math.round(rt.duration / 60)) };
-  } catch { return null; }
+  } catch (e) { await db.from('owner_settings').upsert({ key: 'drive_last_error', value: String((e as Error).message ?? e).slice(0, 200) }, { onConflict: 'key' }); return null; }
 }
