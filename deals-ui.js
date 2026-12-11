@@ -41,11 +41,12 @@
     var n = numbers(d), faults = faultsOf(d), k = KIND[d.kind] || KIND.deal, hot = hotFlag !== undefined ? hotFlag : !!d.hot, broken = R.isBroken(d);
     var o = '<div class="dc' + (hot ? ' hot' : '') + (d.status !== 'new' ? ' done' : '') + '" id="dl-' + h.esc(d.listing_id) + '">';
     o += '<div class="dc-top">' + photo(d, h, 84) + '<div class="dc-main">' +
-      '<div class="dc-tags">' + (hot ? '<span class="dc-hot">🔥 Worth a message</span>' : '<span class="dc-kind">' + k[0] + ' ' + k[1] + '</span>') +
+      '<div class="dc-tags">' + (d.availability === 'pending' ? '<span class="dc-kind">⏳ Pending</span>' : hot ? '<span class="dc-hot">🔥 Worth a message</span>' : '<span class="dc-kind">' + k[0] + ' ' + k[1] + '</span>') +
       '<span class="dc-where">' + h.esc(d.city || '') + ' · ' + h.esc(h.ago(d.found_at)) + '</span></div>' +
       '<div class="dc-name">' + h.esc(name(d)) + '</div>' +
       '<div class="dc-price"><b>' + h.money(d.asking) + '</b>' + (d.prior_asking ? ' <span class="dc-drop">↓ was ' + h.money(d.prior_asking) + '</span>' : '') + '</div></div></div>';
 
+    if (d.availability === 'pending') o += '<div class="dc-gap">Marked pending on Facebook. You get a buzz if it comes back.</div>';
     if (broken && n.value != null) {
       o += '<div class="dc-nums"><div><span>Asking</span><b>' + h.money(n.ask) + '</b></div><div><span>' + n.who + ' pays</span><b>~' + h.money(n.value) + '</b></div><div><span>Your offer</span><b>' + (n.offer != null ? h.money(n.offer) : '?') + '</b></div></div>';
       var line = n.gap != null ? (n.gap <= 0 ? '<b class="ok">' + h.money(-n.gap) + ' under</b> ' + n.who + "'s price" : '<b class="dc-over">' + h.money(n.gap) + ' over</b> ' + n.who + "'s price") : '';

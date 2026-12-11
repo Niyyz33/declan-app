@@ -2122,10 +2122,10 @@
   function dealBroken(d) { return window.DealsRule ? window.DealsRule.isBroken(d) : d.kind === 'damaged'; }
   function dealHot(d) { return d.hot === true || (d.hot === undefined && window.DealsRule && window.DealsRule.isHot(d)); }
   function dealActive(d) { return d.status === 'messaged' || d.status === 'replied' || d.status === 'booked'; }
-  function dealFresh(d) { return d.status === 'new' && !dealStale(d); }
+  function dealFresh(d) { return d.status === 'new' && !dealStale(d) && !d.availability; }
   // the card at the top of Today: the broken phones worth a message, right there
   function dealsCard() {
-    var fresh = deals.filter(function (d) { return dealBroken(d) && d.status === 'new' && Date.now() - new Date(d.found_at).getTime() < 36 * 3600000; })
+    var fresh = deals.filter(function (d) { return dealBroken(d) && d.status === 'new' && !d.availability && Date.now() - new Date(d.found_at).getTime() < 36 * 3600000; })
       .sort(function (a, b) { return (dealHot(b) ? 1 : 0) - (dealHot(a) ? 1 : 0) || new Date(b.found_at) - new Date(a.found_at); });
     var nHot = fresh.filter(dealHot).length;
     var last = deals.filter(dealBroken).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); })[0];
@@ -2191,6 +2191,7 @@
     var counts = {
       hot: broken.filter(function (d) { return dealFresh(d) && dealHot(d); }).length,
       all: broken.filter(dealFresh).length,
+      pending: broken.filter(function (d) { return d.status === 'new' && d.availability === 'pending'; }).length,
       messaged: deals.filter(dealActive).length,
       done: deals.filter(function (d) { return ['bought', 'skipped', 'gone'].indexOf(d.status) > -1; }).length,
       other: deals.filter(function (d) { return !dealBroken(d) && dealFresh(d); }).length,
@@ -2202,6 +2203,7 @@
       switch (dealFilter) {
         case 'hot': return dealBroken(d) && dealHot(d) && dealFresh(d);
         case 'all': return dealBroken(d) && dealFresh(d);
+        case 'pending': return dealBroken(d) && d.status === 'new' && d.availability === 'pending';
         case 'messaged': return dealActive(d);
         case 'done': return ['bought', 'skipped', 'gone'].indexOf(d.status) > -1;
         case 'other': return !dealBroken(d) && dealFresh(d);
@@ -2220,7 +2222,7 @@
     var empty = dealFilter === 'hot' ? 'Nothing worth a message right now. New broken phones buzz this phone the moment they land.' : deals.length ? 'Nothing in this list.' : 'No deals yet. The Pi sends them here as it finds them.';
     shell('<h1>Broken phones</h1>' +
       '<div class="card"><div class="row between" style="gap:10px"><span style="overflow-wrap:anywhere"><b>Phone alerts</b><div class="muted">' + (muted ? 'Off. Deals still land here, silently.' : 'On. Buzzes for every broken phone in Brisbane and Townsville.') + '</div></span><button class="small fixed ' + (muted ? '' : 'secondary') + '" id="dmute" style="width:auto">' + (muted ? 'Turn on' : 'Turn off') + '</button></div></div>' +
-      funnel + '<div class="dc-chips">' + chip('hot', '🔥 Worth it', counts.hot) + chip('all', 'All broken', counts.all) + chip('messaged', 'In progress', counts.messaged) + chip('done', 'Done', counts.done) + (counts.old ? chip('old', 'Older', counts.old) : '') + (counts.other ? chip('other', 'Other phones', counts.other) : '') + '</div>' +
+      funnel + '<div class="dc-chips">' + chip('hot', '🔥 Worth it', counts.hot) + chip('all', 'All broken', counts.all) + (counts.pending ? chip('pending', '⏳ Pending', counts.pending) : '') + chip('messaged', 'In progress', counts.messaged) + chip('done', 'Done', counts.done) + (counts.old ? chip('old', 'Older', counts.old) : '') + (counts.other ? chip('other', 'Other phones', counts.other) : '') + '</div>' +
       (cities.length > 1 ? '<div class="dc-chips"><button type="button" class="chip' + (dealCity === 'all' ? ' on' : '') + '" data-dc="all">All cities</button>' + cities.map(function (c) { return '<button type="button" class="chip' + (dealCity === c ? ' on' : '') + '" data-dc="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '') +
       (list.length ? list.map(function (d) { return window.DealsUI.card(d, DH, dealHot(d)); }).join('') : '<div class="empty">' + empty + '</div>') +
       '<div class="gap"></div><button class="secondary" id="back">Back to Today</button>');

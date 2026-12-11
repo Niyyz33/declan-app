@@ -14,11 +14,62 @@ const money = (n: number | null) => (n == null ? '?' : '$' + Math.round(n).toLoc
 const KINDS = ['deal', 'damaged', 'review', 'near', 'check'];
 const EMOJI: Record<string, string> = { deal: '🔥', damaged: '🔧', review: '⚠️', near: '💰', check: '❓' };
 
+// Sends the buzz for one deal. event: new | drop | back (a pending listing is available again).
+async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAsking: number | null) {
+  const id = row.listing_id, faults: string[] = Array.isArray(row.faults) ? row.faults : [];
+  // muted? (Ethan can switch alerts off in the Deals screen; deals still arrive silently)
+  const { data: mute } = await db.from('owner_settings').select('value').eq('key', 'deals_alerts').maybeSingle();
+  if (mute && mute.value === 'off') return { pushed: 0, muted: true };
+  const { data: owners } = await db.from('partners').select('id').eq('role', 'owner');
+  const ids = (owners ?? []).map((o: { id: string }) => o.id);
+  const { data: subs } = ids.length ? await db.from('push_subscriptions').select('*').in('user_id', ids) : { data: [] };
+  let pushed = 0;
+  if (subs && subs.length) {
+    webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT')!, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
+    const name = [row.model ?? row.title ?? 'iPhone', row.storage_gb ? row.storage_gb + 'GB' : null].filter(Boolean).join(' ');
+    const bits: (string | null)[] = [];
+    if (event === 'back') bits.push('Available again');
+    if (event === 'drop') bits.push(`Price dropped ${money(prevAsking)} → ${money(row.asking)}`);
+    bits.push(row.eric_price != null ? `Eric ~${money(row.eric_price)}` : row.ben_price != null ? `Ben ~${money(row.ben_price)}` : null);
+    const offer = DealsRule.offerOf(row); if (offer != null) bits.push(`offer ${money(offer)}`);
+    if (faults.length) bits.push(faults.slice(0, 3).join(', '));
+    // when the listing went up and when this buzz left the server, so a late buzz on the phone can be told apart from a late listing
+    bits.push((row.listed_text ? String(row.listed_text).replace(/^Listed /i, 'listed ') + ' · ' : '') + 'sent ' + new Date().toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit', hour12: true }).replace(' ', ''));
+    const payload = JSON.stringify({
+      title: `${event === 'back' ? '🔄' : row.hot ? '🔥' : '🔧'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
+      body: bits.filter(Boolean).join(' · ') || 'Broken phone',
+      url: './?go=deals&l=' + encodeURIComponent(id), tag: 'deal-' + id + (event === 'drop' ? '-drop' : event === 'back' ? '-back' : ''),
+    });
+    for (const s of subs) {
+      // urgency 'high' = delivered straight away even when the phone is saving power (the default can be held back); a deal that is 15 minutes late is not worth buzzing about
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { urgency: 'high', TTL: 900 }); pushed++; }
+      catch (e) { const c = (e as { statusCode?: number }).statusCode; if (c === 404 || c === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); }
+    }
+  }
+  return { pushed, muted: false };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
   if (!same(req.headers.get('x-deals-key') ?? '', Deno.env.get('DEALS_WRITE_KEY') ?? '')) return json({ error: 'not allowed' }, 401);
   let b: Record<string, unknown> = {};
   try { b = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
+  const AV = ['pending', 'sold', 'gone', 'available'];
+  if (b.action === 'availability') {
+    // the scraper saw the listing again: pending, sold, gone (removed) or available. Sold and gone listings drop out of the lists; a pending one that comes back buzzes again.
+    const lid = str(b.listing_id, 120), av = String(b.availability ?? '');
+    if (!lid || !AV.includes(av)) return json({ error: 'listing_id and availability (pending, sold, gone, available) are required' }, 400);
+    const db2 = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const { data: cur } = await db2.from('deals').select('*').eq('listing_id', lid).maybeSingle();
+    if (!cur) return json({ ok: true, known: false });
+    if (cur.availability === av) return json({ ok: true, same: true });
+    const patch: Record<string, unknown> = { availability: av === 'available' ? null : av, availability_at: new Date().toISOString() };
+    if ((av === 'sold' || av === 'gone') && cur.status === 'new') { patch.status = 'gone'; patch.status_at = new Date().toISOString(); }
+    await db2.from('deals').update(patch).eq('listing_id', lid);
+    let pushed = 0;
+    if (av === 'available' && (cur.availability === 'pending') && cur.status === 'new' && DealsRule.isBuzz(cur)) pushed = (await buzz(db2, cur, 'back', null)).pushed;
+    return json({ ok: true, availability: av, pushed });
+  }
   if (b.action !== 'ingest') return json({ error: 'unknown action' }, 400);
   const id = str(b.listing_id, 120), url = String(b.url ?? '');
   if (!id || !/^https:\/\//.test(url)) return json({ error: 'listing_id and an https url are required' }, 400);
@@ -33,6 +84,7 @@ Deno.serve(async (req: Request) => {
     seller_name: str(b.seller_name, 80), image_url: /^https:\/\//.test(String(b.image_url ?? '')) ? String(b.image_url).slice(0, 1000) : null,
     suggested_offer: num(b.suggested_offer), description: str(b.description, 1500), listed_text: str(b.listed_text, 120), seller_url: /^https:\/\//.test(String(b.seller_url ?? '')) ? String(b.seller_url).slice(0, 500) : null,
     hot: false,
+    availability: AV.includes(String(b.availability)) && b.availability !== 'available' ? String(b.availability) : null,
     found_at: b.found_at ? new Date(String(b.found_at)).toISOString() : new Date().toISOString(),
   };
 
@@ -53,35 +105,9 @@ Deno.serve(async (req: Request) => {
   } else return json({ ok: true, new: false });
 
   // every broken phone in Brisbane and Townsville buzzes (locked and junk excluded); other kinds are stored silently
-  if (!DealsRule.isBuzz(row)) return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed: 0, hot: false });
-  // muted? (Ethan can switch alerts off in the Deals screen; deals still arrive silently)
-  const { data: mute } = await db.from('owner_settings').select('value').eq('key', 'deals_alerts').maybeSingle();
-  if (mute && mute.value === 'off') return json({ ok: true, new: event === 'new', pushed: 0, muted: true });
-
-  const { data: owners } = await db.from('partners').select('id').eq('role', 'owner');
-  const ids = (owners ?? []).map((o: { id: string }) => o.id);
-  const { data: subs } = ids.length ? await db.from('push_subscriptions').select('*').in('user_id', ids) : { data: [] };
-  let pushed = 0;
-  if (subs && subs.length) {
-    webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT')!, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
-    const name = [row.model ?? row.title ?? 'iPhone', row.storage_gb ? row.storage_gb + 'GB' : null].filter(Boolean).join(' ');
-    const bits: (string | null)[] = [];
-    if (event === 'drop') bits.push(`Price dropped ${money(Number(existing!.asking))} → ${money(row.asking)}`);
-    bits.push(row.eric_price != null ? `Eric ~${money(row.eric_price)}` : row.ben_price != null ? `Ben ~${money(row.ben_price)}` : null);
-    const offer = DealsRule.offerOf(row); if (offer != null) bits.push(`offer ${money(offer)}`);
-    if (faults.length) bits.push(faults.slice(0, 3).join(', '));
-    // when the listing went up and when this buzz left the server, so a late buzz on the phone can be told apart from a late listing
-    bits.push((row.listed_text ? row.listed_text.replace(/^Listed /i, 'listed ') + ' · ' : '') + 'sent ' + new Date().toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit', hour12: true }).replace(' ', ''));
-    const payload = JSON.stringify({
-      title: `${row.hot ? '🔥' : '🔧'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
-      body: bits.filter(Boolean).join(' · ') || 'Broken phone',
-      url: './?go=deals&l=' + encodeURIComponent(id), tag: 'deal-' + id + (event === 'drop' ? '-drop' : ''),
-    });
-    for (const s of subs) {
-      // urgency 'high' = delivered straight away even when the phone is saving power (the default can be held back); a deal that is 15 minutes late is not worth buzzing about
-      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { urgency: 'high', TTL: 900 }); pushed++; }
-      catch (e) { const c = (e as { statusCode?: number }).statusCode; if (c === 404 || c === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); }
-    }
-  }
+  if (row.availability || !DealsRule.isBuzz(row)) return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed: 0, hot: false });
+  const r = await buzz(db, row, event, existing ? Number(existing.asking) : null);
+  const pushed = r.pushed;
+  if (r.muted) return json({ ok: true, new: event === 'new', pushed: 0, muted: true });
   return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed, hot: true });
 });
