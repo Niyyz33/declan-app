@@ -37,7 +37,7 @@
   var agreementRows = load('agreements', []);
   var profile = load('profile', { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '', signed_off_at: null, avail_on: false, avail_start: null, avail_end: null, meet: '', ship: {}, tested: null });
   var meetups = load('meetups', []);
-  var funds = load('funds', []), deals = load('deals', []), dealFilter = 'hot', dealCity = 'all';
+  var funds = load('funds', []), deals = load('deals', []), dealFilter = 'all', dealCity = 'all';
   var payments = load('payments', []);
   var mintSettled = load('mintsettled', []);
   var ownerPages = load('ownerpages', {});
@@ -2119,17 +2119,20 @@
   var DH = { esc: esc, money: dealMoney, ago: dealAgo };
   // a deal nobody touched for 3 days is old news: it moves out of the lists so they only show what is still worth a message
   function dealStale(d) { return Date.now() - new Date(d.found_at).getTime() > 72 * 3600000; }
+  function dealBroken(d) { return window.DealsRule ? window.DealsRule.isBroken(d) : d.kind === 'damaged'; }
   function dealHot(d) { return d.hot === true || (d.hot === undefined && window.DealsRule && window.DealsRule.isHot(d)); }
+  function dealActive(d) { return d.status === 'messaged' || d.status === 'replied' || d.status === 'booked'; }
   function dealFresh(d) { return d.status === 'new' && !dealStale(d); }
   // the card at the top of Today: the broken phones worth a message, right there
   function dealsCard() {
-    var hot = deals.filter(function (d) { return d.kind === 'damaged' && dealHot(d) && d.status === 'new' && Date.now() - new Date(d.found_at).getTime() < 36 * 3600000; })
-      .sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); });
-    var last = deals.filter(function (d) { return d.kind === 'damaged'; }).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); })[0];
-    var rows = hot.slice(0, 3).map(function (d) { return window.DealsUI.row(d, DH); }).join('');
-    return '<div class="card dl" data-opendeals="1"><div class="row between"><b style="font-size:18px">🔧 Broken phones</b><span class="pill ' + (hot.length ? 'bought' : 'kept') + ' fixed">' + (hot.length ? hot.length + ' worth a message' : 'none right now') + '</span></div>' +
-      (rows || '<div class="muted" style="margin-top:8px">Nothing worth a message in the last day.' + (last ? ' Last broken one ' + esc(dealAgo(last.found_at)) + '.' : '') + '</div>') +
-      (hot.length > 3 ? '<div class="muted" style="margin-top:6px">+ ' + (hot.length - 3) + ' more</div>' : '') + '<div class="muted" style="margin-top:8px">Tap to see them all ›</div></div>';
+    var fresh = deals.filter(function (d) { return dealBroken(d) && d.status === 'new' && Date.now() - new Date(d.found_at).getTime() < 36 * 3600000; })
+      .sort(function (a, b) { return (dealHot(b) ? 1 : 0) - (dealHot(a) ? 1 : 0) || new Date(b.found_at) - new Date(a.found_at); });
+    var nHot = fresh.filter(dealHot).length;
+    var last = deals.filter(dealBroken).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); })[0];
+    var rows = fresh.slice(0, 3).map(function (d) { return window.DealsUI.row(d, DH); }).join('');
+    return '<div class="card dl" data-opendeals="1"><div class="row between"><b style="font-size:18px">🔧 Broken phones</b><span class="pill ' + (fresh.length ? 'bought' : 'kept') + ' fixed">' + (fresh.length ? fresh.length + ' new' + (nHot ? ' · ' + nHot + ' worth it' : '') : 'none right now') + '</span></div>' +
+      (rows || '<div class="muted" style="margin-top:8px">No new broken phones in the last day.' + (last ? ' Last one ' + esc(dealAgo(last.found_at)) + '.' : '') + '</div>') +
+      (fresh.length > 3 ? '<div class="muted" style="margin-top:6px">+ ' + (fresh.length - 3) + ' more</div>' : '') + '<div class="muted" style="margin-top:8px">Tap to see them all ›</div></div>';
   }
   function dealName(d) { return [d.model || d.title || 'iPhone', d.storage_gb ? d.storage_gb + 'GB' : ''].filter(Boolean).join(' '); }
   async function setDeal(id, patch) {
@@ -2155,6 +2158,7 @@
         var box = b.closest('.dc').querySelector('[data-dmsg]'), text = box ? box.textContent : '';
         if (text) copyText(text);
         window.open(d.url, '_blank', 'noopener');
+        if (!d.opened_at) { d.opened_at = new Date().toISOString(); save('deals', deals); sb.from('deals').update({ opened_at: d.opened_at }).eq('listing_id', d.listing_id).then(function () {}); }
         b.textContent = text ? '✓ Copied. Paste it in Messenger, then tap I sent it' : 'Opened the listing';
       };
     });
@@ -2166,7 +2170,11 @@
         c.parentNode.replaceChild(fresh, c); bindDealCard(fresh);
       };
     });
-    all('[data-ds]', root).forEach(function (b) { b.onclick = function () { var x = b.getAttribute('data-ds').split('|'); setDeal(x[0], { status: x[1], status_at: new Date().toISOString() }); }; });
+    all('[data-ds]', root).forEach(function (b) { b.onclick = function () {
+      var x = b.getAttribute('data-ds').split('|'), now = new Date().toISOString(), patch = { status: x[1], status_at: now };
+      var col = { messaged: 'messaged_at', replied: 'replied_at', booked: 'booked_at', bought: 'bought_at' }[x[1]]; if (col) patch[col] = now;
+      setDeal(x[0], patch);
+    }; });
     all('[data-dnote]', root).forEach(function (i) { i.onchange = function () { setDeal(i.getAttribute('data-dnote'), { notes: i.value.trim() || null }); }; });
     all('[data-dremind]', root).forEach(function (b) {
       b.onclick = async function () {
@@ -2178,33 +2186,40 @@
   }
   VIEWS.odeals = function () {
     var muted = (ownerData.settings || {}).deals_alerts === 'off';
-    var broken = deals.filter(function (d) { return d.kind === 'damaged'; });
+    var broken = deals.filter(dealBroken);
     var counts = {
       hot: broken.filter(function (d) { return dealFresh(d) && dealHot(d); }).length,
       all: broken.filter(dealFresh).length,
-      messaged: deals.filter(function (d) { return d.status === 'messaged'; }).length,
+      messaged: deals.filter(dealActive).length,
       done: deals.filter(function (d) { return ['bought', 'skipped', 'gone'].indexOf(d.status) > -1; }).length,
-      other: deals.filter(function (d) { return d.kind !== 'damaged' && dealFresh(d); }).length,
+      other: deals.filter(function (d) { return !dealBroken(d) && dealFresh(d); }).length,
       old: deals.filter(function (d) { return d.status === 'new' && dealStale(d); }).length
     };
     var cities = []; deals.forEach(function (d) { if (d.city && cities.indexOf(d.city) < 0) cities.push(d.city); });
     var list = deals.filter(function (d) {
       if (dealCity !== 'all' && d.city !== dealCity) return false;
       switch (dealFilter) {
-        case 'hot': return d.kind === 'damaged' && dealHot(d) && dealFresh(d);
-        case 'all': return d.kind === 'damaged' && dealFresh(d);
-        case 'messaged': return d.status === 'messaged';
+        case 'hot': return dealBroken(d) && dealHot(d) && dealFresh(d);
+        case 'all': return dealBroken(d) && dealFresh(d);
+        case 'messaged': return dealActive(d);
         case 'done': return ['bought', 'skipped', 'gone'].indexOf(d.status) > -1;
-        case 'other': return d.kind !== 'damaged' && dealFresh(d);
+        case 'other': return !dealBroken(d) && dealFresh(d);
         case 'old': return d.status === 'new' && dealStale(d);
         default: return true;
       }
     }).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); });
+    var cut = Date.now() - 14 * 86400000, win = broken.filter(function (d) { return new Date(d.found_at).getTime() > cut; });
+    var n = function (f) { return win.filter(f).length; };
+    var opened = n(function (d) { return d.opened_at || d.messaged_at; }), sent = n(function (d) { return d.messaged_at; }), replied = n(function (d) { return d.replied_at; }), booked = n(function (d) { return d.booked_at; }), bought = n(function (d) { return d.status === 'bought'; });
+    var lags = win.filter(function (d) { return d.opened_at; }).map(function (d) { return (new Date(d.opened_at) - new Date(d.found_at)) / 60000; }).sort(function (a, b) { return a - b; });
+    var med = lags.length ? Math.round(lags[Math.floor(lags.length / 2)]) : null;
+    var funnel = '<div class="card dc-funnel"><b>Last 14 days</b><div class="dc-fn"><span><b>' + win.length + '</b>alerts</span><span><b>' + sent + '</b>sent</span><span><b>' + replied + '</b>replied</span><span><b>' + booked + '</b>booked</span><span><b>' + bought + '</b>bought</span></div>' +
+      '<div class="muted">' + (med != null ? 'You open the listing a median ' + (med < 60 ? med + ' min' : Math.round(med / 60) + ' hr') + ' after the alert.' : 'Open a listing from here and the speed shows up.') + ' Replies only count when you tap "They replied".</div></div>';
     var chip = function (id, label, n) { return '<button type="button" class="chip' + (dealFilter === id ? ' on' : '') + '" data-df="' + id + '">' + label + (n != null ? ' (' + n + ')' : '') + '</button>'; };
-    var empty = dealFilter === 'hot' ? 'Nothing worth a message right now. New ones buzz this phone the moment they land.' : deals.length ? 'Nothing in this list.' : 'No deals yet. The Pi sends them here as it finds them.';
+    var empty = dealFilter === 'hot' ? 'Nothing worth a message right now. New broken phones buzz this phone the moment they land.' : deals.length ? 'Nothing in this list.' : 'No deals yet. The Pi sends them here as it finds them.';
     shell('<h1>Broken phones</h1>' +
-      '<div class="card"><div class="row between" style="gap:10px"><span style="overflow-wrap:anywhere"><b>Phone alerts</b><div class="muted">' + (muted ? 'Off. Deals still land here, silently.' : 'On. Buzzes only for broken phones in Brisbane and Townsville that are worth a message.') + '</div></span><button class="small fixed ' + (muted ? '' : 'secondary') + '" id="dmute" style="width:auto">' + (muted ? 'Turn on' : 'Turn off') + '</button></div></div>' +
-      '<div class="dc-chips">' + chip('hot', '🔥 Worth it', counts.hot) + chip('all', 'All broken', counts.all) + chip('messaged', 'Messaged', counts.messaged) + chip('done', 'Done', counts.done) + (counts.old ? chip('old', 'Older', counts.old) : '') + (counts.other ? chip('other', 'Other phones', counts.other) : '') + '</div>' +
+      '<div class="card"><div class="row between" style="gap:10px"><span style="overflow-wrap:anywhere"><b>Phone alerts</b><div class="muted">' + (muted ? 'Off. Deals still land here, silently.' : 'On. Buzzes for every broken phone in Brisbane and Townsville.') + '</div></span><button class="small fixed ' + (muted ? '' : 'secondary') + '" id="dmute" style="width:auto">' + (muted ? 'Turn on' : 'Turn off') + '</button></div></div>' +
+      funnel + '<div class="dc-chips">' + chip('hot', '🔥 Worth it', counts.hot) + chip('all', 'All broken', counts.all) + chip('messaged', 'In progress', counts.messaged) + chip('done', 'Done', counts.done) + (counts.old ? chip('old', 'Older', counts.old) : '') + (counts.other ? chip('other', 'Other phones', counts.other) : '') + '</div>' +
       (cities.length > 1 ? '<div class="dc-chips"><button type="button" class="chip' + (dealCity === 'all' ? ' on' : '') + '" data-dc="all">All cities</button>' + cities.map(function (c) { return '<button type="button" class="chip' + (dealCity === c ? ' on' : '') + '" data-dc="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '') +
       (list.length ? list.map(function (d) { return window.DealsUI.card(d, DH, dealHot(d)); }).join('') : '<div class="empty">' + empty + '</div>') +
       '<div class="gap"></div><button class="secondary" id="back">Back to Today</button>');
@@ -2242,8 +2257,8 @@
     $('tbook').onclick = function () { window.__bookFor = 'me'; go('obook'); };
     $('tship').onclick = function () { go('oship'); };
     $('task').onclick = function () { go('ask'); };
-    all('[data-opendeals]').forEach(function (c) { c.onclick = function () { dealFilter = 'hot'; dealCity = 'all'; go('odeals'); }; });
-    all('[data-opendeal]').forEach(function (c) { c.onclick = function (e) { e.stopPropagation(); var id = c.getAttribute('data-opendeal'); dealFilter = 'hot'; dealCity = 'all'; go('odeals'); focusDealCard(id); }; });
+    all('[data-opendeals]').forEach(function (c) { c.onclick = function () { dealFilter = 'all'; dealCity = 'all'; go('odeals'); }; });
+    all('[data-opendeal]').forEach(function (c) { c.onclick = function (e) { e.stopPropagation(); var id = c.getAttribute('data-opendeal'); dealFilter = 'all'; dealCity = 'all'; go('odeals'); focusDealCard(id); }; });
     $('tmsgs').onclick = function () { go('omsgs'); };
     $('toutreach').onclick = function () { go('ooutreach'); };
     renderPushCard();
@@ -2427,7 +2442,7 @@
     } else if (deep === 'meetups' && new URLSearchParams(location.search).get('m')) focusMeetupCard(new URLSearchParams(location.search).get('m'));
     if (deep === 'avail' && !isOwner()) go('avail');
     if (deep === 'ship') go(isOwner() ? 'oship' : 'ship');
-    if (deep === 'deals' && isOwner()) { var dl = new URLSearchParams(location.search).get('l'); dealFilter = 'hot'; dealCity = 'all'; if (dl) { var dd = deals.filter(function (x) { return x.listing_id === dl; })[0]; if (dd && !dealHot(dd)) dealFilter = 'all'; } go('odeals'); if (dl) focusDealCard(dl); }
+    if (deep === 'deals' && isOwner()) { var dl = new URLSearchParams(location.search).get('l'); dealFilter = 'all'; dealCity = 'all'; go('odeals'); if (dl) focusDealCard(dl); }
     if (deep === 'statement' && isOwner()) { var dp = new URLSearchParams(location.search).get('p'); if (dp) { viewing = dp; save('viewing', viewing); } stmtK = null; go('ostatement'); }
     if (deep === 'agreement' && !isOwner()) loadProfile().then(function () { if (profile.agreement_version) go('agreement'); });
     if (deep) history.replaceState(null, '', location.pathname);

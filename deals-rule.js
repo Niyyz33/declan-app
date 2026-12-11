@@ -1,4 +1,4 @@
-// Which broken-phone listings are worth a buzz. Pure logic so it can be tested; supabase/functions/deals/build-lib.sh copies it into the edge function.
+// Which listings are broken phones (all buzz) and which of those are worth a message first (hot). Pure logic so it can be tested; supabase/functions/deals/build-lib.sh copies it into the edge function.
 // Ethan (11 Dec 2026): alert only for broken phones, Brisbane and Townsville. The scraper flags every damaged listing, about 10 a day, mostly overpriced.
 // A listing is "hot" when it is a broken iPhone 12 or newer, not locked, with a known buyer value (Eric's price, else Ben's), and the asking price is at most
 // RATIO x that value (he messages listings up to about 1.5x, because his opener is a low offer). Everything else is still stored and shown, just silently.
@@ -10,13 +10,26 @@
     return null;
   }
   function value(d) { var v = d.eric_price != null ? Number(d.eric_price) : d.ben_price != null ? Number(d.ben_price) : null; return v != null && isFinite(v) && v > 0 ? v : null; }
+  function faultsOf(d) { return Array.isArray(d && d.faults) ? d.faults.map(String) : []; }
+  function inArea(d) { var city = String((d && d.city) || '').toLowerCase(); return city === 'brisbane' || city === 'townsville'; }
+  function isLocked(d) { return faultsOf(d).some(function (f) { return /activation|icloud/i.test(f); }); }
+  // Ethan (11 Dec evening): every broken phone in Brisbane and Townsville is a broken phone, including near misses the scraper filed under another kind.
+  // Broken = the scraper said damaged, or the listing names a real fault (battery alone does not count).
+  function isBroken(d) {
+    if (!d || !inArea(d)) return false;
+    if (d.kind === 'damaged') return true;
+    return faultsOf(d).some(function (f) { return !/battery/i.test(f) && !/^(unclear|minor cosmetic)/i.test(f); });
+  }
+  // every broken phone buzzes, except locked ones (cannot be resold) and junk under $40
+  function isBuzz(d) {
+    if (!isBroken(d) || isLocked(d)) return false;
+    var ask = d.asking != null ? Number(d.asking) : null; return !(ask != null && isFinite(ask) && ask < 40);
+  }
   function isHot(d, ratio) {
-    if (!d || d.kind !== 'damaged') return false;
-    var city = String(d.city || '').toLowerCase(); if (city !== 'brisbane' && city !== 'townsville') return false;
-    var n = modelNumber(d.model); if (n === null || n < 12) return false;
+    if (!isBroken(d) || isLocked(d)) return false;
+    var n = modelNumber(d.model); if (n === null || n < 11) return false;
     var ask = d.asking != null ? Number(d.asking) : null; if (ask == null || !isFinite(ask) || ask < 50) return false;
-    var faults = Array.isArray(d.faults) ? d.faults.map(String) : [];
-    if (faults.some(function (f) { return /activation|icloud/i.test(f); })) return false;
+    var faults = faultsOf(d);
     if (faults.length && faults.every(function (f) { return /^(unclear|minor cosmetic)/i.test(f); })) return false;
     var v = value(d); if (v === null) return false;
     return ask <= v * (ratio || RATIO);
@@ -26,6 +39,6 @@
     if (d && d.suggested_offer != null && isFinite(Number(d.suggested_offer))) return Number(d.suggested_offer);
     var m = /\$\s?(\d[\d,]*)/.exec((d && d.message) || ''); return m ? parseInt(m[1].replace(/,/g, ''), 10) : null;
   }
-  var api = { RATIO: RATIO, isHot: isHot, value: value, offerOf: offerOf, modelNumber: modelNumber };
+  var api = { RATIO: RATIO, isHot: isHot, isBroken: isBroken, isBuzz: isBuzz, isLocked: isLocked, value: value, offerOf: offerOf, modelNumber: modelNumber };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DealsRule = api;
 })(typeof window !== 'undefined' ? window : this);

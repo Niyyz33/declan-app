@@ -1,5 +1,5 @@
 // iPhone deals from the Pi scraper -> HQ. POST {action:"ingest", ...deal} with header x-deals-key.
-// Stores the deal (once per listing_id), buzzes Ethan's phone ONLY for broken phones that are worth a message (DealsRule.isHot), and re-buzzes if the seller drops the price.
+// Stores the deal (once per listing_id), buzzes Ethan's phone for EVERY broken phone in Brisbane and Townsville (DealsRule.isBuzz); the worth-a-message ones (DealsRule.isHot) get a fire, and re-buzzes if the seller drops the price.
 // Every other kind (deal / near / check / review) and every junk broken listing is stored silently.
 // Deploy with: supabase functions deploy deals --remote=udkbhgzmmnrwmadqakia --no-verify-jwt --use-api --yes
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -52,8 +52,8 @@ Deno.serve(async (req: Request) => {
     if (error) return json({ error: error.message }, 500);
   } else return json({ ok: true, new: false });
 
-  // only worth-it broken phones buzz; the rest are stored silently (visible in the app)
-  if (!row.hot) return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed: 0, hot: false });
+  // every broken phone in Brisbane and Townsville buzzes (locked and junk excluded); other kinds are stored silently
+  if (!DealsRule.isBuzz(row)) return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed: 0, hot: false });
   // muted? (Ethan can switch alerts off in the Deals screen; deals still arrive silently)
   const { data: mute } = await db.from('owner_settings').select('value').eq('key', 'deals_alerts').maybeSingle();
   if (mute && mute.value === 'off') return json({ ok: true, new: event === 'new', pushed: 0, muted: true });
@@ -71,7 +71,7 @@ Deno.serve(async (req: Request) => {
     const offer = DealsRule.offerOf(row); if (offer != null) bits.push(`offer ${money(offer)}`);
     if (faults.length) bits.push(faults.slice(0, 3).join(', '));
     const payload = JSON.stringify({
-      title: `${EMOJI[row.kind]} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
+      title: `${row.hot ? '🔥' : '🔧'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
       body: bits.filter(Boolean).join(' · ') || 'Broken phone',
       url: './?go=deals&l=' + encodeURIComponent(id), tag: 'deal-' + id + (event === 'drop' ? '-drop' : ''),
     });

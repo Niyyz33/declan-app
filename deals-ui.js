@@ -23,7 +23,7 @@
 
   // one full card. opts.message is the current opening text (so the offer stepper survives a redraw).
   function card(d, h, hotFlag) {
-    var n = numbers(d), faults = faultsOf(d), k = KIND[d.kind] || KIND.deal, hot = hotFlag !== undefined ? hotFlag : !!d.hot, broken = d.kind === 'damaged';
+    var n = numbers(d), faults = faultsOf(d), k = KIND[d.kind] || KIND.deal, hot = hotFlag !== undefined ? hotFlag : !!d.hot, broken = R.isBroken(d);
     var o = '<div class="dc' + (hot ? ' hot' : '') + (d.status !== 'new' ? ' done' : '') + '" id="dl-' + h.esc(d.listing_id) + '">';
     o += '<div class="dc-top">' + photo(d, h, 84) + '<div class="dc-main">' +
       '<div class="dc-tags">' + (hot ? '<span class="dc-hot">🔥 Worth a message</span>' : '<span class="dc-kind">' + k[0] + ' ' + k[1] + '</span>') +
@@ -60,16 +60,19 @@
     }
 
     var id = h.esc(d.listing_id);
+    var btn = function (st, label, cls) { return '<button type="button" class="' + (cls || 'secondary') + ' small" data-ds="' + id + '|' + st + '">' + label + '</button>'; };
     if (d.status === 'new') {
       o += '<button type="button" class="dc-go" data-dgo="' + id + '">💬 Copy opener and open listing</button>' +
-        '<div class="dc-row"><button type="button" class="secondary small" data-ds="' + id + '|messaged">✓ Sent</button><button type="button" class="secondary small" data-ds="' + id + '|skipped">Skip</button><button type="button" class="secondary small" data-ds="' + id + '|gone">Gone</button></div>';
-    } else if (d.status === 'messaged') {
-      o += '<a class="btnlink" href="' + h.esc(d.url) + '" target="_blank" rel="noopener">Open the chat on Facebook</a>' +
-        '<div class="dc-row"><button type="button" class="small" data-ds="' + id + '|bought">Bought it</button><button type="button" class="secondary small" data-ds="' + id + '|skipped">No luck</button><button type="button" class="secondary small" data-ds="' + id + '|gone">Gone</button></div>';
+        '<div class="dc-row">' + btn('messaged', '✓ I sent it') + btn('skipped', 'Skip') + btn('gone', 'Gone') + '</div>';
+    } else if (d.status === 'messaged' || d.status === 'replied' || d.status === 'booked') {
+      var step = { messaged: 'Sent ' + h.ago(d.messaged_at || d.status_at), replied: 'They replied', booked: 'Meetup booked' }[d.status];
+      o += '<div class="dc-prog"><b>' + step + '</b></div><a class="btnlink" href="' + h.esc(d.url) + '" target="_blank" rel="noopener">Open the chat on Facebook</a><div class="dc-row">' +
+        (d.status === 'messaged' ? btn('replied', 'They replied', '') + btn('skipped', 'No reply') : d.status === 'replied' ? btn('booked', 'Meetup booked', '') + btn('skipped', 'No luck') : btn('bought', 'Bought it', '') + btn('skipped', 'No luck')) +
+        btn('gone', 'Gone') + '</div>';
     } else {
-      o += '<div class="muted" style="margin-top:8px">' + ({ bought: 'Bought', skipped: 'Skipped', gone: 'Gone or sold' }[d.status] || h.esc(d.status)) + '</div><div class="dc-row"><button type="button" class="secondary small" data-ds="' + id + '|new">Put back in New</button></div>';
+      o += '<div class="muted" style="margin-top:8px">' + ({ bought: 'Bought', skipped: 'Skipped', gone: 'Gone or sold' }[d.status] || h.esc(d.status)) + '</div><div class="dc-row">' + btn('new', 'Put back in New') + '</div>';
     }
-    if (d.status === 'new' || d.status === 'messaged') o += '<div class="dc-row"><button type="button" class="secondary small" data-dremind="' + id + '">⏰ Remind me in 1 hr</button></div>';
+    if (d.status !== 'bought' && d.status !== 'gone' && d.status !== 'skipped') o += '<div class="dc-row"><button type="button" class="secondary small" data-dremind="' + id + '">⏰ Remind me in 1 hr</button></div>';
     o += '<input class="dc-notein" data-dnote="' + id + '" autocomplete="off" placeholder="Note (e.g. meet 5pm)" value="' + h.esc(d.notes || '') + '">';
     return o + '</div>';
   }
