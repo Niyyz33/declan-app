@@ -117,19 +117,21 @@ Deno.serve(async (req: Request) => {
   const ratio = ratioRow && isFinite(Number(ratioRow.value)) && Number(ratioRow.value) > 0 ? Number(ratioRow.value) : undefined; // Ethan can loosen or tighten the 1.6x rule
   row.hot = DealsRule.isHot(row, ratio);
 
-  // Phone shops are not who Ethan buys from (they hold firm on price): a blocked seller, shop words in the listing, or a seller with 3+ listings of 2+ different models in a week is stored silently and hidden.
+  // Phone shops are not who Ethan buys from (they hold firm on price). Only a seller Ethan blocked is stored silently and hidden. Shop wording or 3+ listings of 2+ models in a week only adds a "Maybe a phone shop" note to the card, and it still buzzes.
   let shopWhy: string | null = null;
   const { data: blk } = await db.from('owner_settings').select('value').eq('key', 'deals_blocked_sellers').maybeSingle();
   const blocked: string[] = (() => { try { return JSON.parse(blk?.value ?? '[]'); } catch { return []; } })();
   const nm = String(row.seller_name ?? '').trim().toLowerCase();
+  let maybeShop: string | null = null; // only a hint on the card: wrongly hiding a real seller costs money, so guesses never hide anything
   if (nm && blocked.some((x) => String(x).trim().toLowerCase() === nm)) shopWhy = 'blocked seller';
-  else if (/\bwarranty\b|\bBH\b|tax invoice|\bABN\b|\bshop\b|\bwe (sell|offer|buy)\b|\bour store\b/i.test(`${row.title ?? ''} ${row.description ?? ''}`)) shopWhy = 'shop wording (warranty / BH / invoice)';
+  else if (/\bwarranty\b|\bBH\b|tax invoice|\bABN\b|\bshop\b|\bwe (sell|offer|buy)\b|\bour store\b/i.test(`${row.title ?? ''} ${row.description ?? ''}`)) maybeShop = 'shop wording (warranty / BH / invoice)';
   else if (nm) {
     const { data: mine } = await db.from('deals').select('model').eq('seller_name', row.seller_name).gte('found_at', new Date(Date.now() - 7 * 86400000).toISOString());
     const models = new Set([...(mine ?? []).map((x: { model: string | null }) => x.model ?? ''), row.model ?? '']);
-    if ((mine ?? []).length + 1 >= 3 && models.size >= 2) shopWhy = 'sells many phones (3+ listings in a week)';
+    if ((mine ?? []).length + 1 >= 3 && models.size >= 2) maybeShop = 'sells many phones (3+ listings in a week)';
   }
 
+  if (maybeShop) row.note = [row.note, 'Maybe a phone shop: ' + maybeShop].filter(Boolean).join(' | ');
   const { data: existing } = await db.from('deals').select('listing_id,asking,status,availability').eq('listing_id', id).maybeSingle();
   let event: 'new' | 'drop' | 'back' | 'same' = 'new';
   if (!existing) {
