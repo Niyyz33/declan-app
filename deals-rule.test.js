@@ -25,4 +25,8 @@ assert.strictEqual(R.isHot({ kind: 'damaged', city: 'Brisbane', model: 'iPhone A
 assert.strictEqual(R.offerOf({ message: 'Hey Ashley! can pick up for $70 😁 Does that work?' }), 70);
 assert.strictEqual(R.offerOf({ message: 'x $1,200 y', suggested_offer: 250 }), 250);
 assert.strictEqual(R.offerOf({ message: 'no number' }), null);
+assert.strictEqual(R.isBuzz(Object.assign({}, base, { faults: ["Won't turn on"] })), false, 'dead phones never buzz');
+assert.strictEqual(R.isBuzz(Object.assign({}, base, { faults: ['Dead (will not boot)'] })), false);
+assert.strictEqual(R.isBuzz(Object.assign({}, base, { faults: ['Cracked back', 'Turns on fine'] })), true, 'a phone that turns on still buzzes');
+assert.strictEqual(R.isBroken(Object.assign({}, base, { faults: ["Won't turn on"] })), true, 'still listed, just silent');
 console.log('deals-rule tests passed');

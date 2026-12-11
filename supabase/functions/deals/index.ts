@@ -70,6 +70,23 @@ Deno.serve(async (req: Request) => {
     if (av === 'available' && (cur.availability === 'pending') && cur.status === 'new' && DealsRule.isBuzz(cur)) pushed = (await buzz(db2, cur, 'back', null)).pushed;
     return json({ ok: true, availability: av, pushed });
   }
+  if (b.action === 'requote') {
+    // the scraper re-priced a listing HQ already holds (new Eric table, better reading of the description): update the numbers and the opener, never buzz
+    const lid = str(b.listing_id, 120); if (!lid) return json({ error: 'listing_id required' }, 400);
+    const db3 = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const { data: cur } = await db3.from('deals').select('*').eq('listing_id', lid).maybeSingle();
+    if (!cur) return json({ ok: true, known: false });
+    const patch: Record<string, unknown> = {};
+    const has = (k: string) => Object.prototype.hasOwnProperty.call(b, k);
+    for (const k of ['eric_price', 'ben_price', 'suggested_offer', 'asking', 'storage_gb', 'max_buy', 'spread']) if (has(k)) patch[k] = num(b[k]);
+    for (const [k, n] of [['message', 1200], ['note', 300], ['model', 80], ['description', 1500], ['listed_text', 120], ['title', 300]] as [string, number][]) if (has(k)) patch[k] = str(b[k], n);
+    if (has('faults')) patch.faults = Array.isArray(b.faults) ? b.faults.map((f) => String(f).slice(0, 80)).slice(0, 12) : [];
+    if (has('kind') && KINDS.includes(String(b.kind))) patch.kind = String(b.kind);
+    patch.hot = DealsRule.isHot({ ...cur, ...patch }, undefined);
+    const { error } = await db3.from('deals').update(patch).eq('listing_id', lid);
+    if (error) return json({ error: error.message }, 500);
+    return json({ ok: true, requoted: true });
+  }
   if (b.action !== 'ingest') return json({ error: 'unknown action' }, 400);
   const id = str(b.listing_id, 120), url = String(b.url ?? '');
   if (!id || !/^https:\/\//.test(url)) return json({ error: 'listing_id and an https url are required' }, 400);

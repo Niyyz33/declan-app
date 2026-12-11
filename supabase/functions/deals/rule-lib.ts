@@ -16,6 +16,8 @@ const window = {};
   function faultsOf(d) { return Array.isArray(d && d.faults) ? d.faults.map(String) : []; }
   function inArea(d) { var city = String((d && d.city) || '').toLowerCase(); return city === 'brisbane' || city === 'townsville'; }
   function isLocked(d) { return faultsOf(d).some(function (f) { return /activation|icloud/i.test(f); }); }
+  // Ethan (11 Dec night): he never buys a phone that will not turn on (cannot check the factory reset over Marketplace), so those never buzz
+  function isDead(d) { return faultsOf(d).some(function (f) { return /won'?t (turn|power|boot|switch) ?on|doesn'?t (turn|power|boot|switch) ?on|not (turning|powering) on|no power|dead|boot ?loop|won'?t start|wont turn on/i.test(f); }); }
   // Ethan (11 Dec evening): every broken phone in Brisbane and Townsville is a broken phone, including near misses the scraper filed under another kind.
   // Broken = the scraper said damaged, or the listing names a real fault (battery alone does not count).
   function isBroken(d) {
@@ -25,11 +27,11 @@ const window = {};
   }
   // every broken phone buzzes, except locked ones (cannot be resold) and junk under $40
   function isBuzz(d) {
-    if (!isBroken(d) || isLocked(d)) return false;
+    if (!isBroken(d) || isLocked(d) || isDead(d)) return false;
     var ask = d.asking != null ? Number(d.asking) : null; return !(ask != null && isFinite(ask) && ask < 40);
   }
   function isHot(d, ratio) {
-    if (!isBroken(d) || isLocked(d)) return false;
+    if (!isBroken(d) || isLocked(d) || isDead(d)) return false;
     var n = modelNumber(d.model); if (n === null || n < 11) return false;
     var ask = d.asking != null ? Number(d.asking) : null; if (ask == null || !isFinite(ask) || ask < 50) return false;
     var faults = faultsOf(d);
@@ -42,7 +44,7 @@ const window = {};
     if (d && d.suggested_offer != null && isFinite(Number(d.suggested_offer))) return Number(d.suggested_offer);
     var m = /\$\s?(\d[\d,]*)/.exec((d && d.message) || ''); return m ? parseInt(m[1].replace(/,/g, ''), 10) : null;
   }
-  var api = { RATIO: RATIO, isHot: isHot, isBroken: isBroken, isBuzz: isBuzz, isLocked: isLocked, value: value, offerOf: offerOf, modelNumber: modelNumber };
+  var api = { RATIO: RATIO, isHot: isHot, isBroken: isBroken, isBuzz: isBuzz, isDead: isDead, isLocked: isLocked, value: value, offerOf: offerOf, modelNumber: modelNumber };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DealsRule = api;
 })(typeof window !== 'undefined' ? window : this);
 export const DealsRule = window.DealsRule;
