@@ -18,7 +18,7 @@
   }
 
   // what Declan is paid to collect a phone that Ethan agreed: $40 if the seller is under a 20 minute drive from him, $50 if further
-  function pickupFee(d) { return d.drive_min != null && Number(d.drive_min) < 20 ? 40 : 50; }
+  function pickupFee(d) { return R.pickupFee(d); }
 
   function photo(d, h, size) {
     var ok = d.image_url && /^https:\/\//.test(d.image_url);
@@ -78,7 +78,8 @@
       if ((d.status === 'messaged' || d.status === 'replied' || d.status === 'booked')) o += '<div class="dc-gap">Asked <b>' + h.money(n.ask) + '</b> · ' + n.who + ' <b>~' + h.money(n.value) + '</b> · your offer <b>' + (n.offer != null ? h.money(n.offer) : '?') + '</b></div>';
       else {
       o += '<div class="dc-nums"><div><span>Asking</span><b>' + h.money(n.ask) + '</b></div><div><span>' + n.who + ' pays</span><b>~' + h.money(n.value) + '</b></div><div><span>Your offer</span><b>' + (n.offer != null ? h.money(n.offer) : '?') + '</b></div></div>';
-      var line = n.left != null ? 'At your offer you make about <b class="' + (n.left >= 50 ? 'ok' : 'dc-over') + '">' + h.money(n.left) + '</b>' : '';
+      var tvFee = R.isTownsville(d) ? pickupFee(d) : 0, netLeft = n.left != null ? n.left - tvFee : null;
+      var line = n.left != null ? 'At your offer you make about <b class="' + (netLeft >= 50 ? 'ok' : 'dc-over') + '">' + h.money(netLeft) + '</b>' + (tvFee ? ' after Declan\'s $' + tvFee + ' fee' : '') : '';
       if (n.gap != null && n.gap > 0) line += (line ? ' · ' : '') + '<span class="muted">seller wants ' + h.money(n.gap) + ' over ' + n.who + '</span>';
       if (line) o += '<div class="dc-gap">' + line + '</div>';
       }

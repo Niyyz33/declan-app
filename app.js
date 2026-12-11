@@ -2198,10 +2198,11 @@
         var tv = /townsville/i.test(d.city || ''), faults = (Array.isArray(d.faults) ? d.faults : []).filter(function (f) { return !/battery health flagged/i.test(f); }).join(', ');
         window.__bookFor = null;
         if (tv) { var dp = partnerOptions().filter(function (p) { return /townsville/i.test((p.price_city || '') + ' ' + (p.city_name || '')); })[0]; if (dp) { viewing = dp.id; save('viewing', viewing); } } else window.__bookFor = 'me';
-        // a Townsville phone: Ethan did the messaging and agreed the price, the partner just collects it like a normal sale
-        window.__bookPrefill = { sn: d.seller_name || '', sx: tv
-          ? 'Ethan agreed this price on Facebook: $' + (d.suggested_offer || '?') + (faults ? ' for: ' + faults : '') + '. Pay the agreed price. Only take money off for faults that are NOT listed here.' + (d.drive_min != null ? ' Your pickup fee for this one: $' + window.DealsUI.pickupFee(d) + '.' : '') + ' ' + d.url
-          : 'Facebook: ' + dealName(d) + (d.suggested_offer ? ', offered $' + d.suggested_offer : '') + '. ' + d.url };
+        var offer = d.suggested_offer ? Number(d.suggested_offer) : null;
+        // the quote on the booking is the most Declan may pay, so his Log screen lets him enter the agreed price (and he can pay less)
+        window.__bookPrefill = { sn: d.seller_name || '', phone: { model: (d.model || '') + (d.storage_gb ? ' ' + d.storage_gb + 'GB' : ''), issues: faults, quoted_min_cents: offer ? offer * 100 : null, quoted_max_cents: offer ? offer * 100 : null },
+          sx: tv ? 'Ethan agreed up to $' + (offer || '?') + ' on Facebook' + (faults ? ' for: ' + faults : '') + '. Pay less if you can: get it as cheap as you can and take money off for anything wrong. Never pay more than $' + (offer || '?') + '. The main thing is to get the phone.' + (d.drive_min != null ? ' Your pickup fee for this one: $' + window.DealsUI.pickupFee(d) + '.' : '') + ' ' + d.url
+            : 'Facebook: ' + dealName(d) + (offer ? ', offered $' + offer : '') + '. ' + d.url };
         go('obook');
       };
     });
@@ -2406,7 +2407,7 @@
       (!m && bookOptions().length > 1 ? '<label>Booking for</label><select id="sp">' + bookOptions().map(function (p) { return '<option value="' + p.id + '"' + (who && who.id === p.id ? ' selected' : '') + '>' + esc(bookName(p)) + (p.role !== 'owner' && p.city_name ? ' · ' + esc(p.city_name) : '') + '</option>'; }).join('') + '</select>' : '') +
       '<label>Seller’s name</label><input id="sn" autocomplete="off" value="' + esc(m ? m.seller_name : '') + '">' +
       '<label>Seller’s phone number (needed to book)</label><input id="sc" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 0412 345 678" value="' + esc(m ? m.seller_contact || '' : '') + '"><div class="hint">The partner gets this on their meetup card so they can message the seller. A meetup can’t be booked without it.</div>' +
-      '<div id="pblocks">' + (m ? (phonesOf(m) || [m]) : [null]).map(phoneBlock).join('') + '</div>' +
+      '<div id="pblocks">' + (m ? (phonesOf(m) || [m]) : [window.__bookPrefill && window.__bookPrefill.phone && window.__bookPrefill.phone.model ? window.__bookPrefill.phone : null]).map(phoneBlock).join('') + '</div>' +
       '<button type="button" class="secondary" id="addphone" style="margin-top:10px">＋ Add another phone</button>' +
       '<label id="swlabel">' + esc(whenLabel(who)) + '</label><input id="sw" type="datetime-local" value="' + (m ? toZonedInput(m.starts_at, tz) : '') + '"><div class="hint" id="avh"></div>' +
       '<label>Where are they meeting?</label><input id="sl" autocomplete="off" placeholder="e.g. Stockland Aitkenvale, food court" value="' + esc(m ? m.location || '' : '') + '">' +

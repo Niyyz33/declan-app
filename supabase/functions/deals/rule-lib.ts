@@ -26,10 +26,16 @@ const window = {};
     if (d.kind === 'damaged') return true;
     return faultsOf(d).some(function (f) { return !/battery/i.test(f) && !/^(unclear|minor cosmetic)/i.test(f); });
   }
+  // Declan collects Townsville phones that Ethan agreed: $40 if the seller is under a 20 minute drive from him, $50 if further (or unknown)
+  function pickupFee(d) { return d && d.drive_min != null && Number(d.drive_min) < 20 ? 40 : 50; }
+  var TSV_MIN_NET = 50; // after Declan's fee, a Townsville phone still has to leave Ethan at least this much at his offer
+  function isTownsville(d) { return String((d && d.city) || '').toLowerCase() === 'townsville'; }
   // every broken phone buzzes, except locked ones (cannot be resold) and junk under $40
   function isBuzz(d) {
     if (!isBroken(d) || isLocked(d) || isDead(d)) return false;
-    var ask = d.asking != null ? Number(d.asking) : null; return !(ask != null && isFinite(ask) && ask < 40);
+    var ask = d.asking != null ? Number(d.asking) : null; if (ask != null && isFinite(ask) && ask < 40) return false;
+    if (isTownsville(d)) { var off = offerOf(d), v = value(d); if (off != null && v != null && v - off - pickupFee(d) < TSV_MIN_NET) return false; }
+    return true;
   }
   function isHot(d, ratio) {
     if (!isBroken(d) || isLocked(d) || isDead(d)) return false;
@@ -45,7 +51,7 @@ const window = {};
     if (d && d.suggested_offer != null && isFinite(Number(d.suggested_offer))) return Number(d.suggested_offer);
     var m = /\$\s?(\d[\d,]*)/.exec((d && d.message) || ''); return m ? parseInt(m[1].replace(/,/g, ''), 10) : null;
   }
-  var api = { RATIO: RATIO, isHot: isHot, isBroken: isBroken, isBuzz: isBuzz, isDead: isDead, isLocked: isLocked, value: value, offerOf: offerOf, modelNumber: modelNumber };
+  var api = { RATIO: RATIO, isHot: isHot, isBroken: isBroken, isBuzz: isBuzz, isDead: isDead, pickupFee: pickupFee, isTownsville: isTownsville, isLocked: isLocked, value: value, offerOf: offerOf, modelNumber: modelNumber };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DealsRule = api;
 })(typeof window !== 'undefined' ? window : this);
 export const DealsRule = window.DealsRule;
