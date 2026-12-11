@@ -48,6 +48,15 @@ export async function driveFromHome(db: any, suburb: string | null): Promise<{ k
   if (!suburb) return null;
   const { data: home } = await db.from('owner_settings').select('value').eq('key', 'home_suburb').maybeSingle();
   if (!home?.value) return null;
+  // the ready-made list (every Greater Brisbane suburb, worked out once from the home suburb) answers without calling any outside service
+  const { data: base } = await db.from('owner_settings').select('value').eq('key', 'drive_cache_home').maybeSingle();
+  if (base?.value && String(base.value).toLowerCase() === clean(String(home.value)).toLowerCase()) {
+    const nm = clean(suburb).toLowerCase();
+    for (const key of [nm, nm.replace(/\s+/g, '')]) {
+      const { data: c } = await db.from('suburb_cache').select('drive_km,drive_min').eq('name', key).maybeSingle();
+      if (c && c.drive_km != null) return { km: Number(c.drive_km), min: Number(c.drive_min) };
+    }
+  }
   const a = await centre(db, String(home.value)), b = await centre(db, suburb);
   if (!a || !b) return null;
   try {

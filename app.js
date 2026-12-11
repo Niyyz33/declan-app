@@ -2193,7 +2193,17 @@
       setDeal(x[0], patch, ['messaged', 'replied', 'booked'].indexOf(x[1]) > -1);
     }; });
     all('[data-dbook]', root).forEach(function (b) {
-      b.onclick = function () { var d = find(b.getAttribute('data-dbook')); if (!d) return; window.__bookFor = 'me'; window.__bookPrefill = { sn: d.seller_name || '', sx: 'Facebook: ' + dealName(d) + (d.suggested_offer ? ', offered $' + d.suggested_offer : '') + '. ' + d.url }; go('obook'); };
+      b.onclick = function () {
+        var d = find(b.getAttribute('data-dbook')); if (!d) return;
+        var tv = /townsville/i.test(d.city || ''), faults = (Array.isArray(d.faults) ? d.faults : []).filter(function (f) { return !/battery health flagged/i.test(f); }).join(', ');
+        window.__bookFor = null;
+        if (tv) { var dp = partnerOptions().filter(function (p) { return /townsville/i.test((p.price_city || '') + ' ' + (p.city_name || '')); })[0]; if (dp) { viewing = dp.id; save('viewing', viewing); } } else window.__bookFor = 'me';
+        // a Townsville phone: Ethan did the messaging and agreed the price, the partner just collects it like a normal sale
+        window.__bookPrefill = { sn: d.seller_name || '', sx: tv
+          ? 'Ethan agreed this price on Facebook: $' + (d.suggested_offer || '?') + (faults ? ' for: ' + faults : '') + '. Pay the agreed price. Only take money off for faults that are NOT listed here. ' + d.url
+          : 'Facebook: ' + dealName(d) + (d.suggested_offer ? ', offered $' + d.suggested_offer : '') + '. ' + d.url };
+        go('obook');
+      };
     });
     all('[data-dfollow]', root).forEach(function (b) {
       var taps = 0;
