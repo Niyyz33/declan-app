@@ -11,6 +11,13 @@ const nearBne = (p: { lat: number; lng: number }) => isFinite(p.lat) && isFinite
 
 async function centre(db: any, suburb: string): Promise<{ lat: number; lng: number } | null> {
   const name = clean(suburb).toLowerCase(); if (!name || name.length > 50) return null;
+  // sellers split joined names ("Sunny Bank" for Sunnybank): if the spaced name is unknown, try it joined
+  const first = await centreOf(db, name);
+  if (!first && name.includes(' ')) return await centreOf(db, name.replace(/\s+/g, ''));
+  return first;
+}
+
+async function centreOf(db: any, name: string): Promise<{ lat: number; lng: number } | null> {
   const { data: hit } = await db.from('suburb_cache').select('lat,lng').eq('name', name).maybeSingle();
   if (hit && hit.lat != null) return { lat: hit.lat, lng: hit.lng };
   if (hit) return null; // looked up before and not found
