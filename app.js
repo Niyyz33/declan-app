@@ -2455,6 +2455,14 @@
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { if (pendingReload && !midForm()) location.reload(); return; }
       resumedAt = Date.now(); syncQueue(); refreshPhones();
+      // A phone keeps the app frozen in memory, so reopening it shows the OLD version for a moment and then reloads into the new one (the "glitch"). Check for a new version the instant the app comes back, and if there is one cover the old screen and reload straight away.
+      fetch('config.js', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+        var m = /APP_VERSION\s*:\s*['"]([^'"]+)['"]/.exec(t || '');
+        if (m && m[1] && m[1] !== VERSION && !midForm() && !document.hidden) {
+          var cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;font:600 16px -apple-system,system-ui,sans-serif;color:#9aa6b8;background:' + getComputedStyle(document.body).backgroundColor;
+          cover.textContent = 'Updating…'; document.body.appendChild(cover); setTimeout(function () { location.reload(); }, 150);
+        }
+      }).catch(function () {});
       if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update(); }).catch(function () {});
     });
     try { sb.rpc('seen_version', { p_version: VERSION }).then(function () {}, function () {}); } catch (e) { /* offline */ }
