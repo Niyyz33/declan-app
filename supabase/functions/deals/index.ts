@@ -70,6 +70,14 @@ Deno.serve(async (req: Request) => {
     if (av === 'available' && (cur.availability === 'pending') && cur.status === 'new' && DealsRule.isBuzz(cur)) pushed = (await buzz(db2, cur, 'back', null)).pushed;
     return json({ ok: true, availability: av, pushed });
   }
+  if (b.action === 'open_listings') {
+    // for the scraper's availability rechecks: listings Ethan has not handled yet (status new) from the last N hours, and every pending one
+    const hrs = Math.min(Math.max(Number(b.hours) || 3, 1), 72);
+    const db4 = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const since = new Date(Date.now() - hrs * 3600000).toISOString();
+    const { data: rows } = await db4.from('deals').select('listing_id,url,city,found_at,status,availability,asking').or(`and(status.eq.new,found_at.gte.${since}),availability.eq.pending`).order('found_at', { ascending: false }).limit(300);
+    return json({ ok: true, listings: rows ?? [] });
+  }
   if (b.action === 'requote') {
     // the scraper re-priced a listing HQ already holds (new Eric table, better reading of the description): update the numbers and the opener, never buzz
     const lid = str(b.listing_id, 120); if (!lid) return json({ error: 'listing_id required' }, 400);
