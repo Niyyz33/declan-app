@@ -2117,15 +2117,15 @@
     var d = Math.round(h / 24); return d + (d === 1 ? ' day ago' : ' days ago');
   }
   var DH = { esc: esc, money: dealMoney, ago: dealAgo };
-  // a deal nobody touched for 3 days is old news: it moves out of the lists so they only show what is still worth a message
-  function dealStale(d) { return Date.now() - new Date(d.found_at).getTime() > 72 * 3600000; }
+  // a deal nobody touched for a day is probably sold: it moves out of the lists so they only show what is still worth a message
+  function dealStale(d) { return Date.now() - new Date(d.found_at).getTime() > 24 * 3600000; }
   function dealBroken(d) { return window.DealsRule ? window.DealsRule.isBroken(d) : d.kind === 'damaged'; }
   function dealHot(d) { return d.hot === true || (d.hot === undefined && window.DealsRule && window.DealsRule.isHot(d)); }
   function dealActive(d) { return d.status === 'messaged' || d.status === 'replied' || d.status === 'booked'; }
   function dealFresh(d) { return d.status === 'new' && !dealStale(d) && !d.availability; }
   // the card at the top of Today: the broken phones worth a message, right there
   function dealsCard() {
-    var fresh = deals.filter(function (d) { return dealBroken(d) && d.status === 'new' && !d.availability && Date.now() - new Date(d.found_at).getTime() < 36 * 3600000; })
+    var fresh = deals.filter(function (d) { return dealBroken(d) && d.status === 'new' && !d.availability && Date.now() - new Date(d.found_at).getTime() < 12 * 3600000; })
       .sort(function (a, b) { return (dealHot(b) ? 1 : 0) - (dealHot(a) ? 1 : 0) || new Date(b.found_at) - new Date(a.found_at); });
     var nHot = fresh.filter(dealHot).length;
     var last = deals.filter(dealBroken).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); })[0];

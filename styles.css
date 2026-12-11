@@ -295,3 +295,4 @@ textarea { resize:none; }
 .dc-fn{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0 6px;text-align:center;font-size:12px}
 .dc-fn span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 .dc-fn b{font-size:20px;line-height:1.2}
+.dc-old{font-size:12px;font-weight:700;color:var(--amber);white-space:nowrap}
