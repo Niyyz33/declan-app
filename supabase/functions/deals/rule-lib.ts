@@ -44,6 +44,7 @@ const window = {};
     var faults = faultsOf(d);
     if (faults.length && faults.every(function (f) { return /^(unclear|minor cosmetic)/i.test(f); })) return false;
     var v = value(d); if (v === null) return false;
+    if (isTownsville(d)) { var off = offerOf(d); if (off != null && v - off - pickupFee(d) < TSV_MIN_NET) return false; } // not worth a message if Declan's fee eats the profit
     return ask <= v * (ratio || RATIO);
   }
   // the opening message's offer, e.g. "can pick up for $70" -> 70 (the scraper's own suggested_offer wins when it sends one)
