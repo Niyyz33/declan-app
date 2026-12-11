@@ -2137,10 +2137,17 @@
       (fresh.length > 3 ? '<div class="muted" style="margin-top:6px">+ ' + (fresh.length - 3) + ' more</div>' : '') + '<div class="muted" style="margin-top:8px">Tap to see them all ›</div></div>';
   }
   function dealName(d) { return [d.model || d.title || 'iPhone', d.storage_gb ? d.storage_gb + 'GB' : ''].filter(Boolean).join(' '); }
-  async function setDeal(id, patch) {
+  // inPlace: keep the card where it is (redrawn with its new buttons) instead of redrawing the whole list, so after "I sent it" the chase reminder buttons are right there
+  async function setDeal(id, patch, inPlace) {
     var d = deals.filter(function (x) { return x.listing_id === id; })[0]; if (!d) return;
     var old = {}; Object.keys(patch).forEach(function (k) { old[k] = d[k]; d[k] = patch[k]; });
-    save('deals', deals); go('odeals', undefined, true);
+    save('deals', deals);
+    var redraw = function () {
+      var el = document.getElementById('dl-' + id);
+      if (inPlace && el) { var tmp = document.createElement('div'); tmp.innerHTML = window.DealsUI.card(d, DH, dealHot(d)); var fresh = tmp.firstChild; el.parentNode.replaceChild(fresh, el); bindDealCard(fresh); }
+      else go('odeals', undefined, true);
+    };
+    redraw();
     var r = await sb.from('deals').update(patch).eq('listing_id', id);
     if (r.error) { Object.keys(old).forEach(function (k) { d[k] = old[k]; }); save('deals', deals); go('odeals', undefined, true); alert('Could not save that. Check your signal and try again.'); }
   }
@@ -2174,11 +2181,12 @@
     all('[data-ds]', root).forEach(function (b) { b.onclick = function () {
       var x = b.getAttribute('data-ds').split('|'), now = new Date().toISOString(), patch = { status: x[1], status_at: now };
       var col = { messaged: 'messaged_at', replied: 'replied_at', booked: 'booked_at', bought: 'bought_at' }[x[1]]; if (col) patch[col] = now;
-      setDeal(x[0], patch);
+      setDeal(x[0], patch, ['messaged', 'replied', 'booked'].indexOf(x[1]) > -1);
     }; });
     all('[data-dblock]', root).forEach(function (b) {
       b.onclick = async function () {
         var d = find(b.getAttribute('data-dblock')); if (!d || !d.seller_name) return;
+        if (!confirm('Never alert you for ' + d.seller_name + ' again, and hide all their listings?\n\nOnly do this for phone shops.')) return;
         var cur = (ownerData.settings || {}).deals_blocked_sellers, list = []; try { list = JSON.parse(cur || '[]'); } catch (e) { list = []; }
         if (list.indexOf(d.seller_name) < 0) list.push(d.seller_name);
         var r = await sb.from('owner_settings').upsert({ key: 'deals_blocked_sellers', value: JSON.stringify(list) }, { onConflict: 'key' });
@@ -2193,7 +2201,7 @@
         var x = b.getAttribute('data-dremind').split('|'), d = find(x[0]); if (!d) return;
         var at = new Date(); if (x[1] === '3h') at = new Date(Date.now() + 3 * 3600000); else { at.setDate(at.getDate() + (x[1] === '2d' ? 2 : 1)); at.setHours(9, 0, 0, 0); }
         var first = d.seller_name ? String(d.seller_name).split(' ')[0] : 'the seller';
-        var r = await sb.from('owner_reminders').insert({ remind_at: at.toISOString(), title: 'Chase ' + first + ' · ' + dealName(d), body: (d.notes ? d.notes + '. ' : '') + 'Check if ' + first + ' replied, or message them again.', url: './?go=deals&l=' + encodeURIComponent(d.listing_id) });
+        var r = await sb.from('owner_reminders').insert({ remind_at: at.toISOString(), title: 'Chase ' + first + ' · ' + dealName(d), body: (d.notes ? d.notes + '. ' : '') + 'Check if ' + first + ' replied, or message them again. ' + String(d.url || '').replace(/^https:\/\/(www\.)?/, ''), url: './?go=deals&l=' + encodeURIComponent(d.listing_id) });
         b.textContent = r.error ? 'Could not set it' : 'Reminder set ✓'; b.disabled = !r.error;
       };
     });
