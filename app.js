@@ -2192,6 +2192,9 @@
       var col = { messaged: 'messaged_at', replied: 'replied_at', booked: 'booked_at', bought: 'bought_at' }[x[1]]; if (col) patch[col] = now;
       setDeal(x[0], patch, ['messaged', 'replied', 'booked'].indexOf(x[1]) > -1);
     }; });
+    all('[data-dbook]', root).forEach(function (b) {
+      b.onclick = function () { var d = find(b.getAttribute('data-dbook')); if (!d) return; window.__bookFor = 'me'; window.__bookPrefill = { sn: d.seller_name || '', sx: 'Facebook: ' + dealName(d) + (d.suggested_offer ? ', offered $' + d.suggested_offer : '') + '. ' + d.url }; go('obook'); };
+    });
     all('[data-dfollow]', root).forEach(function (b) {
       var taps = 0;
       b.onclick = function () { var d = find(b.getAttribute('data-dfollow')); if (!d) return; copyText(window.DealsUI.followUp(d, taps++)); b.textContent = '✓ Copied. Tap again for a different one'; };
@@ -2399,6 +2402,7 @@
       '<label id="snlabel">Notes for ' + esc(who ? who.name : 'them') + ' (optional)</label><textarea id="sx" rows="2">' + esc(m ? m.notes || '' : '') + '</textarea>' +
       '<div class="err" id="err"></div></div><button id="save">' + (m ? 'Save changes' : 'Book it') + '</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>');
     $('cancel').onclick = function () { go('omeetups'); };
+    if (!m && window.__bookPrefill) { var pf = window.__bookPrefill; window.__bookPrefill = null; if ($('sn') && pf.sn) $('sn').value = pf.sn; if ($('sx') && pf.sx) $('sx').value = pf.sx; }
     bindPhoneBlocks();
     $('addphone').onclick = function () { $('pblocks').insertAdjacentHTML('beforeend', phoneBlock(null)); bindPhoneBlocks(); };
     // what the partner said about the day you're booking
