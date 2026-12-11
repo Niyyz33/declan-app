@@ -1473,7 +1473,11 @@
       '\n\nTotal I\'ve paid: ' + money(total) + '\n\nCan you send me the postage label please? I\'ll pack them in ' + (n >= 10 ? 'a medium' : 'a small') + ' box with bubble wrap and post them as soon as I\'ve got it.\n\nThanks!';
   }
   function smsHref(body) { var n = phoneForLinks(); return n ? smsTo(n, body) : '#'; }
-  function copyText(t) { try { if (navigator.clipboard) navigator.clipboard.writeText(t); } catch (e) { /* the message still opens in Messages */ } }
+  function copyText(t) {
+    var fallback = function () { try { var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length); document.execCommand('copy'); ta.remove(); } catch (e) { /* nothing more to try */ } };
+    fallback(); // runs inside the tap, which is when the phone allows copying
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).catch(function () {}); } catch (e) { /* already copied above */ }
+  }
   VIEWS.ship = function () {
     var ready = readyToShip(), sel = {}; ready.forEach(function (p) { sel[p.id] = true; });
     var batches = allBatches(), asked = null; // asked = the phones in the message he just opened, waiting for "I sent it"

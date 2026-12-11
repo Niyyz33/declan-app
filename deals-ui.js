@@ -118,7 +118,7 @@
         '<div class="dc-row">' + btn('messaged', '✓ I sent it') + btn('skipped', 'Skip') + btn('gone', 'Gone') + '</div>';
     } else if (d.status === 'messaged' || d.status === 'replied' || d.status === 'booked') {
       var step = { messaged: 'Sent ' + h.ago(d.messaged_at || d.status_at), replied: 'They replied', booked: 'Meetup booked' }[d.status];
-      o += '<div class="dc-prog"><b>' + step + '</b></div><a class="btnlink" href="' + h.esc(d.url) + '" target="_blank" rel="noopener">Open the chat on Facebook</a><div class="dc-row">' +
+      o += '<div class="dc-prog"><b>' + step + '</b></div><a class="btnlink" href="' + h.esc(d.url) + '" target="_blank" rel="noopener">Open the chat on Facebook</a><div class="dc-row"><button type="button" class="small" data-dbook="' + id + '">📅 Book the meetup</button></div><div class="dc-row">' +
         (d.status === 'messaged' ? btn('replied', 'They replied', '') + btn('skipped', 'No reply') : d.status === 'replied' ? btn('booked', 'Meetup booked', '') + btn('skipped', 'No luck') : btn('bought', 'Bought it', '') + btn('skipped', 'No luck')) +
         btn('gone', 'Gone') + '</div>';
     } else {
