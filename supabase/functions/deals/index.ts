@@ -70,6 +70,8 @@ Deno.serve(async (req: Request) => {
     bits.push(row.eric_price != null ? `Eric ~${money(row.eric_price)}` : row.ben_price != null ? `Ben ~${money(row.ben_price)}` : null);
     const offer = DealsRule.offerOf(row); if (offer != null) bits.push(`offer ${money(offer)}`);
     if (faults.length) bits.push(faults.slice(0, 3).join(', '));
+    // when the listing went up and when this buzz left the server, so a late buzz on the phone can be told apart from a late listing
+    bits.push((row.listed_text ? row.listed_text.replace(/^Listed /i, 'listed ') + ' · ' : '') + 'sent ' + new Date().toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit', hour12: true }).replace(' ', ''));
     const payload = JSON.stringify({
       title: `${row.hot ? '🔥' : '🔧'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
       body: bits.filter(Boolean).join(' · ') || 'Broken phone',
