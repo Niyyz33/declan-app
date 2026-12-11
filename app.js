@@ -2200,7 +2200,7 @@
         if (tv) { var dp = partnerOptions().filter(function (p) { return /townsville/i.test((p.price_city || '') + ' ' + (p.city_name || '')); })[0]; if (dp) { viewing = dp.id; save('viewing', viewing); } } else window.__bookFor = 'me';
         // a Townsville phone: Ethan did the messaging and agreed the price, the partner just collects it like a normal sale
         window.__bookPrefill = { sn: d.seller_name || '', sx: tv
-          ? 'Ethan agreed this price on Facebook: $' + (d.suggested_offer || '?') + (faults ? ' for: ' + faults : '') + '. Pay the agreed price. Only take money off for faults that are NOT listed here. ' + d.url
+          ? 'Ethan agreed this price on Facebook: $' + (d.suggested_offer || '?') + (faults ? ' for: ' + faults : '') + '. Pay the agreed price. Only take money off for faults that are NOT listed here.' + (d.drive_min != null ? ' Your pickup fee for this one: $' + window.DealsUI.pickupFee(d) + '.' : '') + ' ' + d.url
           : 'Facebook: ' + dealName(d) + (d.suggested_offer ? ', offered $' + d.suggested_offer : '') + '. ' + d.url };
         go('obook');
       };

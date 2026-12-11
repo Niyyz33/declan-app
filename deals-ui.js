@@ -17,6 +17,9 @@
     return { value: v, who: who, ask: ask, offer: offer, gap: v != null && ask != null ? ask - v : null, left: v != null && offer != null ? v - offer : null };
   }
 
+  // what Declan is paid to collect a phone that Ethan agreed: $40 if the seller is under a 20 minute drive from him, $50 if further
+  function pickupFee(d) { return d.drive_min != null && Number(d.drive_min) < 20 ? 40 : 50; }
+
   function photo(d, h, size) {
     var ok = d.image_url && /^https:\/\//.test(d.image_url);
     return '<a class="dc-photo" style="width:' + size + 'px;height:' + size + 'px" href="' + h.esc(d.url) + '" target="_blank" rel="noopener" aria-label="Open the listing">' +
@@ -67,7 +70,7 @@
     o += '<div class="dc-top' + (hasPhoto ? '' : ' nophoto') + '">' + (hasPhoto ? photo(d, h, 84) : '') + '<div class="dc-main">' +
       '<div class="dc-tags">' + (d.availability === 'pending' ? '<span class="dc-kind">⏳ Pending</span>' : hot ? '<span class="dc-hot">🔥 Worth a message</span>' : '<span class="dc-kind">' + (broken ? KIND.damaged[0] + ' ' + KIND.damaged[1] : k[0] + ' ' + k[1]) + '</span>') +
       '<span class="dc-where">' + h.esc(d.city || '') + ' · ' + h.esc(h.ago(d.found_at)) + '</span>' + (d.status === 'new' && Date.now() - new Date(d.found_at).getTime() > 2 * 3600000 ? '<span class="dc-old">⏰ may be sold</span>' : '') + '</div>' +
-      '<div class="dc-name">' + h.esc(name(d)) + '</div>' + (d.suburb ? '<div class="dc-sub">📍 ' + h.esc(d.suburb) + (d.drive_km != null ? ' · ' + h.esc(Math.round(+d.drive_km)) + ' km · ' + h.esc(d.drive_min) + ' min via tolls' : '') + '</div>' : '') +
+      '<div class="dc-name">' + h.esc(name(d)) + '</div>' + (d.suburb ? '<div class="dc-sub">📍 ' + h.esc(d.suburb) + (d.drive_km != null ? ' · ' + h.esc(Math.round(+d.drive_km)) + ' km · ' + h.esc(d.drive_min) + (/townsville/i.test(d.city || '') ? ' min from Declan · pickup fee $' + pickupFee(d) : ' min via tolls') : '') + '</div>' : '') +
       '<div class="dc-price"><b>' + h.money(d.asking) + '</b>' + (d.prior_asking ? ' <span class="dc-drop">↓ was ' + h.money(d.prior_asking) + '</span>' : '') + '</div></div></div>';
 
     if (d.availability === 'pending') o += '<div class="dc-gap">Marked pending on Facebook. You get a buzz if it comes back.</div>';
@@ -143,6 +146,6 @@
     return text.slice(0, m.index) + '$' + next + text.slice(m.index + m[0].length);
   }
 
-  var api = { followUp: followUp, questionMessage: questionMessage, fallbackMessage: fallbackMessage, card: card, row: row, name: name, numbers: numbers, stepOffer: stepOffer, KIND: KIND };
+  var api = { pickupFee: pickupFee, followUp: followUp, questionMessage: questionMessage, fallbackMessage: fallbackMessage, card: card, row: row, name: name, numbers: numbers, stepOffer: stepOffer, KIND: KIND };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DealsUI = api;
 })(typeof window !== 'undefined' ? window : this);

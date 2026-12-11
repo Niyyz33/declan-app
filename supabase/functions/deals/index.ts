@@ -96,7 +96,7 @@ Deno.serve(async (req: Request) => {
     for (const [k, n] of [['message', 1200], ['note', 300], ['model', 80], ['description', 1500], ['listed_text', 120], ['title', 300], ['suburb', 60]] as [string, number][]) if (has(k)) patch[k] = str(b[k], n);
     if (has('faults')) patch.faults = Array.isArray(b.faults) ? b.faults.map((f) => String(f).slice(0, 80)).slice(0, 12) : [];
     if (has('kind') && KINDS.includes(String(b.kind))) patch.kind = String(b.kind);
-    if (has('suburb') && patch.suburb && String(cur.city ?? '').toLowerCase() === 'brisbane') { const dr = await driveFromHome(db3, String(patch.suburb)); if (dr) { patch.drive_km = dr.km; patch.drive_min = dr.min; } }
+    if (has('suburb') && patch.suburb && ['brisbane', 'townsville'].includes(String(cur.city ?? '').toLowerCase())) { const dr = await driveFromHome(db3, String(patch.suburb), String(cur.city).toLowerCase()); if (dr) { patch.drive_km = dr.km; patch.drive_min = dr.min; } }
     patch.hot = DealsRule.isHot({ ...cur, ...patch }, undefined);
     const { error } = await db3.from('deals').update(patch).eq('listing_id', lid);
     if (error) return json({ error: error.message }, 500);
@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
     if ((mine ?? []).length + 1 >= 3 && models.size >= 2) maybeShop = 'sells many phones (3+ listings in a week)';
   }
 
-  if (row.suburb && String(row.city ?? '').toLowerCase() === 'brisbane') { const dr = await driveFromHome(db, row.suburb); if (dr) { (row as Record<string, unknown>).drive_km = dr.km; (row as Record<string, unknown>).drive_min = dr.min; } }
+  if (row.suburb && ['brisbane', 'townsville'].includes(String(row.city ?? '').toLowerCase())) { const dr = await driveFromHome(db, row.suburb, String(row.city).toLowerCase()); if (dr) { (row as Record<string, unknown>).drive_km = dr.km; (row as Record<string, unknown>).drive_min = dr.min; } }
   if (maybeShop) row.note = [row.note, 'Maybe a phone shop: ' + maybeShop].filter(Boolean).join(' | ');
   const { data: existing } = await db.from('deals').select('listing_id,asking,status,availability').eq('listing_id', id).maybeSingle();
   let event: 'new' | 'drop' | 'back' | 'same' = 'new';

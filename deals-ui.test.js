@@ -19,4 +19,5 @@ var fb = UI.fallbackMessage({ model: 'iPhone 13 Pro', asking: 300, eric_price: 8
 assert.ok(/^Hey Sophie! super interested and can pick up for \$30 as we'll have to get the back and camera lens replaced/.test(fb), fb);
 assert.strictEqual(UI.fallbackMessage({ asking: 300, eric_price: 60, faults: ['Cracked back'] }), null, 'under $20 is not worth a message');
 assert.strictEqual(UI.fallbackMessage({ asking: 300, faults: ['Cracked back'] }), null, 'no value, no fallback');
+assert.strictEqual(UI.pickupFee({ drive_min: 12 }), 40); assert.strictEqual(UI.pickupFee({ drive_min: 25 }), 50); assert.strictEqual(UI.pickupFee({ drive_min: 20 }), 50);
 console.log('deals-ui tests passed');
