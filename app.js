@@ -1535,7 +1535,7 @@
         : '<div class="muted" style="margin-top:6px">Tracking ' + esc(b.tracking_number || '') + ' · received ' + fmtDate(b.received_at) + '</div>';
       return '<div class="card"><div class="row between"><b>' + ph.length + ' phones · ' + money(total) + ' paid by ' + esc(pn()) + '</b><span class="pill ' + t[0] + ' fixed">' + t[1] + '</span></div>' +
         '<div class="muted" style="margin:6px 0">' + ph.map(function (p) { return esc(p.model) + (p.storage_gb ? ' ' + storageText(p.storage_gb) : ''); }).join(' · ') + '</div>' + action +
-        '<label style="margin-top:14px">What you’ve paid ' + esc(pn()) + ' for this lot ($)</label><input type="number" inputmode="decimal" data-parr="' + b.id + '" value="' + (((pay.paid_on_ship_cents || 0) + (pay.paid_on_arrival_cents || 0)) / 100 || '') + '"><div class="muted" style="margin-top:4px">Owed for this lot: ' + money(total + ph.length * ownerSettings().flat_cents) + ' (what ' + esc(pn()) + ' paid plus the fee per phone)</div><div class="gap"></div><button class="secondary" data-savepay="' + b.id + '">Save payments</button><div class="err" data-err="' + b.id + '"></div></div>';
+        '<label style="margin-top:14px">What you’ve paid ' + esc(pn()) + ' for this lot ($)</label><input type="number" inputmode="decimal" data-parr="' + b.id + '" value="' + (((pay.paid_on_ship_cents || 0) + (pay.paid_on_arrival_cents || 0)) / 100 || '') + '"><div class="muted" style="margin-top:4px">Owed for this lot: ' + money(total + withPickupFees(ph).reduce(function (t, p) { return t + (p.pickup_fee_cents != null ? p.pickup_fee_cents : ownerSettings().flat_cents); }, 0)) + ' (what ' + esc(pn()) + ' paid plus the fee per phone)</div><div class="gap"></div><button class="secondary" data-savepay="' + b.id + '">Save payments</button><div class="err" data-err="' + b.id + '"></div></div>';
     }).join('') : '<div class="empty">No shipments yet. When ' + esc(pn()) + ' asks for a label it shows up here.</div>'));
     function fail(id, msg) { var e = document.querySelector('[data-err="' + id + '"]'); if (e) e.textContent = msg; }
     if ($('copyship')) $('copyship').onclick = function () { copyText(shipFromText(viewingPartner())); this.textContent = 'Copied ✓'; };
@@ -1578,11 +1578,15 @@
 
   // ---------- statement (Ethan only) ----------
   var stmtK = null;
+  // phones Declan collected from a seller's place carry that booking's pickup fee ($40 or $50)
+  function withPickupFees(list) {
+    return list.map(function (p) { var m = p.meetup_id ? meetups.filter(function (x) { return x.id === p.meetup_id; })[0] : null; return m && m.pickup && m.pickup_fee_cents != null ? Object.assign({}, p, { pickup_fee_cents: m.pickup_fee_cents }) : p; });
+  }
   function ownerSettings() { var s = ownerData.settings || {}; return { flat_cents: +s.damaged_flat_cents || 0, pct: +s.damaged_pct || 0, cap_cents: s.damaged_cap_cents ? +s.damaged_cap_cents : null, bonus_after: +s.damaged_bonus_after || 0, bonus_cents: +s.damaged_bonus_cents || 0 }; }
   function valuationMap() { var m = {}; (ownerData.valuations || []).forEach(function (v) { m[v.phone_id] = v; }); return m; }
   function buildStatement(k) {
     var settled = {}; mintSettled.forEach(function (x) { settled[x.phone_id] = x; });
-    return S.statement(k, { settled: settled, phones: allPhones(), batches: allBatches(), payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
+    return S.statement(k, { settled: settled, phones: withPickupFees(allPhones()), batches: allBatches(), payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
   }
   function fmtPeriod(p) { return 'Week to ' + new Date(p.date + 10 * 3600000).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
   function priceInput(kind, phoneId, current) { return '<div class="row" style="margin-top:6px"><input type="number" inputmode="decimal" data-val="' + kind + '" data-ph="' + phoneId + '" placeholder="' + (kind === 'expected' ? 'Expected sale $' : 'Price-sheet value $') + '" value="' + (current != null ? current / 100 : '') + '"><button class="secondary small fixed" data-saveval="' + phoneId + '" data-kind="' + kind + '">Save</button></div>'; }
@@ -1590,7 +1594,7 @@
   function parcelEmail(st, x) {
     var n = 0, name = function (p) { return p.model.replace(/^iPhone /, '') + (p.storage_gb ? ' ' + storageText(p.storage_gb).replace(' ', '') : '') + (p.colour ? ' ' + String(p.colour).trim().toLowerCase() : ''); };
     var L = ['Hi ' + pn().split(' ')[0] + ',', '', 'Here is every phone for this shipment and what I owe you. We settle each shipment: half when you post it, half when it arrives.', '', 'DAMAGED, coming to me (what you paid + fee)'];
-    x.lines.forEach(function (l) { L.push(++n + '. ' + name(l.phone) + ': ' + money(l.phone.price_paid_cents) + ' + ' + money(l.fee) + ' = ' + money(l.phone.price_paid_cents + l.fee)); });
+    x.lines.forEach(function (l) { L.push(++n + '. ' + name(l.phone) + ': ' + money(l.phone.price_paid_cents) + ' + ' + money(l.fee) + (l.pickup ? ' pickup fee' : '') + ' = ' + money(l.phone.price_paid_cents + l.fee)); });
     L.push('Total: ' + money(x.owed));
     if (x.takenOff) {
       L.push('', 'MINT, you are selling');
@@ -2054,7 +2058,7 @@
       if (loose.length) todo.push({ p: p, view: 'phones', text: first + ' has ' + loose.length + (p.funded ? (loose.length === 1 ? ' phone' : ' phones') : (loose.length === 1 ? ' damaged phone' : ' damaged phones')) + ' you don’t have yet' });
       if (p.funded) { var ff = fundsFor(p); if (ff.owed > 0) todo.push({ p: p, view: 'ostatement', text: 'You owe ' + first + ' ' + money(ff.owed) + ' in fees. He holds ' + money(ff.holding) + ' of your cash' }); }
       else if (ownerData.ff && ownerData.ff.length) {
-        var st = S.statement(S.currentPeriodIndex(now), { settled: settled, phones: phones, batches: batches, payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
+        var st = S.statement(S.currentPeriodIndex(now), { settled: settled, phones: withPickupFees(phones), batches: batches, payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
         if (st.net > 0) todo.push({ p: p, view: 'ostatement', text: 'You owe ' + first + ' ' + money(st.net) });
         else if (st.net < 0) todo.push({ p: p, view: 'ostatement', text: first + ' owes you ' + money(-st.net) });
       }
@@ -2200,7 +2204,7 @@
         if (tv) { var dp = partnerOptions().filter(function (p) { return /townsville/i.test((p.price_city || '') + ' ' + (p.city_name || '')); })[0]; if (dp) { viewing = dp.id; save('viewing', viewing); } } else window.__bookFor = 'me';
         var offer = d.suggested_offer ? Number(d.suggested_offer) : null;
         // the quote on the booking is the most Declan may pay, so his Log screen lets him enter the agreed price (and he can pay less)
-        window.__bookPrefill = { sn: d.seller_name || '', phone: { model: (d.model || '') + (d.storage_gb ? ' ' + d.storage_gb + 'GB' : ''), issues: faults, quoted_min_cents: offer ? offer * 100 : null, quoted_max_cents: offer ? offer * 100 : null },
+        window.__bookPrefill = { pickup: tv, suburb: tv ? String(d.suburb || '').replace(/^~/, '') : '', sn: d.seller_name || '', phone: { model: (d.model || '') + (d.storage_gb ? ' ' + d.storage_gb + 'GB' : ''), issues: faults, quoted_min_cents: offer ? offer * 100 : null, quoted_max_cents: offer ? offer * 100 : null },
           sx: tv ? 'Ethan agreed up to $' + (offer || '?') + ' on Facebook' + (faults ? ' for: ' + faults : '') + '. Pay less if you can: get it as cheap as you can and take money off for anything wrong. Never pay more than $' + (offer || '?') + '. The main thing is to get the phone.' + (d.drive_min != null ? ' Your pickup fee for this one: $' + window.DealsUI.pickupFee(d) + '.' : '') + ' ' + d.url
             : 'Facebook: ' + dealName(d) + (offer ? ', offered $' + offer : '') + '. ' + d.url };
         go('obook');
@@ -2410,6 +2414,7 @@
       '<div id="pblocks">' + (m ? (phonesOf(m) || [m]) : [window.__bookPrefill && window.__bookPrefill.phone && window.__bookPrefill.phone.model ? window.__bookPrefill.phone : null]).map(phoneBlock).join('') + '</div>' +
       '<button type="button" class="secondary" id="addphone" style="margin-top:10px">＋ Add another phone</button>' +
       '<label id="swlabel">' + esc(whenLabel(who)) + '</label><input id="sw" type="datetime-local" value="' + (m ? toZonedInput(m.starts_at, tz) : '') + '"><div class="hint" id="avh"></div>' +
+      '<div id="spkwrap" hidden><label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" id="spk" style="width:auto"> Declan collects it from the seller’s place (pickup fee)</label><div id="spksub" hidden><label>Seller’s suburb</label><input id="ssub" autocomplete="off" placeholder="e.g. Kirwan" value="' + esc(m ? m.pickup_suburb || '' : (window.__bookPrefill && window.__bookPrefill.suburb) || '') + '"><div class="hint" id="spkh"></div></div></div>' +
       '<label>Where are they meeting?</label><input id="sl" autocomplete="off" placeholder="e.g. Stockland Aitkenvale, food court" value="' + esc(m ? m.location || '' : '') + '">' +
       '<label id="snlabel">Notes for ' + esc(who ? who.name : 'them') + ' (optional)</label><textarea id="sx" rows="2">' + esc(m ? m.notes || '' : '') + '</textarea>' +
       '<div class="err" id="err"></div></div><button id="save">' + (m ? 'Save changes' : 'Book it') + '</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>');
@@ -2436,6 +2441,25 @@
     function fillSpot() { var p = $('sp') ? partnerById($('sp').value) : who; if (!m && p && p.meet_location && (!$('sl').value || $('sl').value === lastSpot)) { $('sl').value = p.meet_location; } lastSpot = p && p.meet_location || ''; }
     if ($('sp')) $('sp').onchange = function () { var np = partnerById($('sp').value); $('swlabel').textContent = whenLabel(np); $('snlabel').textContent = 'Notes for ' + (np ? np.name : 'them') + ' (optional)'; availHint(); fillSpot(); };
     fillSpot();
+    // Townsville pickups: the suburb sets Declan's fee ($40 if the seller is under a 20 minute drive from him, else $50; no suburb yet = $50)
+    var pickFee = 5000, pickMin = null;
+    function isPickupPartner() { var p = $('sp') ? partnerById($('sp').value) : who; return !!p && p.role !== 'owner' && /townsville/i.test((p.price_city || '') + ' ' + (p.city_name || '')); }
+    function pickupUi() {
+      var on = isPickupPartner(); $('spkwrap').hidden = !on; $('spksub').hidden = !on || !$('spk').checked;
+    }
+    async function pickupCalc() {
+      var sub = $('ssub').value.trim(); pickFee = 5000; pickMin = null;
+      if (!sub) { $('spkh').textContent = 'No suburb yet: counted as $50. Add it when you have the address.'; return; }
+      $('spkh').textContent = 'Working out the drive…';
+      try { var r = await sb.functions.invoke('drive', { body: { suburb: sub, city: 'townsville' } }); var d = r && r.data; if (d && d.found) { pickFee = d.fee_cents; pickMin = d.min; $('spkh').textContent = d.min + ' min drive from Declan, ' + Math.round(d.km) + ' km: fee ' + money(d.fee_cents) + '.'; } else $('spkh').textContent = 'Couldn’t find that suburb: counted as $50.'; }
+      catch (e) { $('spkh').textContent = 'Couldn’t work it out just now: counted as $50.'; }
+    }
+    var pf0 = window.__bookPrefill || {};
+    if (m ? m.pickup : pf0.pickup) $('spk').checked = true;
+    $('spk').onchange = function () { pickupUi(); if ($('spk').checked) pickupCalc(); };
+    $('ssub').onchange = pickupCalc;
+    if ($('sp')) { var oldSp = $('sp').onchange; $('sp').onchange = function () { oldSp.call(this); pickupUi(); }; }
+    pickupUi(); if ($('spk').checked && !$('spksub').hidden) pickupCalc();
     $('save').onclick = async function () {
       var picked = $('sp') ? partnerById($('sp').value) : who, ptz = picked ? (picked.timezone || 'Australia/Brisbane') : tz;
       var list = readPhoneBlocks(), which = function (i) { return list.length > 1 ? ' for phone ' + (i + 1) : ''; }, noModel = -1, noQuote = -1, when = $('sw').value ? zonedToUtc($('sw').value, ptz) : null, declan = picked, err = '';
@@ -2452,7 +2476,8 @@
       if (err) { $('err').textContent = err; return; }
       var outside = availHint(); if (outside && !confirm('That’s outside ' + (picked ? picked.name : 'their') + '’s free times (' + outside.text + '). Book it anyway?')) return;
       $('save').disabled = true;
-      var fields = Object.assign({ seller_name: $('sn').value.trim(), seller_contact: $('sc').value.trim(), starts_at: when.toISOString(), location: $('sl').value.trim(), notes: $('sx').value.trim() || null }, phoneFields(list));
+      var isPick = isPickupPartner() && $('spk').checked; if (isPick && pickMin === null && $('ssub').value.trim()) await pickupCalc();
+      var fields = Object.assign({ seller_name: $('sn').value.trim(), seller_contact: $('sc').value.trim(), starts_at: when.toISOString(), location: $('sl').value.trim(), notes: $('sx').value.trim() || null, pickup: isPick, pickup_suburb: isPick ? ($('ssub').value.trim() || null) : null, pickup_drive_min: isPick ? pickMin : null, pickup_fee_cents: isPick ? pickFee : null }, phoneFields(list));
       var r = m ? await sb.from('partner_meetups').update(fields).eq('id', id).select('id') : await sb.from('partner_meetups').insert(Object.assign({ id: uuid(), partner_id: declan.id, status: 'booked' }, fields));
       if (r.error) { $('err').textContent = 'Couldn’t save: ' + r.error.message; $('save').disabled = false; return; }
       await refreshPhones(); go('omeetups');

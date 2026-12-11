@@ -202,7 +202,9 @@ const window = {};
       var lines = phones.map(function (ph) {
         var v = val[ph.id] || {}, usePct = !!(ctx.settings && ctx.settings.pct), exp = !usePct ? null : v.expected_sale_cents != null ? v.expected_sale_cents : expectedSale(ph, ctx.ff, ctx.deds);
         var f = damagedFee(exp, ph.price_paid_cents, ctx.settings || {}, ords[ph.id]);
-        return { phone: ph, ordinal: ords[ph.id], expected: exp, profit: f.profit, fee: f.fee, needsPrice: f.needsPrice, manual: v.expected_sale_cents != null };
+        // a phone Declan collected from the seller's place has its own fee ($40 or $50 by the drive), set when the pickup was booked
+        if (ph.pickup_fee_cents != null) f = { fee: ph.pickup_fee_cents, profit: f.profit, needsPrice: false };
+        return { phone: ph, ordinal: ords[ph.id], expected: exp, profit: f.profit, fee: f.fee, needsPrice: f.needsPrice, manual: v.expected_sale_cents != null, pickup: ph.pickup_fee_cents != null };
       });
       var pay = (ctx.payments || []).filter(function (x) { return x.batch_id === b.id; })[0] || {};
       var reimburse = lines.reduce(function (a, l) { return a + l.phone.price_paid_cents; }, 0), fees = lines.reduce(function (a, l) { return a + l.fee; }, 0);
@@ -220,7 +222,7 @@ const window = {};
       if (b.received_at || !b.posted_at || new Date(b.posted_at).getTime() >= p.end) return;
       var phones = (ctx.phones || []).filter(function (ph) { return ph.batch_id === b.id; });
       if (!phones.length) return;
-      var st = ctx.settings || {}, lines = phones.map(function (ph) { return { phone: ph, fee: damagedFee(null, ph.price_paid_cents, { flat_cents: st.flat_cents, bonus_after: st.bonus_after, bonus_cents: st.bonus_cents }, ords[ph.id]).fee }; });
+      var st = ctx.settings || {}, lines = phones.map(function (ph) { return { phone: ph, pickup: ph.pickup_fee_cents != null, fee: ph.pickup_fee_cents != null ? ph.pickup_fee_cents : damagedFee(null, ph.price_paid_cents, { flat_cents: st.flat_cents, bonus_after: st.bonus_after, bonus_cents: st.bonus_cents }, ords[ph.id]).fee }; });
       var owed = lines.reduce(function (a, l) { return a + l.phone.price_paid_cents + l.fee; }, 0);
       var pay = (ctx.payments || []).filter(function (x) { return x.batch_id === b.id; })[0] || {};
       var paid = (pay.paid_on_ship_cents || 0) + (pay.paid_on_arrival_cents || 0), off = takeOff; takeOff = 0;

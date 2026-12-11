@@ -121,3 +121,16 @@ console.log('statement tests passed');
   assert.strictEqual(r.net, 21500, 'the other half on arrival');
   console.log('half-and-half tests passed');
 }
+
+// ---- Townsville pickups: a phone Declan collected carries its own fee ($40 or $50) instead of the flat $30
+{
+  const S3 = require('./statement.js'), at = '2026-12-08T02:00:00Z';
+  const a = { id: 'p1', type: 'damaged', batch_id: 'pb', price_paid_cents: 20000, bought_at: at, pickup_fee_cents: 4000 };
+  const b = { id: 'p2', type: 'damaged', batch_id: 'pb', price_paid_cents: 10000, bought_at: at, pickup_fee_cents: 5000 };
+  const c = { id: 'p3', type: 'damaged', batch_id: 'pb', price_paid_cents: 10000, bought_at: at };
+  const ctx = { phones: [a, b, c], batches: [{ id: 'pb', posted_at: at }], payments: [], settled: {}, valuations: {}, ff: [], deds: [], bands: [{ min_spread_cents: null, fee_cents: 3000 }], settings: { flat_cents: 3000 } };
+  const r = S3.statement(S3.currentPeriodIndex(new Date(at).getTime()), ctx);
+  // owed = 200+100+100 paid + 40 + 50 + 30 fees = 520, half = 260
+  assert.strictEqual(r.net, 26000, 'pickup fees 40 and 50 plus the normal 30 are all counted, then half is due');
+  console.log('pickup fee tests passed');
+}

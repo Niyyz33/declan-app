@@ -11,6 +11,7 @@ node deals-ui.test.js
 node --check app.js && node --check sw.js && node --check va.js && node --check deals-ui.js
 bash supabase/functions/notify/build-lib.sh
 bash supabase/functions/deals/build-lib.sh
+cp supabase/functions/deals/drive.ts supabase/functions/drive/drive.ts
 V="$(date +%Y.%m.%d.%H%M)"
 sed -i '' "s/APP_VERSION: '[^']*'/APP_VERSION: '$V'/" config.js
 sed -i '' "s/declan-app-[A-Za-z0-9.]*'/declan-app-$V'/" sw.js
