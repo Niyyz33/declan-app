@@ -93,7 +93,8 @@ Deno.serve(async (req: Request) => {
     const patch: Record<string, unknown> = {};
     const has = (k: string) => Object.prototype.hasOwnProperty.call(b, k);
     for (const k of ['eric_price', 'ben_price', 'suggested_offer', 'asking', 'storage_gb', 'max_buy', 'spread']) if (has(k)) patch[k] = num(b[k]);
-    for (const [k, n] of [['message', 1200], ['note', 300], ['model', 80], ['description', 1500], ['listed_text', 120], ['title', 300], ['suburb', 60]] as [string, number][]) if (has(k)) patch[k] = str(b[k], n);
+    for (const [k, n] of [['message', 1200], ['note', 300], ['model', 80], ['description', 1500], ['listed_text', 120], ['title', 300]] as [string, number][]) if (has(k)) patch[k] = str(b[k], n);
+    if (has('suburb')) { const sv = String(b.suburb ?? ''); patch.suburb = /^~?\s*(brisbane( city)?|townsville( city)?|queensland|qld|australia)\s*$/i.test(sv) ? null : str(sv, 60); if (!patch.suburb) { patch.drive_km = null; patch.drive_min = null; } }
     if (has('faults')) patch.faults = Array.isArray(b.faults) ? b.faults.map((f) => String(f).slice(0, 80)).slice(0, 12) : [];
     if (has('kind') && KINDS.includes(String(b.kind))) patch.kind = String(b.kind);
     if (has('suburb') && patch.suburb && ['brisbane', 'townsville'].includes(String(cur.city ?? '').toLowerCase())) { const dr = await driveFromHome(db3, String(patch.suburb), String(cur.city).toLowerCase()); if (dr) { patch.drive_km = dr.km; patch.drive_min = dr.min; } }
@@ -114,7 +115,7 @@ Deno.serve(async (req: Request) => {
     storage_gb: num(b.storage_gb), faults, asking: num(b.asking), max_buy: num(b.max_buy), spread: num(b.spread), fee: num(b.fee),
     eric_price: num(b.eric_price), ben_price: num(b.ben_price), note: str(b.note, 300), message: str(b.message, 1200), url,
     seller_name: str(b.seller_name, 80), image_url: /^https:\/\//.test(String(b.image_url ?? '')) ? String(b.image_url).slice(0, 1000) : null,
-    suburb: str(b.suburb, 60), suggested_offer: num(b.suggested_offer), description: str(b.description, 1500), listed_text: str(b.listed_text, 120), seller_url: /^https:\/\//.test(String(b.seller_url ?? '')) ? String(b.seller_url).slice(0, 500) : null,
+    suburb: /^~?\s*(brisbane( city)?|townsville( city)?|queensland|qld|australia)\s*$/i.test(String(b.suburb ?? '')) ? null : str(b.suburb, 60), suggested_offer: num(b.suggested_offer), description: str(b.description, 1500), listed_text: str(b.listed_text, 120), seller_url: /^https:\/\//.test(String(b.seller_url ?? '')) ? String(b.seller_url).slice(0, 500) : null,
     hot: false,
     availability: AV.includes(String(b.availability)) && b.availability !== 'available' ? String(b.availability) : null,
     found_at: b.found_at ? new Date(String(b.found_at)).toISOString() : new Date().toISOString(),
