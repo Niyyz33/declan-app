@@ -259,10 +259,10 @@
       if (d === 0) { var np = tzParts(Date.now(), tz); nowMin = (+np.hour % 24) * 60 + +np.minute; }
       wins.forEach(function (w) {
         var cur = nowMin !== null ? Math.max(w[0], nowMin) : w[0];
-        bk.forEach(function (b) { if (b.min >= w[1] || b.min + 30 <= cur) return; if (b.min > cur) open.push([cur, b.min]); cur = Math.max(cur, b.min + 30); });
+        bk.forEach(function (b) { if (b.min >= w[1] || b.min + 10 <= cur) return; if (b.min > cur) open.push([cur, b.min]); cur = Math.max(cur, b.min + 10); });
         if (cur < w[1]) open.push([cur, w[1]]);
       });
-      open = open.filter(function (x) { return x[1] - x[0] >= 30; });
+      open = open.filter(function (x) { return x[1] - x[0] >= 10; });
       nb += bk.length; if (a && a.ok) free++;
       var lab = new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
       var body;
@@ -273,7 +273,7 @@
         '<div class="avt-line"><span class="avt-k">Open</span><span class="avt-v">' + (open.length ? '<b>' + esc(winsText(open)) + '</b>' : '<span class="muted">nothing left</span>') + '</span></div>';
       rows += '<div class="avt-row"><div class="avt-day"><b>' + esc(lab) + '</b>' + (d === 0 ? '<span class="muted">today</span>' : d === 1 ? '<span class="muted">tomorrow</span>' : '') + '</div><div class="avt-main">' + body + '</div></div>';
     }
-    return '<div class="card avt"><div class="row between"><b>' + esc(v.name) + '’s times, next 7 days</b><span class="muted">' + free + ' of 7 days free' + (nb ? ' · ' + nb + ' booked' : '') + '</span></div>' + rows + '<div class="muted avt-note">“Open” is free time with no meetup in it (each meetup takes about 30 minutes).</div></div>';
+    return '<div class="card avt"><div class="row between"><b>' + esc(v.name) + '’s times, next 7 days</b><span class="muted">' + free + ' of 7 days free' + (nb ? ' · ' + nb + ' booked' : '') + '</span></div>' + rows + '<div class="muted avt-note">“Open” is free time with no meetup in it (each meetup takes about 10 minutes).</div></div>';
   }
   // Ethan's view of the week: ONE list per day. His own meetups and the partner's are mixed in time order (each tagged with who), under the partner's free times, with what is still open.
   function weekCard(v) {
@@ -290,10 +290,10 @@
       var open = [], nowMin = null; if (d === 0) { var np = tzParts(Date.now(), tz); nowMin = (+np.hour % 24) * 60 + +np.minute; }
       wins.forEach(function (w) {
         var cur = nowMin !== null ? Math.max(w[0], nowMin) : w[0];
-        theirs.forEach(function (b) { if (b >= w[1] || b + 30 <= cur) return; if (b > cur) open.push([cur, b]); cur = Math.max(cur, b + 30); });
+        theirs.forEach(function (b) { if (b >= w[1] || b + 10 <= cur) return; if (b > cur) open.push([cur, b]); cur = Math.max(cur, b + 10); });
         if (cur < w[1]) open.push([cur, w[1]]);
       });
-      open = open.filter(function (x) { return x[1] - x[0] >= 30; });
+      open = open.filter(function (x) { return x[1] - x[0] >= 10; });
       var lab = new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
       var avl = !a ? '<span class="wk-pill unset">' + esc(first) + ': times not set</span>' : !a.ok ? '<span class="wk-pill off">' + esc(first) + ' is off</span>' : '<span class="wk-pill free">' + esc(first) + ' free ' + esc(winsText(wins)) + '</span>';
       var meet = list.map(function (m) {
@@ -303,7 +303,7 @@
       rows += '<div class="wk-day"><div class="wk-h"><b>' + esc(lab) + '</b>' + (d === 0 ? '<span class="muted">today</span>' : d === 1 ? '<span class="muted">tomorrow</span>' : '') + '</div>' + avl + meet +
         (a && a.ok && open.length ? '<div class="wk-open">' + esc(first) + ' still open: <b>' + esc(winsText(open)) + '</b></div>' : '') + (!list.length ? '<div class="muted wk-none">Nothing booked</div>' : '') + '</div>';
     }
-    return '<div class="card wk"><div class="row between"><b>Next 7 days</b><span class="muted">' + esc(first) + ' free ' + freeDays + ' of 7' + (total ? ' · ' + total + ' booked' : '') + '</span></div>' + rows + '<div class="muted wk-note">You and ' + esc(first) + ' together. Tap a meetup to change it. Each meetup takes about 30 minutes.</div></div>';
+    return '<div class="card wk"><div class="row between"><b>Next 7 days</b><span class="muted">' + esc(first) + ' free ' + freeDays + ' of 7' + (total ? ' · ' + total + ' booked' : '') + '</span></div>' + rows + '<div class="muted wk-note">You and ' + esc(first) + ' together. Tap a meetup to change it. Each meetup takes about 10 minutes.</div></div>';
   }
   function availOwnerCard() {
     var v = viewingPartner(); if (!v) return '';
@@ -1874,8 +1874,8 @@
       var bk = meetups.filter(function (x) { return x.partner_id === pid && x.status === 'booked' && x.id !== skipId && dayOfIso(x.starts_at) === key; }).map(function (x) { var q = tzParts(new Date(x.starts_at).getTime(), tz); return (+q.hour % 24) * 60 + +q.minute; }).sort(function (x, y) { return x - y; });
       var nowMin = null; if (d === 0) { var np = tzParts(Date.now(), tz); nowMin = Math.ceil(((+np.hour % 24) * 60 + +np.minute + 90) / 30) * 30; } // today only if there is still time
       var open = [];
-      wins.forEach(function (w) { var cur = nowMin !== null ? Math.max(w[0], nowMin) : w[0]; bk.forEach(function (b) { if (b >= w[1] || b + 30 <= cur) return; if (b > cur) open.push([cur, b]); cur = Math.max(cur, b + 30); }); if (cur < w[1]) open.push([cur, w[1]]); });
-      open = open.filter(function (x) { return x[1] - x[0] >= 30; });
+      wins.forEach(function (w) { var cur = nowMin !== null ? Math.max(w[0], nowMin) : w[0]; bk.forEach(function (b) { if (b >= w[1] || b + 10 <= cur) return; if (b > cur) open.push([cur, b]); cur = Math.max(cur, b + 10); }); if (cur < w[1]) open.push([cur, w[1]]); });
+      open = open.filter(function (x) { return x[1] - x[0] >= 10; });
       if (open.length) out.push({ key: key, label: d === 0 ? 'today' : new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' }), text: open.map(function (x) { return hmText(x[0]) + ' and ' + hmText(x[1]); }).join(' or ') });
     }
     return out;

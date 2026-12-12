@@ -59,9 +59,9 @@
 
   // ---- time suggestions ----
   // day's free window (minutes from midnight), existing meetups that day (start minutes), now (minutes, only for today)
-  // returns up to n start times in minutes. A meetup takes ~30 min plus a 15 min gap.
+  // returns up to n start times in minutes. A meetup takes ~10 min and they can be booked back to back.
   function suggestSlots(opts) {
-    var wins = opts.windows || (opts.window ? [[opts.window.start, opts.window.end]] : []), booked = (opts.booked || []).slice().sort(function (a, b) { return a - b; }), n = opts.n || 4, dur = opts.duration || 30, gap = opts.gap || 15, lead = opts.lead || 45, out = [];
+    var wins = opts.windows || (opts.window ? [[opts.window.start, opts.window.end]] : []), booked = (opts.booked || []).slice().sort(function (a, b) { return a - b; }), n = opts.n || 4, dur = opts.duration || 10, gap = opts.gap != null ? opts.gap : 0, lead = opts.lead || 45, out = [];
     wins.forEach(function (w) {
       var earliest = w[0];
       if (opts.now != null) earliest = Math.max(earliest, opts.now + lead);

@@ -264,14 +264,14 @@
     var lo = 480, hi = 1260;
     for (var i = 0; i < 7; i++) {
       var k = A.dayKey(i, tz), av = A.availFor(q, k); if (av && av.ok) { lo = Math.min(lo, Math.floor(av.start / 60) * 60); hi = Math.max(hi, Math.ceil(av.end / 60) * 60); }
-      dayBlocks(q, k, tz).forEach(function (b) { lo = Math.min(lo, Math.floor(b.min / 60) * 60); hi = Math.max(hi, Math.ceil((b.min + 30) / 60) * 60); });
+      dayBlocks(q, k, tz).forEach(function (b) { lo = Math.min(lo, Math.floor(b.min / 60) * 60); hi = Math.max(hi, Math.ceil((b.min + 10) / 60) * 60); });
     }
     return { lo: lo, hi: hi };
   }
   function timeline(key, tz, av, blocks, rg, cls) {
     var now = A.dayKey(0, tz) === key ? minutesOf(new Date().toISOString(), tz) : null, h = '<div class="tl ' + (cls || '') + '" data-tl="' + key + '" data-lo="' + rg.lo + '" data-hi="' + rg.hi + '">';
     if (av && av.ok) (av.wins || [[av.start, av.end]]).forEach(function (w) { h += '<div class="free" style="left:' + pctOf(w[0], rg.lo, rg.hi) + '%;width:' + (pctOf(w[1], rg.lo, rg.hi) - pctOf(w[0], rg.lo, rg.hi)) + '%"></div>'; });
-    blocks.forEach(function (b) { h += '<div class="blk" title="' + esc(b.label + ' ' + b.who) + '" style="left:' + pctOf(b.min, rg.lo, rg.hi) + '%;width:' + (pctOf(b.min + 30, rg.lo, rg.hi) - pctOf(b.min, rg.lo, rg.hi)) + '%">' + (cls === 'tall' ? esc(b.label.replace(/AM|PM/, '')) : '') + '</div>'; });
+    blocks.forEach(function (b) { h += '<div class="blk" title="' + esc(b.label + ' ' + b.who) + '" style="left:' + pctOf(b.min, rg.lo, rg.hi) + '%;width:' + (pctOf(b.min + 10, rg.lo, rg.hi) - pctOf(b.min, rg.lo, rg.hi)) + '%">' + (cls === 'tall' ? esc(b.label.replace(/AM|PM/, '')) : '') + '</div>'; });
     if (now !== null && now >= rg.lo && now <= rg.hi) h += '<div class="now" style="left:' + pctOf(now, rg.lo, rg.hi) + '%"></div>';
     return h + '</div>';
   }
@@ -307,7 +307,7 @@
     var slots = av && av.ok ? C.suggestSlots({ windows: av.wins || [[av.start, av.end]], booked: bookedMin, now: nowMin, n: 5 }) : [];
     var bookedBlocks = dayBlocks(tgt, BK.day, tz, id), dayRg = { lo: 480, hi: 1260 };
     if (av && av.ok) { dayRg.lo = Math.min(dayRg.lo, Math.floor(av.start / 60) * 60); dayRg.hi = Math.max(dayRg.hi, Math.ceil(av.end / 60) * 60); }
-    bookedBlocks.forEach(function (b) { dayRg.lo = Math.min(dayRg.lo, Math.floor(b.min / 60) * 60); dayRg.hi = Math.max(dayRg.hi, Math.ceil((b.min + 30) / 60) * 60); });
+    bookedBlocks.forEach(function (b) { dayRg.lo = Math.min(dayRg.lo, Math.floor(b.min / 60) * 60); dayRg.hi = Math.max(dayRg.hi, Math.ceil((b.min + 10) / 60) * 60); });
     var html = head(m ? 'Edit meetup' : 'Book a meetup', 'Into ' + esc(tgt.name) + '’s calendar. ' + esc(tgt.name) + ' gets an alert straight away.') + '<div class="card">' +
       (eP ? '<label>Who is meeting them?</label><div class="chips"><button type="button" class="chip' + (!forMe ? ' on' : '') + '" data-who="partner">' + esc(q.name) + '</button><button type="button" class="chip' + (forMe ? ' on' : '') + '" data-who="owner">Ethan</button></div>' : '') +
       '<label>Seller’s name</label><input id="sn" autocomplete="off" value="' + esc(dr.name !== undefined ? dr.name : m ? m.seller_name : fill.name || '') + '">' +
@@ -361,8 +361,8 @@
       var mins = BK.time.split(':'); mins = +mins[0] * 60 + +mins[1];
       var outside = !forMe && (!av || !av.ok || !fitsWin(av, mins, 15));
       if (outside && !confirm((!av ? tgt.name + ' hasn’t said when he is free that day. ' : 'That’s outside ' + tgt.name + '’s free times (' + (av.text || 'not available') + '). ') + 'Check with him first. Book it anyway?')) return;
-      var clash = bookedMin.some(function (b) { return Math.abs(b - mins) < 30; });
-      if (clash && !confirm('That’s within 30 minutes of another meetup that day. Book it anyway?')) return;
+      var clash = bookedMin.some(function (b) { return Math.abs(b - mins) < 10; });
+      if (clash && !confirm('That’s within 10 minutes of another meetup that day. Book it anyway?')) return;
       $('save').disabled = true;
       var fields = { seller_name: $('sn').value.trim(), seller_contact: $('sc').value.trim(), model: $('sm').value.trim(), issues: issueText($('si').value.trim()) || null, quoted_min_cents: rng.min, quoted_max_cents: rng.max, starts_at: when.toISOString(), location: $('sl').value.trim(), notes: $('sx').value.trim() || null };
       var sb = A.sb(), r = m ? await sb.from('partner_meetups').update(fields).eq('id', id).select('id') : await sb.from('partner_meetups').insert(Object.assign({ id: A.uuid(), partner_id: tgt.id, status: 'booked' }, fields));

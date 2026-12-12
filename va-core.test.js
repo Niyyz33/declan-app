@@ -25,11 +25,11 @@ assert.strictEqual(C.counter(p, 0), null);
 var s = C.suggestSlots({ window: { start: 14 * 60, end: 18 * 60 }, booked: [], n: 4 });
 assert.deepStrictEqual(s, [840, 870, 900, 930]);
 s = C.suggestSlots({ window: { start: 14 * 60, end: 18 * 60 }, booked: [840], n: 3 });
-assert.ok(s[0] >= 840 + 30 + 15 && s.length === 3);
+assert.ok(s[0] >= 840 + 10 && s.length === 3);
 s = C.suggestSlots({ window: { start: 14 * 60, end: 18 * 60 }, booked: [], now: 15 * 60 + 2, n: 2 });
 assert.strictEqual(s[0], 15 * 60 + 50); // now + 45 min rounded up to 5
 assert.deepStrictEqual(C.suggestSlots({ window: null }), []);
-assert.deepStrictEqual(C.suggestSlots({ window: { start: 600, end: 620 } }), []); // too short for a meetup
+assert.deepStrictEqual(C.suggestSlots({ window: { start: 600, end: 605 } }), []); // too short for a meetup
 assert.strictEqual(C.clock(16 * 60 + 15), '4:15PM'); assert.strictEqual(C.clock(0), '12:00AM');
 // library fill-ins
 var it = { t: 'happy to do ${time}', need: ['time'] };
@@ -48,5 +48,5 @@ assert.strictEqual(C.auMobile('').formatted, '');
 // several time slots in one day
 var two = C.suggestSlots({ windows: [[14 * 60, 16 * 60], [18 * 60, 20 * 60]], booked: [], n: 8 });
 assert.ok(two.some(function (t) { return t >= 840 && t < 960; }) && two.some(function (t) { return t >= 1080 && t < 1200; }), 'suggests times in both slots');
-assert.ok(two.every(function (t) { return (t >= 840 && t + 30 <= 960) || (t >= 1080 && t + 30 <= 1200); }), 'never suggests a time in the gap');
+assert.ok(two.every(function (t) { return (t >= 840 && t + 10 <= 960) || (t >= 1080 && t + 10 <= 1200); }), 'never suggests a time in the gap');
 console.log('va-core tests passed');
