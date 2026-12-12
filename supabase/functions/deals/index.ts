@@ -164,6 +164,9 @@ Deno.serve(async (req: Request) => {
 
   if (!row.suburb && String(row.city ?? '').toLowerCase() === 'brisbane') { const g = guessSuburb(`${row.title ?? ''} ${row.description ?? ''}`, await suburbNames(db)); if (g) row.suburb = '~' + g; }
   if (row.suburb && ['brisbane', 'townsville'].includes(String(row.city ?? '').toLowerCase())) { const dr = await driveFromHome(db, row.suburb, String(row.city).toLowerCase()); if (dr) { (row as Record<string, unknown>).drive_km = dr.km; (row as Record<string, unknown>).drive_min = dr.min; } }
+  // a listing that says BOTH "warranty" and "tax invoice" / ABN / BH is a shop: it stays on the list with the note but never buzzes (one of those words alone still buzzes)
+  const shopText = `${row.title ?? ''} ${row.description ?? ''}`, strongShop = /\bwarranty\b/i.test(shopText) && /tax invoice|\bABN\b|\bBH\b|\binvoice\b/i.test(shopText);
+  if (strongShop) row.note = [row.note, 'Phone shop wording (warranty + invoice): no alert'].filter(Boolean).join(' | ');
   if (maybeShop) row.note = [row.note, 'Maybe a phone shop: ' + maybeShop].filter(Boolean).join(' | ');
   const { data: existing } = await db.from('deals').select('listing_id,asking,status,availability').eq('listing_id', id).maybeSingle();
   let event: 'new' | 'drop' | 'back' | 'same' = 'new';
@@ -184,7 +187,7 @@ Deno.serve(async (req: Request) => {
   } else return json({ ok: true, new: false });
 
   // every broken phone in Brisbane and Townsville buzzes (locked and junk excluded); other kinds are stored silently
-  if (shopWhy || row.availability || !DealsRule.isBuzz(row)) return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed: 0, hot: false });
+  if (shopWhy || strongShop || row.availability || !DealsRule.isBuzz(row)) return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed: 0, hot: false });
   // A burst (the 6am scan finds several overnight phones within a minute or two) is one buzz, not five: the first goes straight away, anything within the next 2 minutes is held and sent together by the minute job as a single summary.
   const { count: recentBuzzes } = await db.from('deals').select('listing_id', { count: 'exact', head: true }).gte('buzzed_at', new Date(Date.now() - 120000).toISOString());
   if ((recentBuzzes ?? 0) > 0) {
