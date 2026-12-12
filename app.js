@@ -2289,6 +2289,10 @@
         default: return true;
       }
     }).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); });
+    var seenAt = +load('dealsSeen', 0) || Date.now() - 3 * 3600000;
+    deals.forEach(function (d) { d._new = dealBroken(d) && dealFresh(d) && !dealActive(d) && new Date(d.found_at).getTime() > seenAt; });
+    // you have looked once the screen has been open for a few seconds: from then on those listings are not "new" any more
+    clearTimeout(window.__dealsSeenT); window.__dealsSeenT = setTimeout(function () { if (current === 'odeals') save('dealsSeen', Date.now()); }, 7000);
     var cut = Date.now() - 14 * 86400000, win = broken.filter(function (d) { return new Date(d.found_at).getTime() > cut; });
     var n = function (f) { return win.filter(f).length; };
     var opened = n(function (d) { return d.opened_at || d.messaged_at; }), sent = n(function (d) { return d.messaged_at; }), replied = n(function (d) { return d.replied_at; }), booked = n(function (d) { return d.booked_at; }), bought = n(function (d) { return d.status === 'bought'; });
@@ -2307,7 +2311,9 @@
         if (dealFilter !== 'all') return list.length ? list.map(card).join('') : '<div class="empty">' + empty + '</div>';
         // All: the listings you have not touched come first, newest on top; the ones you are already chasing sit underneath in their own section
         var fresh = list.filter(function (d) { return !dealActive(d); }), mine = list.filter(dealActive);
-        return (fresh.length ? fresh.map(card).join('') : '<div class="empty">Nothing new. Everything here is one you have already opened.</div>') +
+        var newOnes = fresh.filter(function (d) { return d._new; }), earlier = fresh.filter(function (d) { return !d._new; });
+        return (newOnes.length ? '<h2>🆕 New since you last looked (' + newOnes.length + ')</h2>' + newOnes.map(card).join('') : '') +
+          (earlier.length ? (newOnes.length ? '<h2>Earlier</h2>' : '') + earlier.map(card).join('') : (newOnes.length ? '' : '<div class="empty">Nothing new. Everything here is one you have already opened.</div>')) +
           (mine.length ? '<h2>💬 In progress (' + mine.length + ')</h2>' + mine.map(card).join('') : '');
       })() +
       funnel + '<div class="gap"></div><button class="secondary" id="back">Back to Today</button>');
@@ -2542,7 +2548,8 @@
       var had = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.register('sw.js').catch(function () {});
       // a tapped notification while the app is already open: the service worker hands us the link and we open that screen (more reliable on iPhone than reloading the page)
-      navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'deeplink') { try { runDeep(new URL(e.data.url, location.href).searchParams); } catch (x) { /* ignore a bad link */ } } });
+      navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'resub') { ensurePush(); return; }
+      if (e.data && e.data.type === 'deeplink') { try { runDeep(new URL(e.data.url, location.href).searchParams); } catch (x) { /* ignore a bad link */ } } });
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (!had) { had = true; return; } // first install, nothing to refresh
         // A new version is ready. Don't reload while Declan is looking at the screen (that's the flash): wait until he leaves the app or goes Home.
@@ -2575,7 +2582,7 @@
     window.addEventListener('pageshow', function (e) { if (e.persisted) setTimeout(function () { if (!document.querySelector('#app .view') && session) location.reload(); }, 500); });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { if (pendingReload && !midForm()) location.reload(); return; }
-      resumedAt = Date.now(); syncQueue(); refreshPhones();
+      resumedAt = Date.now(); syncQueue(); refreshPhones(); ensurePush(); // if iOS dropped the alert registration while the app was closed, put it back the moment the app opens
       // Coming back from Facebook / Messenger (the app can be starved of memory while they are open) can leave a blank white page. If the screen is empty a moment after returning, reload it.
       setTimeout(function () { if (!document.hidden && !document.querySelector('#app .view') && session) location.reload(); }, 700);
       // A phone keeps the app frozen in memory, so reopening it shows the OLD version for a moment and then reloads into the new one (the "glitch"). Check for a new version the instant the app comes back, and if there is one cover the old screen and reload straight away.

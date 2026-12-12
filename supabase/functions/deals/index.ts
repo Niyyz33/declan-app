@@ -24,7 +24,7 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
   const { data: owners } = await db.from('partners').select('id').eq('role', 'owner');
   const ids = (owners ?? []).map((o: { id: string }) => o.id);
   const { data: subs } = ids.length ? await db.from('push_subscriptions').select('*').in('user_id', ids) : { data: [] };
-  let pushed = 0;
+  let pushed = 0; const codes: string[] = [];
   if (subs && subs.length) {
     webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT')!, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
     const name = [row.model ?? row.title ?? 'iPhone', row.storage_gb ? row.storage_gb + 'GB' : null].filter(Boolean).join(' ');
@@ -45,10 +45,11 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
     for (const s of subs) {
       // urgency 'high' = delivered straight away even when the phone is saving power (the default can be held back); a deal that is 15 minutes late is not worth buzzing about
       try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { urgency: 'high', TTL: 900 }); pushed++; }
-      catch (e) { const c = (e as { statusCode?: number }).statusCode; if (c === 404 || c === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); }
+      catch (e) { const c = (e as { statusCode?: number }).statusCode; codes.push(String(c ?? 'err')); if (c === 404 || c === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); }
     }
   }
-  return { pushed, muted: false };
+  try { await db.from('push_log').insert({ source: 'deals', ref: id, subs: subs?.length ?? 0, sent: pushed, codes: codes.join(',') || null }); } catch { /* logging must never stop a buzz */ }
+  return { pushed, muted: false, subs: subs?.length ?? 0 };
 }
 
 Deno.serve(async (req: Request) => {
@@ -171,5 +172,6 @@ Deno.serve(async (req: Request) => {
   await db.from('deals').update({ buzzed_at: new Date().toISOString(), buzz_pending: false }).eq('listing_id', id);
   const pushed = r.pushed;
   if (r.muted) return json({ ok: true, new: event === 'new', pushed: 0, muted: true });
-  return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed, hot: true });
+  // buzz_failed: a buzz was due but no phone got it (the Pi falls back to Pushover on this)
+  return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed, hot: true, buzz_failed: pushed === 0 });
 });

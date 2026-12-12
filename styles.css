@@ -324,3 +324,4 @@ textarea { resize:none; }
 .dc-np.warn{color:var(--amber);border-color:rgba(227,168,47,.5)}
 .dc-chips{-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent);padding-right:24px}
 .dc-subrow{margin-top:8px}.dc-subin{width:100%;box-sizing:border-box}
+.dc-newpill{background:var(--green);color:#fff;font-size:11px;font-weight:800;letter-spacing:.04em;padding:2px 8px;border-radius:9px}.dc.hot .dc-newpill{box-shadow:0 0 0 2px rgba(47,174,95,.35)}
