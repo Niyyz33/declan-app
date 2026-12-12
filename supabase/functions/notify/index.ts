@@ -227,7 +227,7 @@ Deno.serve(async (req: Request) => {
       const { data: open } = await db.from('deals').select('seller_name,model,storage_gb,status,opened_at').or('status.in.(messaged,replied,booked),and(status.eq.new,opened_at.not.is.null)').is('availability', null).gte('found_at', new Date(now - 3 * 86400000).toISOString()).order('found_at', { ascending: false }).limit(20);
       if (open && open.length) {
         const names = open.slice(0, 4).map((d: { seller_name: string | null; model: string | null }) => `${(d.seller_name ?? 'Seller').split(' ')[0]} (${(d.model ?? 'iPhone').replace('iPhone ', '')})`).join(', ');
-        await sendOwners({ title: `Chase ${open.length} seller${open.length > 1 ? 's' : ''}`, body: names + (open.length > 4 ? ` and ${open.length - 4} more` : '') + '. Tap to see who to message again.', url: './?go=deals&f=chase', tag: 'chase-' + brisDay });
+        await sendOwners({ title: `Chase ${open.length} seller${open.length > 1 ? 's' : ''}`, body: names + (open.length > 4 ? ` and ${open.length - 4} more` : '') + '. Tap to see who to message again.', url: './hq.html?go=deals&f=chase', tag: 'chase-' + brisDay });
       }
     }
   }
@@ -245,8 +245,8 @@ Deno.serve(async (req: Request) => {
         const line = (d: { hot: boolean; model: string | null; storage_gb: number | null; asking: number | null; eric_price: number | null; suggested_offer: number | null }) => `${d.hot ? '🔥 ' : ''}${(d.model ?? 'iPhone').replace('iPhone ', '')}${d.storage_gb ? ' ' + d.storage_gb : ''} ${m(d.asking)}${d.eric_price != null ? ', Eric ~' + m(d.eric_price) : ''}${d.suggested_offer != null ? ', offer ' + m(d.suggested_offer) : ''}`;
         const one = live.length === 1 ? live[0] : null;
         await sendOwners(one
-          ? { title: `${one.hot ? '🔥' : '🔧'} ${(one.city ?? '').toUpperCase()} · ${(one.model ?? 'iPhone')}${one.storage_gb ? ' ' + one.storage_gb + 'GB' : ''} · ${m(one.asking)}`, body: line(one), url: './?go=deals&l=' + encodeURIComponent(one.listing_id), tag: 'deal-' + one.listing_id }
-          : { title: `${live.length} more broken phones`, body: live.slice(0, 3).map(line).join(' · ') + (live.length > 3 ? ` · +${live.length - 3} more` : ''), url: './?go=deals', tag: 'deals-batch-' + Math.floor(now / 60000) });
+          ? { title: `${one.hot ? '🔥' : '🔧'} ${(one.city ?? '').toUpperCase()} · ${(one.model ?? 'iPhone')}${one.storage_gb ? ' ' + one.storage_gb + 'GB' : ''} · ${m(one.asking)}`, body: line(one), url: './hq.html?go=deals&l=' + encodeURIComponent(one.listing_id), tag: 'deal-' + one.listing_id }
+          : { title: `${live.length} more broken phones`, body: live.slice(0, 3).map(line).join(' · ') + (live.length > 3 ? ` · +${live.length - 3} more` : ''), url: './hq.html?go=deals', tag: 'deals-batch-' + Math.floor(now / 60000) });
       }
     }
   }
@@ -258,7 +258,7 @@ Deno.serve(async (req: Request) => {
       const dayStart = new Date(Date.UTC(bris.getUTCFullYear(), bris.getUTCMonth(), bris.getUTCDate()) - 10 * 3600000).toISOString();
       const cnt = async (col: string) => (await db.from('deals').select('listing_id', { count: 'exact', head: true }).gte(col, dayStart)).count ?? 0;
       const [alerts, opened, messaged, bought] = [await cnt('buzzed_at'), await cnt('opened_at'), await cnt('messaged_at'), await cnt('bought_at')];
-      if (alerts) await sendOwners({ title: 'Broken phones today', body: `${alerts} alerts · opened ${opened} · messaged ${messaged} · bought ${bought}`, url: './?go=deals&f=chase', tag: 'daysum-' + brisDay });
+      if (alerts) await sendOwners({ title: 'Broken phones today', body: `${alerts} alerts · opened ${opened} · messaged ${messaged} · bought ${bought}`, url: './hq.html?go=deals&f=chase', tag: 'daysum-' + brisDay });
     }
   }
   // 3. shipping: Ethan sent the label -> tell Declan; Declan posted it -> tell Ethan

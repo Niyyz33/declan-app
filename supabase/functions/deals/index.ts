@@ -40,7 +40,7 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
     const payload = JSON.stringify({
       title: `${event === 'back' ? '🔄' : row.hot ? '🔥' : '🔧'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
       body: bits.filter(Boolean).join(' · ') || 'Broken phone',
-      url: './?go=deals&l=' + encodeURIComponent(id), tag: 'deal-' + id + (event === 'drop' ? '-drop' : event === 'back' ? '-back' : ''),
+      url: './hq.html?go=deals&l=' + encodeURIComponent(id), tag: 'deal-' + id + (event === 'drop' ? '-drop' : event === 'back' ? '-back' : ''),
     });
     for (const s of subs) {
       // urgency 'high' = delivered straight away even when the phone is saving power (the default can be held back); a deal that is 15 minutes late is not worth buzzing about

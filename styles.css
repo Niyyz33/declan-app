@@ -323,3 +323,4 @@ textarea { resize:none; }
 .dc-np{font-size:12px;padding:3px 9px;border-radius:10px;background:var(--card2);border:1px solid var(--line);color:var(--muted);overflow-wrap:anywhere}
 .dc-np.warn{color:var(--amber);border-color:rgba(227,168,47,.5)}
 .dc-chips{-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent);padding-right:24px}
+.dc-subrow{margin-top:8px}.dc-subin{width:100%;box-sizing:border-box}
