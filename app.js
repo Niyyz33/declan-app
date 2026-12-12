@@ -254,12 +254,12 @@
     function dayOfIso(iso) { var p = tzParts(new Date(iso).getTime(), tz); return p.year + '-' + p.month + '-' + p.day; }
     for (var d = 0; d < 7; d++) {
       var key = dayKey(d, tz), a = availFor(v, key), wins = a && a.ok ? (a.wins || [[a.start, a.end]]) : [];
-      var bk = meetups.filter(function (m) { return m.partner_id === v.id && m.status === 'booked' && dayOfIso(m.starts_at) === key; }).map(function (m) { var p = tzParts(new Date(m.starts_at).getTime(), tz); return { min: (+p.hour % 24) * 60 + +p.minute, who: m.seller_name || '' }; }).sort(function (x, y) { return x.min - y.min; });
+      var bk = meetups.filter(function (m) { return m.partner_id === v.id && m.status === 'booked' && dayOfIso(m.starts_at) === key; }).map(function (m) { var p = tzParts(new Date(m.starts_at).getTime(), tz); return { min: (+p.hour % 24) * 60 + +p.minute, len: busyLen(m), who: m.seller_name || '' }; }).sort(function (x, y) { return x.min - y.min; });
       var open = [], nowMin = null;
       if (d === 0) { var np = tzParts(Date.now(), tz); nowMin = (+np.hour % 24) * 60 + +np.minute; }
       wins.forEach(function (w) {
         var cur = nowMin !== null ? Math.max(w[0], nowMin) : w[0];
-        bk.forEach(function (b) { if (b.min >= w[1] || b.min + 10 <= cur) return; if (b.min > cur) open.push([cur, b.min]); cur = Math.max(cur, b.min + 10); });
+        bk.forEach(function (b) { if (b.min >= w[1] || b.min + b.len <= cur) return; if (b.min > cur) open.push([cur, b.min]); cur = Math.max(cur, b.min + b.len); });
         if (cur < w[1]) open.push([cur, w[1]]);
       });
       open = open.filter(function (x) { return x[1] - x[0] >= 10; });
@@ -286,11 +286,11 @@
       if (a && a.ok) freeDays++;
       var list = meetups.filter(function (m) { return m.status === 'booked' && (m.partner_id === v.id || (me && m.partner_id === me.id)) && dayOfIso(m.starts_at) === key; }).sort(function (x, y) { return new Date(x.starts_at) - new Date(y.starts_at); });
       total += list.length;
-      var theirs = list.filter(function (m) { return m.partner_id === v.id; }).map(function (m) { return minOf(m.starts_at); }).sort(function (x, y) { return x - y; });
+      var theirs = list.filter(function (m) { return m.partner_id === v.id; }).map(function (m) { var st = minOf(m.starts_at); return [st, st + busyLen(m)]; }).sort(function (x, y) { return x[0] - y[0]; });
       var open = [], nowMin = null; if (d === 0) { var np = tzParts(Date.now(), tz); nowMin = (+np.hour % 24) * 60 + +np.minute; }
       wins.forEach(function (w) {
         var cur = nowMin !== null ? Math.max(w[0], nowMin) : w[0];
-        theirs.forEach(function (b) { if (b >= w[1] || b + 10 <= cur) return; if (b > cur) open.push([cur, b]); cur = Math.max(cur, b + 10); });
+        theirs.forEach(function (b) { if (b[0] >= w[1] || b[1] <= cur) return; if (b[0] > cur) open.push([cur, b[0]]); cur = Math.max(cur, b[1]); });
         if (cur < w[1]) open.push([cur, w[1]]);
       });
       open = open.filter(function (x) { return x[1] - x[0] >= 10; });
@@ -1863,6 +1863,8 @@
     else window.location.href = u;
   });
   function telFor(n) { var d = String(n || '').replace(/[^\d+]/g, ''); if (d.charAt(0) === '0') d = '+61' + d.slice(1); return d; }
+  // how long a booked meetup keeps the partner busy: 10 minutes, or a round trip plus 10 if he has to drive to the seller's place
+  function busyLen(m) { return 10 + (m && m.pickup ? 2 * (Number(m.pickup_drive_min) || 20) : 0); }
   // next open times for a partner, taken from the times they put in the app, minus meetups already booked (skipId = the meetup being moved)
   function openTimes(pid, skipId) {
     var p = partnerById(pid), out = []; if (!p) return out;
@@ -1871,10 +1873,10 @@
     for (var d = 0; d < 7 && out.length < 3; d++) {
       var key = dayKey(d, tz), a = availFor(p, key); if (!a || !a.ok) continue;
       var wins = a.wins || [[a.start, a.end]];
-      var bk = meetups.filter(function (x) { return x.partner_id === pid && x.status === 'booked' && x.id !== skipId && dayOfIso(x.starts_at) === key; }).map(function (x) { var q = tzParts(new Date(x.starts_at).getTime(), tz); return (+q.hour % 24) * 60 + +q.minute; }).sort(function (x, y) { return x - y; });
+      var bk = meetups.filter(function (x) { return x.partner_id === pid && x.status === 'booked' && x.id !== skipId && dayOfIso(x.starts_at) === key; }).map(function (x) { var q = tzParts(new Date(x.starts_at).getTime(), tz), st = (+q.hour % 24) * 60 + +q.minute; return [st, st + busyLen(x)]; }).sort(function (x, y) { return x[0] - y[0]; });
       var nowMin = null; if (d === 0) { var np = tzParts(Date.now(), tz); nowMin = Math.ceil(((+np.hour % 24) * 60 + +np.minute + 90) / 30) * 30; } // today only if there is still time
       var open = [];
-      wins.forEach(function (w) { var cur = nowMin !== null ? Math.max(w[0], nowMin) : w[0]; bk.forEach(function (b) { if (b >= w[1] || b + 10 <= cur) return; if (b > cur) open.push([cur, b]); cur = Math.max(cur, b + 10); }); if (cur < w[1]) open.push([cur, w[1]]); });
+      wins.forEach(function (w) { var cur = nowMin !== null ? Math.max(w[0], nowMin) : w[0]; bk.forEach(function (b) { if (b[0] >= w[1] || b[1] <= cur) return; if (b[0] > cur) open.push([cur, b[0]]); cur = Math.max(cur, b[1]); }); if (cur < w[1]) open.push([cur, w[1]]); });
       open = open.filter(function (x) { return x[1] - x[0] >= 10; });
       if (open.length) out.push({ key: key, label: d === 0 ? 'today' : new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' }), text: open.map(function (x) { return hmText(x[0]) + ' and ' + hmText(x[1]); }).join(' or ') });
     }
@@ -1886,7 +1888,8 @@
     var pt = partnerById(m.partner_id), city = String(pt && pt.city_name || '').trim(), brand = 'Cash for Phones' + (city ? ' ' + city : ''), first = String(m.seller_name || '').split(' ')[0] || 'there';
     var opts = openTimes(m.partner_id, m.id), place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') ? '' : (m.location || '');
     var phoneWord = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model;
-    var times = opts.length ? ' We can do ' + opts.map(function (o) { return o.label + ' between ' + o.text; }).join(', or ') + (place ? ' at ' + place : '') + '. Which suits you best?' : ' What day and time suits you' + (place ? ' to meet at ' + place : '') + '?';
+    if (m.pickup) place = ''; // we go to them, so no meeting spot
+    var times = opts.length ? (m.pickup ? ' We can come to you ' : ' We can do ') + opts.map(function (o) { return o.label + ' between ' + o.text; }).join(', or ') + (place ? ' at ' + place : '') + '. Which suits you best?' : ' What day and time suits you' + (place ? ' to meet at ' + place : '') + '?';
     return why === 'noshow' ? 'Hey ' + first + ', it’s ' + brand + '. Looks like we missed each other, no stress! We’re still keen to buy your ' + phoneWord + '.' + times : 'Hey ' + first + ', no worries at all, it’s ' + brand + '.' + times;
   }
   // Drafted texts for the seller: one to confirm the time (the app alerts Declan an hour before) and one for when he arrives
@@ -1930,7 +1933,7 @@
     }, 300);
   }
   function forOwnerMeetup(m) { var p = partnerById(m.partner_id); return !!(p && p.role === 'owner'); }
-  function outcomeMissing(m) { return m.status === 'booked' && !forOwnerMeetup(m) && Date.now() - new Date(m.starts_at).getTime() >= 30 * 60000; }
+  function outcomeMissing(m) { return m.status === 'booked' && !m.reschedule_requested_at && !forOwnerMeetup(m) && Date.now() - new Date(m.starts_at).getTime() >= 30 * 60000; }
   // owner / VA: one tap opens a text to the partner asking how it went (only if the partner's number is saved)
   function chaseButton(m) {
     if (!outcomeMissing(m)) return '';
@@ -1950,7 +1953,7 @@
     }).join('');
   }
   function meetupCard(m) {
-    var st = MEETUP_STATUS[m.status] || ['bought', m.status], owner = isStaff(), booked = m.status === 'booked', late = booked && new Date(m.starts_at) < new Date(), many = phonesOf(m);
+    var st = MEETUP_STATUS[m.status] || ['bought', m.status], owner = isStaff(), booked = m.status === 'booked', late = booked && !m.reschedule_requested_at && new Date(m.starts_at) < new Date(), many = phonesOf(m);
     if (booked && outcomeMissing(m)) st = ['shipped', 'Outcome missing'];
     var acts = '';
     if (owner && booked) acts = '<div class="acts">' + (forOwnerMeetup(m) ? '<button class="small" data-mans="bought" data-id="' + m.id + '">✓ Bought</button><button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' : chaseButton(m)) + '<button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">Cancel meetup</button></div>';
@@ -2091,7 +2094,7 @@
         if (m.status === 'cancelled') return;
         var k = new Date(m.starts_at).toLocaleDateString('en-CA', { timeZone: tz }), row = { m: m, p: p, first: first, tz: tz };
         if (k === d0) today.push(row); else if (k === d1) tomorrow.push(row);
-        if (m.status === 'booked' && now - new Date(m.starts_at).getTime() >= 30 * 60000) todo.push({ p: p, view: 'omeetups', text: first + ': no result yet for ' + m.seller_name + ' (' + fmtWhen(m.starts_at, p.id) + ')' });
+        if (m.status === 'booked' && !m.reschedule_requested_at && now - new Date(m.starts_at).getTime() >= 30 * 60000) todo.push({ p: p, view: 'omeetups', text: first + ': no result yet for ' + m.seller_name + ' (' + fmtWhen(m.starts_at, p.id) + ')' });
         if (m.status === 'booked' && m.reschedule_requested_at) todo.push({ p: p, view: 'omeetups', text: first + ': ' + m.seller_name + ' wants to reschedule' });
       });
       if (p.role === 'owner') return; // Ethan's own meetups only: no parcels, statement or free times for him

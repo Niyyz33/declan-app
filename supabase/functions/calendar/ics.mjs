@@ -18,7 +18,7 @@ export function buildIcs(meetups, nowMs, who = { name: 'Declan', city: 'Townsvil
   ];
   for (const m of meetups) {
     if (m.status === 'cancelled') continue;
-    const start = new Date(m.starts_at), end = new Date(start.getTime() + 45 * 60000);
+    const start = new Date(m.starts_at), end = new Date(start.getTime() + (m.pickup ? 10 + 2 * (Number(m.pickup_drive_min) || 20) : 15) * 60000); // 15 min at the meeting spot (they are booked 10 min apart); a pickup blocks the round trip
     const quote = m.quoted_min_cents === m.quoted_max_cents ? dollars(m.quoted_max_cents) : dollars(m.quoted_min_cents) + '-' + dollars(m.quoted_max_cents);
     const desc = ['Seller: ' + m.seller_name, m.seller_contact ? 'Seller phone: ' + m.seller_contact : '', 'Phone: ' + m.model, 'Quote: ' + quote, m.issues ? 'Issues: ' + m.issues : '', m.notes ? 'Notes: ' + m.notes : ''].filter(Boolean).join('\n');
     lines.push(

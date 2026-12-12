@@ -6,7 +6,9 @@ const ics = buildIcs([
 ], Date.now());
 assert(ics.startsWith('BEGIN:VCALENDAR\r\n') && ics.endsWith('END:VCALENDAR\r\n'));
 assert(ics.includes('DTSTART:20261105T053000Z'), 'start time in UTC');
-assert(ics.includes('DTEND:20261105T061500Z'), '45 minute event');
+assert(ics.includes('DTEND:20261105T054500Z'), '15 minute event');
+const pk = buildIcs([{ id: 'p1', seller_name: 'Pat', model: 'iPhone 13', quoted_min_cents: 10000, quoted_max_cents: 10000, starts_at: '2026-11-05T05:30:00.000Z', status: 'booked', pickup: true, pickup_drive_min: 20 }], Date.now());
+assert(pk.includes('DTEND:20261105T062000Z'), 'pickup blocks the round trip: 10 + 2 x 20 = 50 minutes');
 assert(ics.includes('SUMMARY:Meetup: iPhone 14 Pro\\, 256GB (Sam)'), 'commas escaped');
 assert(!ics.includes('Cancelled Person'), 'cancelled meetups are left out');
 assert(ics.includes('TRIGGER:-PT1H') && ics.includes('TRIGGER:-PT15M'), 'reminders');

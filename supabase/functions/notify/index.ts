@@ -137,9 +137,9 @@ Deno.serve(async (req: Request) => {
     const marked = await db.from('partner_meetups').update({ change_alerted_at: new Date().toISOString() }).eq('id', m.id);
     if (marked.error) console.error('could not mark change alert', m.id, marked.error.message);
   }
-  // 2b. 30 minutes after the start and still "booked" (no outcome logged): nudge the partner once to log it, or tap No sale / No show
+  // 2b. 30 minutes after the start and still "booked" (no outcome logged, and the seller has not asked to reschedule): nudge the partner once to log it, or tap No sale / No show
   let sentOutcome = 0;
-  const { data: overdue } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('outcome_reminded_at', null).lte('starts_at', new Date(now - 30 * 60000).toISOString()).gt('starts_at', new Date(now - 86400000).toISOString());
+  const { data: overdue } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('reschedule_requested_at', null).is('outcome_reminded_at', null).lte('starts_at', new Date(now - 30 * 60000).toISOString()).gt('starts_at', new Date(now - 86400000).toISOString());
   for (const m of overdue ?? []) {
     if (forOwner(m.partner_id)) { await db.from('partner_meetups').update({ outcome_reminded_at: new Date().toISOString() }).eq('id', m.id); continue; }
     const tz = who(m.partner_id)?.timezone ?? 'Australia/Brisbane', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
@@ -148,7 +148,7 @@ Deno.serve(async (req: Request) => {
   }
   // 2c. 60 minutes after the start and still "booked": tell Ethan (and the VA) the outcome is missing, so they can text the partner
   let sentChase = 0;
-  const { data: stale } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('outcome_alerted_at', null).lte('starts_at', new Date(now - 60 * 60000).toISOString()).gt('starts_at', new Date(now - 86400000).toISOString());
+  const { data: stale } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('reschedule_requested_at', null).is('outcome_alerted_at', null).lte('starts_at', new Date(now - 60 * 60000).toISOString()).gt('starts_at', new Date(now - 86400000).toISOString());
   for (const m of stale ?? []) {
     if (forOwner(m.partner_id)) { await db.from('partner_meetups').update({ outcome_alerted_at: new Date().toISOString() }).eq('id', m.id); continue; }
     const w = who(m.partner_id), tz = w?.timezone ?? 'Australia/Brisbane', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
@@ -170,7 +170,7 @@ Deno.serve(async (req: Request) => {
   }
   // 2e. a second nudge to the partner 90 minutes after the start if the meetup is still "booked" (one send, the 20-hour backstop stops repeats)
   let sentOutcome2 = 0;
-  const { data: still } = await db.from('partner_meetups').select('*').eq('status', 'booked').lte('starts_at', new Date(now - 90 * 60000).toISOString()).gt('starts_at', new Date(now - 86400000).toISOString());
+  const { data: still } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('reschedule_requested_at', null).lte('starts_at', new Date(now - 90 * 60000).toISOString()).gt('starts_at', new Date(now - 86400000).toISOString());
   for (const m of still ?? []) {
     if (forOwner(m.partner_id)) continue;
     const tz = who(m.partner_id)?.timezone ?? 'Australia/Brisbane', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
