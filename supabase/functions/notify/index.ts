@@ -168,6 +168,24 @@ Deno.serve(async (req: Request) => {
     if (w?.va_can_book) sentResched += await sendVAs(alert);
     await db.from('partner_meetups').update({ reschedule_alerted_at: new Date().toISOString() }).eq('id', m.id);
   }
+  // 2e. a second nudge to the partner 90 minutes after the start if the meetup is still "booked" (one send, the 20-hour backstop stops repeats)
+  let sentOutcome2 = 0;
+  const { data: still } = await db.from('partner_meetups').select('*').eq('status', 'booked').lte('starts_at', new Date(now - 90 * 60000).toISOString()).gt('starts_at', new Date(now - 86400000).toISOString());
+  for (const m of still ?? []) {
+    if (forOwner(m.partner_id)) continue;
+    const tz = who(m.partner_id)?.timezone ?? 'Australia/Brisbane', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+    sentOutcome2 += await send(m.partner_id, { title: `Still need a result: ${clock} meetup`, body: `${m.seller_name} (${m.model}). Tap Log phone, No sale, or No show if they didn't turn up.`, url: link(m, false), tag: 'out2-' + m.id, dedupe: 'out2-' + m.id + m.starts_at });
+  }
+  // 2f. the partner tapped "No show": tell Ethan (and the VA) straight away so the reschedule text can go out while the seller is still keen
+  let sentNoShow = 0;
+  const { data: nos } = await db.from('partner_meetups').select('*').eq('status', 'no_show').gte('updated_at', new Date(now - 20 * 60000).toISOString()).gt('starts_at', new Date(now - 86400000).toISOString());
+  for (const m of nos ?? []) {
+    if (forOwner(m.partner_id)) continue;
+    const w = who(m.partner_id), tz = w?.timezone ?? 'Australia/Brisbane', first = (w?.name ?? 'Partner').split(' ')[0], clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+    const alert = { title: `${m.seller_name} didn't turn up`, body: `${first}'s ${clock} meetup (${m.model}). Tap to send a reschedule text.`, url: link(m, true), tag: 'noshow-' + m.id, dedupe: 'noshow-' + m.id + m.starts_at };
+    sentNoShow += await sendOwners(alert);
+    if (w?.va_can_book) sentNoShow += await sendVAs(alert);
+  }
   // 3b. damaged phones Ethan now has in hand -> copy into his Cash4Phones app inventory (it imports new in-stock rows by itself).
   // Nothing is sent before "received", so phones that are bought but not in his hand never reach the app or the Eric list.
   let toInventory = 0;
@@ -368,5 +386,5 @@ Deno.serve(async (req: Request) => {
       await db.from('partners').update({ avail_asked_on: today }).eq('id', p.id);
     }
   }
-  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, toInventory, reminders, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
+  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, toInventory, reminders, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeReminders2: sentOutcome2, noShowAlerts: sentNoShow, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
 });
