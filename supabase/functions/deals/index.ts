@@ -9,6 +9,28 @@ import { driveFromHome } from './drive.ts';
 
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
 const same = (a: string, b: string) => { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+// Brisbane suburb from the listing text when the scraper didn't send one: "Pickup from Moorooka", "Pick up Manly West 4179". Only after a pickup-style word, and only a suburb we already have a drive time for. Marked with "~" (a guess).
+let SUB_NAMES: { at: number; names: Map<string, string> } | null = null;
+async function suburbNames(db: any): Promise<Map<string, string>> {
+  if (SUB_NAMES && Date.now() - SUB_NAMES.at < 3600000) return SUB_NAMES.names;
+  const { data } = await db.from('suburb_cache').select('name').not('drive_km', 'is', null).not('name', 'like', 'tsv:%').limit(3000);
+  const names = new Map<string, string>();
+  for (const x of (data ?? []) as { name: string }[]) { const n = String(x.name).toLowerCase(); names.set(n, n); names.set(n.replace(/\s+/g, ''), n); } // "north lakes" is also found when written "northlakes"
+  SUB_NAMES = { at: Date.now(), names };
+  return names;
+}
+function guessSuburb(text: string, names: Map<string, string>): string | null {
+  const re = /\b(?:pick ?-?up|collect(?:ion)?|located|location|based|lives? in|near|suburb)\b\W{0,3}(?:from |in |at |is |the )?([A-Za-z][A-Za-z'-]*(?: [A-Za-z][A-Za-z'-]*){0,2})/gi;
+  for (const m of text.matchAll(re)) {
+    const words = m[1].toLowerCase().split(' ');
+    for (let n = Math.min(3, words.length); n >= 1; n--) {
+      const cand = words.slice(0, n).join(' ');
+      const hit = names.get(cand) ?? names.get(cand.replace(/\s+/g, ''));
+      if (hit) return hit.replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+  }
+  return null;
+}
 const num = (v: unknown) => { const n = Number(v); return v === null || v === undefined || v === '' || !isFinite(n) ? null : n; };
 const str = (v: unknown, n: number) => (v === null || v === undefined || v === '' ? null : String(v).slice(0, n));
 const money = (n: number | null) => (n == null ? '?' : '$' + Math.round(n).toLocaleString('en-AU'));
@@ -140,6 +162,7 @@ Deno.serve(async (req: Request) => {
     if ((mine ?? []).length + 1 >= 3 && models.size >= 2) maybeShop = 'sells many phones (3+ listings in a week)';
   }
 
+  if (!row.suburb && String(row.city ?? '').toLowerCase() === 'brisbane') { const g = guessSuburb(`${row.title ?? ''} ${row.description ?? ''}`, await suburbNames(db)); if (g) row.suburb = '~' + g; }
   if (row.suburb && ['brisbane', 'townsville'].includes(String(row.city ?? '').toLowerCase())) { const dr = await driveFromHome(db, row.suburb, String(row.city).toLowerCase()); if (dr) { (row as Record<string, unknown>).drive_km = dr.km; (row as Record<string, unknown>).drive_min = dr.min; } }
   if (maybeShop) row.note = [row.note, 'Maybe a phone shop: ' + maybeShop].filter(Boolean).join(' | ');
   const { data: existing } = await db.from('deals').select('listing_id,asking,status,availability').eq('listing_id', id).maybeSingle();

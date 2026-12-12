@@ -2097,6 +2097,12 @@
         if (m.status === 'booked' && !m.reschedule_requested_at && now - new Date(m.starts_at).getTime() >= 30 * 60000) todo.push({ p: p, view: 'omeetups', text: first + ': no result yet for ' + m.seller_name + ' (' + fmtWhen(m.starts_at, p.id) + ')' });
         if (m.status === 'booked' && m.reschedule_requested_at) todo.push({ p: p, view: 'omeetups', text: first + ': ' + m.seller_name + ' wants to reschedule' });
       });
+      // a no-show in the last 3 days with no new booking for the same seller: keep it on the to-do list until Ethan rebooks (or it ages out)
+      mine.forEach(function (m) {
+        if (m.status !== 'no_show' || p.role === 'owner' || now - new Date(m.starts_at).getTime() > 3 * 86400000) return;
+        var again = mine.some(function (x) { return x.id !== m.id && x.status === 'booked' && x.seller_contact === m.seller_contact; });
+        if (!again) todo.push({ p: p, view: 'omeetups', text: first + ': ' + m.seller_name + ' didn’t turn up. Send the reschedule text or rebook' });
+      });
       if (p.role === 'owner') return; // Ethan's own meetups only: no parcels, statement or free times for him
       var inHand = phones.filter(function (x) { return ships(x) && x.status !== 'received'; });
       batches.forEach(function (b) {
