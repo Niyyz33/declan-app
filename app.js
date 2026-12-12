@@ -1882,13 +1882,12 @@
   }
   // drafted text for a seller who missed the meetup (why = 'noshow') or asked to move it ('resched'), with the partner's free times already in it
   function rescheduleTxt(m, why) {
-    // sent from Ethan's own phone (he messaged the seller), so it is signed Ethan and Declan is named as the person meeting them
-    var pt = partnerById(m.partner_id), ow = partnersList.filter(function (p) { return p.role === 'owner'; })[0], mine = forOwnerMeetup(m);
-    var me = String((isOwner() && ow ? ow.name : pt && pt.name) || 'Cash for Phones').split(' ')[0], pf = String(pt && pt.name || 'my guy').split(' ')[0], first = String(m.seller_name || '').split(' ')[0] || 'there';
+    // one name only: the business ("Cash for Phones Townsville"), never a person's name
+    var pt = partnerById(m.partner_id), city = String(pt && pt.city_name || '').trim(), brand = 'Cash for Phones' + (city ? ' ' + city : ''), first = String(m.seller_name || '').split(' ')[0] || 'there';
     var opts = openTimes(m.partner_id, m.id), place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') ? '' : (m.location || '');
-    var phoneWord = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model, who = mine || !isOwner() ? 'I can do' : pf + ' can meet you';
-    var times = opts.length ? ' ' + who + ' ' + opts.map(function (o) { return o.label + ' between ' + o.text; }).join(', or ') + (place ? ' at ' + place : '') + '. Which suits you best?' : ' What day and time suits you' + (place ? ' to meet at ' + place : '') + '?';
-    return why === 'noshow' ? 'Hey ' + first + ', it’s ' + me + ' from Cash for Phones. Looks like we missed each other, no stress! I’m still keen to buy your ' + phoneWord + '.' + times : 'Hey ' + first + ', no worries at all, it’s ' + me + ' from Cash for Phones.' + times;
+    var phoneWord = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model;
+    var times = opts.length ? ' We can do ' + opts.map(function (o) { return o.label + ' between ' + o.text; }).join(', or ') + (place ? ' at ' + place : '') + '. Which suits you best?' : ' What day and time suits you' + (place ? ' to meet at ' + place : '') + '?';
+    return why === 'noshow' ? 'Hey ' + first + ', it’s ' + brand + '. Looks like we missed each other, no stress! We’re still keen to buy your ' + phoneWord + '.' + times : 'Hey ' + first + ', no worries at all, it’s ' + brand + '.' + times;
   }
   // Drafted texts for the seller: one to confirm the time (the app alerts Declan an hour before) and one for when he arrives
   function sellerButtons(m) {
