@@ -1863,13 +1863,38 @@
     else window.location.href = u;
   });
   function telFor(n) { var d = String(n || '').replace(/[^\d+]/g, ''); if (d.charAt(0) === '0') d = '+61' + d.slice(1); return d; }
+  // next open times for a partner, taken from the times they put in the app, minus meetups already booked (skipId = the meetup being moved)
+  function openTimes(pid, skipId) {
+    var p = partnerById(pid), out = []; if (!p) return out;
+    var tz = p.timezone || 'Australia/Brisbane';
+    function dayOfIso(iso) { var q = tzParts(new Date(iso).getTime(), tz); return q.year + '-' + q.month + '-' + q.day; }
+    for (var d = 0; d < 7 && out.length < 3; d++) {
+      var key = dayKey(d, tz), a = availFor(p, key); if (!a || !a.ok) continue;
+      var wins = a.wins || [[a.start, a.end]];
+      var bk = meetups.filter(function (x) { return x.partner_id === pid && x.status === 'booked' && x.id !== skipId && dayOfIso(x.starts_at) === key; }).map(function (x) { var q = tzParts(new Date(x.starts_at).getTime(), tz); return (+q.hour % 24) * 60 + +q.minute; }).sort(function (x, y) { return x - y; });
+      var nowMin = null; if (d === 0) { var np = tzParts(Date.now(), tz); nowMin = Math.ceil(((+np.hour % 24) * 60 + +np.minute + 90) / 30) * 30; } // today only if there is still time
+      var open = [];
+      wins.forEach(function (w) { var cur = nowMin !== null ? Math.max(w[0], nowMin) : w[0]; bk.forEach(function (b) { if (b >= w[1] || b + 30 <= cur) return; if (b > cur) open.push([cur, b]); cur = Math.max(cur, b + 30); }); if (cur < w[1]) open.push([cur, w[1]]); });
+      open = open.filter(function (x) { return x[1] - x[0] >= 30; });
+      if (open.length) out.push({ key: key, label: d === 0 ? 'today' : new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' }), text: open.map(function (x) { return hmText(x[0]) + ' and ' + hmText(x[1]); }).join(' or ') });
+    }
+    return out;
+  }
+  // drafted text for a seller who missed the meetup (why = 'noshow') or asked to move it ('resched'), with the partner's free times already in it
+  function rescheduleTxt(m, why) {
+    var pt = partnerById(m.partner_id), me = String(pt && pt.name || 'Cash for Phones').split(' ')[0], first = String(m.seller_name || '').split(' ')[0] || 'there';
+    var opts = openTimes(m.partner_id, m.id), place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') ? '' : (m.location || '');
+    var phoneWord = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model;
+    var times = opts.length ? ' I can do ' + opts.map(function (o) { return o.label + ' between ' + o.text; }).join(', or ') + (place ? ' at ' + place : '') + '. Which suits you best?' : ' What day and time suits you' + (place ? ' to meet at ' + place : '') + '?';
+    return why === 'noshow' ? 'Hey ' + first + ', it’s ' + me + ' from Cash for Phones. Looks like we missed each other, no stress! I’m still keen to buy your ' + phoneWord + '.' + times : 'Hey ' + first + ', no worries at all, it’s ' + me + ' from Cash for Phones.' + times;
+  }
   // Drafted texts for the seller: one to confirm the time (the app alerts Declan an hour before) and one for when he arrives
   function sellerButtons(m) {
     var staff = isStaff(), pt = staff ? partnerById(m.partner_id) : null;
     var tel = telFor(m.seller_contact), me = staff ? String(pt && pt.name || 'Cash for Phones').split(' ')[0] : (profile.name || 'Declan'), first = String(m.seller_name || '').split(' ')[0] || 'there';
     var phoneLine = '<div class="muted" style="margin-top:4px">' + esc(m.seller_contact) + '</div>';
     if (!staff && m.status !== 'booked') return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
-    if (m.status !== 'booked' || (forOwnerMeetup(m) && new Date(m.starts_at).getTime() < Date.now() - 3600000)) return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink green" href="sms:' + tel + '">💬 Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
+    if (m.status !== 'booked' || (forOwnerMeetup(m) && new Date(m.starts_at).getTime() < Date.now() - 3600000)) { var ns = staff && m.status === 'no_show'; return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + (ns ? '<a class="btnlink green" href="' + smsTo(tel, rescheduleTxt(m, 'noshow')) + '">🔁 Reschedule message</a>' : '') + '<a class="btnlink' + (ns ? '' : ' green') + '" href="sms:' + tel + '">💬 Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a>' + (ns && isOwner() ? '<button class="secondary small" data-mrebook="' + m.id + '">📅 Rebook</button>' : '') + '</div>' + phoneLine; }
     var tz = pt && pt.timezone || undefined, d = new Date(m.starts_at), clock = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }),
       isToday = d.toLocaleDateString('en-CA', { timeZone: tz }) === new Date().toLocaleDateString('en-CA', { timeZone: tz }),
       day = isToday ? 'today' : 'on ' + d.toLocaleDateString('en-AU', { weekday: 'long', timeZone: tz });
@@ -1941,7 +1966,7 @@
   function reschedBox(m) {
     if (m.status !== 'booked' || !m.reschedule_requested_at) return '';
     var first = String(m.seller_name || '').split(' ')[0] || 'them', note = m.reschedule_note ? ' They said: “' + esc(m.reschedule_note) + '”.' : '';
-    if (isStaff()) return '<div class="tip" style="margin-top:10px;border-color:var(--amber)"><b style="color:var(--amber)">🔁 ' + esc(first) + ' asked to reschedule.</b>' + note + '<div class="muted" style="margin-top:4px">Agree a new time with them, then move the meetup. ' + esc((partnerById(m.partner_id) || { name: 'The partner' }).name.split(' ')[0]) + ' gets an alert when you do.</div><div class="acts" style="margin-top:8px"><button class="small" data-medit="' + m.id + '">Move it to the new time</button></div></div>';
+    if (isStaff()) return '<div class="tip" style="margin-top:10px;border-color:var(--amber)"><b style="color:var(--amber)">🔁 ' + esc(first) + ' asked to reschedule.</b>' + note + '<div class="muted" style="margin-top:4px">Agree a new time with them, then move the meetup. ' + esc((partnerById(m.partner_id) || { name: 'The partner' }).name.split(' ')[0]) + ' gets an alert when you do.</div><div class="acts" style="margin-top:8px">' + (m.seller_contact ? '<a class="btnlink green" href="' + smsTo(telFor(m.seller_contact), rescheduleTxt(m, 'resched')) + '">💬 Send new times</a>' : '') + '<button class="small" data-medit="' + m.id + '">Move it to the new time</button></div></div>';
     var tel = telFor(m.seller_contact), txt = 'Hey ' + first + ', no worries! Let me check my diary and I’ll confirm a new time shortly.';
     return '<div class="tip" style="margin-top:10px;border-color:var(--amber)"><b style="color:var(--amber)">🔁 Reschedule requested.</b>' + note + '<div class="muted" style="margin-top:4px">This only sends an alert. The booking doesn’t move until Ethan or Aston changes it in the VA app, and you’ll get an alert with the new time. Keep this booking until then.</div>' +
       '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + (m.seller_contact ? '<a class="btnlink" href="' + smsTo(tel, txt) + '">💬 Tell ' + esc(first) + ' you’re sorting it</a>' : '') + '<button class="secondary small" data-reschedclear="' + m.id + '">Cancel request</button></div></div>';
@@ -2014,6 +2039,15 @@
       };
     });
     all('[data-medit]').forEach(function (b) { b.onclick = function () { go(isVA() ? 'vabook' : 'obook', b.getAttribute('data-medit')); }; });
+    all('[data-mrebook]').forEach(function (b) {
+      b.onclick = function () {
+        var m = meetups.filter(function (x) { return x.id === b.getAttribute('data-mrebook'); })[0]; if (!m) return;
+        window.__bookFor = forOwnerMeetup(m) ? 'me' : null;
+        if (!forOwnerMeetup(m)) { viewing = m.partner_id; save('viewing', viewing); }
+        window.__bookPrefill = { sn: m.seller_name || '', sc: m.seller_contact || '', sl: /for you to choose|tbc|to be confirmed/i.test(m.location || '') ? '' : (m.location || ''), sx: m.notes || '', phone: { model: m.model, issues: m.issues || '', quoted_min_cents: m.quoted_min_cents, quoted_max_cents: m.quoted_max_cents } };
+        go('obook');
+      };
+    });
     all('[data-mcancel]').forEach(function (b) {
       b.onclick = async function () {
         if (!confirm('Cancel this meetup? It disappears from their calendar.')) return;
@@ -2464,7 +2498,7 @@
       '<label id="snlabel">Notes for ' + esc(who ? who.name : 'them') + ' (optional)</label><textarea id="sx" rows="2">' + esc(m ? m.notes || '' : '') + '</textarea>' +
       '<div class="err" id="err"></div></div><button id="save">' + (m ? 'Save changes' : 'Book it') + '</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>');
     $('cancel').onclick = function () { go('omeetups'); };
-    if (!m && window.__bookPrefill) { var pf = window.__bookPrefill; window.__bookPrefill = null; if ($('sn') && pf.sn) $('sn').value = pf.sn; if ($('sx') && pf.sx) $('sx').value = pf.sx; }
+    if (!m && window.__bookPrefill) { var pf = window.__bookPrefill; window.__bookPrefill = null; if ($('sn') && pf.sn) $('sn').value = pf.sn; if ($('sc') && pf.sc) $('sc').value = pf.sc; if ($('sl') && pf.sl) $('sl').value = pf.sl; if ($('sx') && pf.sx) $('sx').value = pf.sx; }
     bindPhoneBlocks();
     $('addphone').onclick = function () { $('pblocks').insertAdjacentHTML('beforeend', phoneBlock(null)); bindPhoneBlocks(); };
     // what the partner said about the day you're booking
