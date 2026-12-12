@@ -1440,7 +1440,14 @@
       (p.status !== 'received' ? '<div class="card"><b>What’s wrong with it</b><div class="muted" style="margin:4px 0 8px;overflow-wrap:anywhere">' + ((p.issues || []).length ? esc(p.issues.join(', ')) : 'Nothing logged yet') + '</div><label>Add more damage (separate with commas)</label><input id="ed" autocomplete="off" placeholder="e.g. Blurry front camera, Does not turn on"></div>' : '') +
       '<div class="card"><label>Quote ($)</label><input id="eq" inputmode="text" value="' + esc(p.quoted_min_cents === p.quoted_max_cents ? p.quoted_max_cents / 100 : (p.quoted_min_cents / 100) + '-' + (p.quoted_max_cents / 100)) + '">' +
       '<label>Price paid ($)</label><input id="ep" type="number" inputmode="decimal" value="' + (p.price_paid_cents / 100) + '"><label>Notes</label><textarea id="en" rows="2">' + esc(p.notes || '') + '</textarea><div class="err" id="err"></div></div>' +
-      '<button id="save">Save changes</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>');
+      '<button id="save">Save changes</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>' + (m ? '<div class="gap"></div><button class="secondary" id="delbook" style="color:var(--red)">Delete this booking</button>' : ''));
+    if ($('delbook')) $('delbook').onclick = async function () {
+      if (allPhones().some(function (p) { return p.meetup_id === id; })) { alert('A phone has already been logged from this booking, so it can’t be deleted.'); return; }
+      if (!confirm('Delete the booking with ' + m.seller_name + '? This can’t be undone, and no more reminders will go to them.')) return;
+      var r = await sb.from('partner_meetups').delete().eq('id', id).select('id');
+      if (r.error || !r.data || !r.data.length) { alert('Couldn’t delete it. Check your signal and try again.'); return; }
+      await refreshPhones(); go('omeetups');
+    };
     $('cancel').onclick = function () { go('phones'); };
     all('[data-etype]').forEach(function (c) { c.onclick = function () { newType = c.getAttribute('data-etype'); all('[data-etype]').forEach(function (x) { x.classList.toggle('on', x === c); }); }; });
     $('save').onclick = function () {
