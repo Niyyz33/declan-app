@@ -1912,7 +1912,7 @@
     if (isSale(m)) {
       var city = String((staff ? pt && pt.city_name : profile.city_name) || '').trim(), brand = 'Cash for Phones' + (city ? ' ' + city : ''), price = m.quoted_max_cents ? '$' + Math.round(m.quoted_max_cents / 100) : '';
       var own = forOwnerMeetup(m), who2 = own ? me + ' from Marketplace' : brand; // Ethan sells on Facebook as himself
-      morningTxt = 'Morning ' + first + '! It’s ' + who2 + (own ? ' about the ' + phoneWord + ' I’m selling' : '') + '. Just confirming you’re collecting ' + (own ? 'it' : 'the ' + phoneWord) + ' ' + day + ' at ' + clock + spot + '.' + pin + ' Cash on pickup' + (price ? ' (' + price + ')' : '') + '. Reply YES to confirm, or message me if the time needs to change.';
+      morningTxt = 'Morning ' + first + '! It’s ' + who2 + (own ? ' about the ' + phoneWord + ' I’m selling' : '') + '. Just confirming you’re collecting ' + (own ? 'it' : 'the ' + phoneWord) + ' ' + day + ' at ' + clock + spot + '.' + pin + ' Cash on pickup' + (price ? ' (' + price + ')' : '') + (own ? '. Just checking that still works for you?' : '. Reply YES to confirm, or message me if the time needs to change.');
       hourTxt = 'Hey ' + first + ', it’s ' + who2 + '. See you in about an hour, ' + clock + spot + '. Message me when you’re close and I’ll come and find you.';
       arriveTxt = 'Hey ' + first + ', it’s ' + who2 + '. I’ve just arrived' + spot + '.';
     }
