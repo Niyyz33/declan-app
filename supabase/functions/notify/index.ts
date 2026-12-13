@@ -189,6 +189,23 @@ Deno.serve(async (req: Request) => {
     sentNoShow += await sendOwners(alert);
     if (w?.va_can_book) sentNoShow += await sendVAs(alert);
   }
+  // 2g. a sale of Ethan's OWN phone was marked Sold in HQ -> mark that exact phone sold in his native app (inventory_items), then tell him.
+  // His app's own sync then fills the Sold for / Profit cells on the sales sheet.
+  let sentSold = 0;
+  const stockUrl = Deno.env.get('APP_SYNC_URL'), stockKey = Deno.env.get('APP_SYNC_KEY');
+  if (stockUrl && stockKey) {
+    const { data: soldSales } = await db.from('partner_meetups').select('*').eq('kind', 'sell').eq('status', 'bought').not('stock_item_id', 'is', null).is('stock_synced_at', null).gt('starts_at', new Date(now - 14 * 86400000).toISOString());
+    for (const m of soldSales ?? []) {
+      if (!forOwner(m.partner_id)) continue;
+      const hdr = { apikey: stockKey, Authorization: `Bearer ${stockKey}`, 'Content-Type': 'application/json', 'x-c4p-key': Deno.env.get('APP_SYNC_SECRET') ?? '' };
+      const res = await fetch(`${stockUrl}/inventory_items?id=eq.${encodeURIComponent(m.stock_item_id)}&status=eq.in_stock`, { method: 'PATCH', headers: { ...hdr, Prefer: 'return=representation' }, body: JSON.stringify({ status: 'sold', sold_price_cents: m.quoted_max_cents, sold_platform: 'facebook', sold_buyer: m.seller_name, sold_paid: true, sold_at: new Date().toISOString() }) });
+      if (!res.ok) { console.error('stock sale sync failed', m.id, res.status); continue; } // try again next minute
+      const rows = await res.json();
+      const found = Array.isArray(rows) && rows.length > 0;
+      await db.from('partner_meetups').update({ stock_synced_at: new Date().toISOString(), stock_note: found ? null : 'That phone was not in stock in your app (already sold or removed). Check it.' }).eq('id', m.id);
+      sentSold += await sendOwners({ title: found ? 'Recorded in your app' : 'Couldn’t record the sale in your app', body: found ? `${m.model} sold to ${m.seller_name} for $${Math.round(m.quoted_max_cents / 100)}.` : `${m.model} sold to ${m.seller_name}: that phone was not in stock in your app. Please check it.`, url: link(m, true), tag: 'sold-' + m.id });
+    }
+  }
   // 3b. damaged phones Ethan now has in hand -> copy into his Cash4Phones app inventory (it imports new in-stock rows by itself).
   // Nothing is sent before "received", so phones that are bought but not in his hand never reach the app or the Eric list.
   let toInventory = 0;
@@ -389,5 +406,5 @@ Deno.serve(async (req: Request) => {
       await db.from('partners').update({ avail_asked_on: today }).eq('id', p.id);
     }
   }
-  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, toInventory, reminders, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeReminders2: sentOutcome2, noShowAlerts: sentNoShow, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
+  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, toInventory, reminders, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeReminders2: sentOutcome2, soldSynced: sentSold, noShowAlerts: sentNoShow, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
 });

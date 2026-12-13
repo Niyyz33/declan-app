@@ -1,0 +1,23 @@
+// Ethan's own stock, for the "Which phone from your stock?" box on a sale he books for himself.
+// Owner only (login verified). Reads the native app's inventory_items (status in_stock) with the server-side keys; never writes.
+// Deploy WITH login verification: supabase functions deploy stock --remote=udkbhgzmmnrwmadqakia --use-api --yes
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+  const { data: auth } = await db.auth.getUser(token);
+  if (!auth?.user) return json({ error: 'Not signed in' }, 401);
+  const { data: me } = await db.from('partners').select('role').eq('id', auth.user.id).maybeSingle();
+  if (!me || me.role !== 'owner') return json({ error: 'Not allowed' }, 403);
+  const url = Deno.env.get('APP_SYNC_URL'), key = Deno.env.get('APP_SYNC_KEY');
+  if (!url || !key) return json({ error: 'Stock link is not set up' }, 500);
+  const r = await fetch(`${url}/inventory_items?select=id,phone_model,storage_gb,colour,battery_health_percent,issues,purchase_cost_cents,purchased_at&status=eq.in_stock&order=purchased_at.desc&limit=200`, { headers: { apikey: key, Authorization: `Bearer ${key}`, 'x-c4p-key': Deno.env.get('APP_SYNC_SECRET') ?? '' } });
+  if (!r.ok) return json({ error: 'Could not read stock' }, 502);
+  return json({ items: await r.json() });
+});
