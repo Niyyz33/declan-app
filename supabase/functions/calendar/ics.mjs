@@ -20,11 +20,11 @@ export function buildIcs(meetups, nowMs, who = { name: 'Declan', city: 'Townsvil
     if (m.status === 'cancelled') continue;
     const start = new Date(m.starts_at), end = new Date(start.getTime() + (m.pickup ? 10 + 2 * (Number(m.pickup_drive_min) || 20) : 15) * 60000); // 15 min at the meeting spot (they are booked 10 min apart); a pickup blocks the round trip
     const quote = m.quoted_min_cents === m.quoted_max_cents ? dollars(m.quoted_max_cents) : dollars(m.quoted_min_cents) + '-' + dollars(m.quoted_max_cents);
-    const desc = ['Seller: ' + m.seller_name, m.seller_contact ? 'Seller phone: ' + m.seller_contact : '', 'Phone: ' + m.model, 'Quote: ' + quote, m.issues ? 'Issues: ' + m.issues : '', m.notes ? 'Notes: ' + m.notes : ''].filter(Boolean).join('\n');
+    const sell = m.kind === 'sell', desc = [(sell ? 'Buyer: ' : 'Seller: ') + m.seller_name, m.seller_contact ? (sell ? 'Buyer phone: ' : 'Seller phone: ') + m.seller_contact : '', 'Phone: ' + m.model, (sell ? 'Selling for: ' : 'Quote: ') + quote, m.issues ? 'Issues: ' + m.issues : '', m.notes ? 'Notes: ' + m.notes : ''].filter(Boolean).join('\n');
     lines.push(
       'BEGIN:VEVENT', 'UID:' + m.id + '@cashforphones.' + who.city.toLowerCase().replace(/[^a-z]/g, ''), 'DTSTAMP:' + stamp(m.updated_at || m.created_at || nowMs),
       'DTSTART:' + stamp(start), 'DTEND:' + stamp(end),
-      'SUMMARY:' + esc('Meetup: ' + m.model + ' (' + m.seller_name + ')'),
+      'SUMMARY:' + esc((m.kind === 'sell' ? 'Sale: ' : 'Meetup: ') + m.model + ' (' + m.seller_name + ')'),
       ...(m.location ? ['LOCATION:' + esc(m.location)] : []),
       'DESCRIPTION:' + esc(desc), 'STATUS:CONFIRMED', 'TRANSP:OPAQUE',
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Meetup in 1 hour', 'TRIGGER:-PT1H', 'END:VALARM',

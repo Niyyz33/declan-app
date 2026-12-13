@@ -76,7 +76,9 @@ Deno.serve(async (req: Request) => {
   const quoteOf = (q: any) => `$${Math.round(q.quoted_min_cents / 100)}${q.quoted_max_cents !== q.quoted_min_cents ? '-$' + Math.round(q.quoted_max_cents / 100) : ''}`;
   const { data: fresh } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('notified_new_at', null).gt('created_at', new Date(now - 86400000).toISOString());
   for (const m of fresh ?? []) {
-    if (!forOwner(m.partner_id)) sentNew += await send(m.partner_id, { title: 'New meetup booked', body: `${when(m.starts_at, who(m.partner_id)?.timezone ?? 'Australia/Brisbane')} — ${m.model} (${m.seller_name})${m.location ? ' at ' + m.location : ''}`, url: './?go=meetups', tag: 'new-' + m.id });
+    const selfSale = m.kind === 'sell' && !!m.created_by && m.created_by === m.partner_id; // the partner booked their own sale: no alert to themselves
+    if (selfSale && !forOwner(m.partner_id)) sentNew += await sendOwners({ title: `${(who(m.partner_id)?.name ?? 'Partner').split(' ')[0]} booked a sale`, body: `${when(m.starts_at, who(m.partner_id)?.timezone ?? 'Australia/Brisbane')} — ${m.model} to ${m.seller_name} for ${quoteOf(m)}${m.location ? ' at ' + m.location : ''}`, url: link(m, true), tag: 'psale-' + m.id });
+    if (!forOwner(m.partner_id) && !selfSale) sentNew += await send(m.partner_id, { title: m.kind === 'sell' ? 'New sale booked' : 'New meetup booked', body: `${when(m.starts_at, who(m.partner_id)?.timezone ?? 'Australia/Brisbane')} — ${m.model} (${m.seller_name})${m.location ? ' at ' + m.location : ''}`, url: './?go=meetups', tag: 'new-' + m.id });
     await db.from('partner_meetups').update({ notified_new_at: new Date().toISOString() }).eq('id', m.id);
     const by = m.created_by ? who(m.created_by) : undefined;
     if (by && by.role === 'va') await sendOwners({ title: `${by.name} booked ${who(m.partner_id)?.name ?? 'a partner'}`, body: `${when(m.starts_at, who(m.partner_id)?.timezone ?? 'Australia/Brisbane')} — ${m.model} (${m.seller_name}) quote ${Array.isArray(m.phones) && m.phones.length > 1 ? m.phones.map((p: any) => quoteOf(p)).join(' and ') : quoteOf(m)}`, url: './?go=meetups', tag: 'vabook-' + m.id });
@@ -85,7 +87,7 @@ Deno.serve(async (req: Request) => {
   const { data: soon } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('reminded_at', null).gt('starts_at', new Date(now).toISOString()).lte('starts_at', new Date(now + 3600000).toISOString());
   for (const m of soon ?? []) {
     const mins = Math.max(1, Math.round((new Date(m.starts_at).getTime() - now) / 60000));
-    const title = mins >= 55 ? 'Meetup in 1 hour' : `Meetup in ${mins} minutes`, body = `${m.model} with ${m.seller_name}${m.location ? ' — ' + m.location : ''}`;
+    const word = m.kind === 'sell' ? 'Sale' : 'Meetup', title = mins >= 55 ? `${word} in 1 hour` : `${word} in ${mins} minutes`, body = `${m.model} with ${m.seller_name}${m.location ? ' — ' + m.location : ''}`;
     const tz = who(m.partner_id)?.timezone ?? 'Australia/Brisbane', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
     // with a seller number on the booking: tell the partner to message them and check they're still good
     const pTitle = m.seller_contact ? `${title}: message ${m.seller_name}` : title, pBody = m.seller_contact ? `Check they’re still good for ${clock}. Tap to open your meetup.` : body;
@@ -107,7 +109,7 @@ Deno.serve(async (req: Request) => {
     let n = 0;
     if (booked < target && meetMs - now > 75 * 60000) {
       const first = String(m.seller_name || '').split(' ')[0] || 'the seller', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
-      const payload = { title: `Morning message: text ${first}`, body: `Meetup at ${clock}${m.location ? ' at ' + m.location : ''}. Tap to send the confirmation text.`, url: link(m, forOwner(m.partner_id)), tag: 'morn-' + m.id, dedupe: 'morn-' + m.id + m.starts_at };
+      const payload = { title: `Morning message: text ${first}`, body: `${m.kind === 'sell' ? 'Sale' : 'Meetup'} at ${clock}${m.location ? ' at ' + m.location : ''}. Tap to send the confirmation text.`, url: link(m, forOwner(m.partner_id)), tag: 'morn-' + m.id, dedupe: 'morn-' + m.id + m.starts_at };
       n = await send(m.partner_id, payload);
       if (!n && w?.va_can_book && !forOwner(m.partner_id)) n = await sendVAs(payload);
       sentMorning += n;
@@ -118,6 +120,7 @@ Deno.serve(async (req: Request) => {
   let sentChanged = 0;
   const { data: changed } = await db.from('partner_meetups').select('*').not('change_at', 'is', null).is('change_alerted_at', null).lt('change_at', new Date(now - 90000).toISOString()).gt('change_at', new Date(now - 86400000).toISOString());
   for (const m of changed ?? []) {
+    if (m.kind === 'sell' && m.created_by && m.created_by === m.partner_id) { await db.from('partner_meetups').update({ change_alerted_at: new Date().toISOString() }).eq('id', m.id); continue; } // their own edit
     const tz = who(m.partner_id)?.timezone ?? 'Australia/Brisbane';
     const dayKeyOf = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: tz });
     const dayWord = (iso: string) => { const k = dayKeyOf(iso), t0 = dayKeyOf(new Date(now).toISOString()), t1 = dayKeyOf(new Date(now + 86400000).toISOString()); return k === t0 ? 'today' : k === t1 ? 'tomorrow' : new Date(iso).toLocaleDateString('en-AU', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' }); };
@@ -143,7 +146,7 @@ Deno.serve(async (req: Request) => {
   for (const m of overdue ?? []) {
     if (forOwner(m.partner_id)) { await db.from('partner_meetups').update({ outcome_reminded_at: new Date().toISOString() }).eq('id', m.id); continue; }
     const tz = who(m.partner_id)?.timezone ?? 'Australia/Brisbane', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
-    sentOutcome += await send(m.partner_id, { title: `How did the ${clock} meetup go?`, body: `${m.model} with ${m.seller_name}. Log the phone, or tap No sale or No show.`, url: link(m, forOwner(m.partner_id)), tag: 'out-' + m.id, dedupe: 'out-' + m.id + m.starts_at });
+    sentOutcome += await send(m.partner_id, { title: m.kind === 'sell' ? `Did the ${clock} sale go ahead?` : `How did the ${clock} meetup go?`, body: m.kind === 'sell' ? `${m.model} to ${m.seller_name}. Tap Sold, No sale or No show.` : `${m.model} with ${m.seller_name}. Log the phone, or tap No sale or No show.`, url: link(m, forOwner(m.partner_id)), tag: 'out-' + m.id, dedupe: 'out-' + m.id + m.starts_at });
     await db.from('partner_meetups').update({ outcome_reminded_at: new Date().toISOString() }).eq('id', m.id);
   }
   // 2c. 60 minutes after the start and still "booked": tell Ethan (and the VA) the outcome is missing, so they can text the partner
@@ -163,7 +166,7 @@ Deno.serve(async (req: Request) => {
   for (const m of resched ?? []) {
     if (forOwner(m.partner_id)) { await db.from('partner_meetups').update({ reschedule_alerted_at: new Date().toISOString() }).eq('id', m.id); continue; }
     const w = who(m.partner_id), tz = w?.timezone ?? 'Australia/Brisbane', first = (w?.name ?? 'Partner').split(' ')[0];
-    const alert = { title: `${first}: seller wants to reschedule`, body: `${m.seller_name} (${m.model}), booked ${when(m.starts_at, tz)}.${m.reschedule_note ? ' They said: "' + String(m.reschedule_note).slice(0, 120) + '".' : ''} Tap to rebook.`, url: link(m, true), tag: 'resch-' + m.id + '-' + new Date(m.reschedule_requested_at).getTime() };
+    const alert = { title: `${first}: ${m.kind === 'sell' ? 'buyer' : 'seller'} wants to reschedule`, body: `${m.seller_name} (${m.model}), booked ${when(m.starts_at, tz)}.${m.reschedule_note ? ' They said: "' + String(m.reschedule_note).slice(0, 120) + '".' : ''} Tap to rebook.`, url: link(m, true), tag: 'resch-' + m.id + '-' + new Date(m.reschedule_requested_at).getTime() };
     sentResched += await sendOwners(alert);
     if (w?.va_can_book) sentResched += await sendVAs(alert);
     await db.from('partner_meetups').update({ reschedule_alerted_at: new Date().toISOString() }).eq('id', m.id);
@@ -174,7 +177,7 @@ Deno.serve(async (req: Request) => {
   for (const m of still ?? []) {
     if (forOwner(m.partner_id)) continue;
     const tz = who(m.partner_id)?.timezone ?? 'Australia/Brisbane', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
-    sentOutcome2 += await send(m.partner_id, { title: `Still need a result: ${clock} meetup`, body: `${m.seller_name} (${m.model}). Tap Log phone, No sale, or No show if they didn't turn up.`, url: link(m, false), tag: 'out2-' + m.id, dedupe: 'out2-' + m.id + m.starts_at });
+    sentOutcome2 += await send(m.partner_id, { title: `Still need a result: ${clock} meetup`, body: m.kind === 'sell' ? `${m.seller_name} (${m.model}). Tap Sold, No sale, or No show if they didn't turn up.` : `${m.seller_name} (${m.model}). Tap Log phone, No sale, or No show if they didn't turn up.`, url: link(m, false), tag: 'out2-' + m.id, dedupe: 'out2-' + m.id + m.starts_at });
   }
   // 2f. the partner tapped "No show": tell Ethan (and the VA) straight away so the reschedule text can go out while the seller is still keen
   let sentNoShow = 0;
