@@ -1903,7 +1903,7 @@
       isToday = d.toLocaleDateString('en-CA', { timeZone: tz }) === new Date().toLocaleDateString('en-CA', { timeZone: tz }),
       day = isToday ? 'today' : 'on ' + d.toLocaleDateString('en-AU', { weekday: 'long', timeZone: tz });
     var place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') ? '' : (m.location || '');
-    var myMap = (staff ? (pt && pt.meet_map_url) : profile.mapurl) || '';
+    var myMap = mapUrlFor(m, staff ? pt : { meet_location: profile.meet, meet_map_url: profile.mapurl });
     var spot = place ? ' at ' + place : '', pin = myMap ? ' Pin: ' + myMap : place ? ' Pin: https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(place) : ' I’ll send you the exact spot.';
     var phoneWord = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model;
     var morningTxt = 'Morning ' + first + '! It’s ' + me + ' from Cash for Phones. Just confirming your meetup ' + day + ' at ' + clock + spot + '.' + pin + ' Bring ' + (phonesOf(m) ? (phonesOf(m).length === 2 ? 'both phones' : 'all ' + phonesOf(m).length + ' phones') + ' (' + phonesOf(m).map(function (x) { return x.model; }).join(', ') + ')' : 'your ' + phoneWord) + ' and I’ll pay cash on the spot after a quick check. Reply YES to confirm, or message me if the time needs to change.';
@@ -1970,7 +1970,7 @@
       '<div style="margin-top:8px">' + (sale ? '<span style="color:var(--green)">Selling · </span>' : '') + (forOwnerMeetup(m) ? '<span style="color:var(--amber)">' + (isOwner() ? 'Your meetup' : 'For Ethan') + ' · </span>' : '') + '<b>' + esc(m.seller_name) + '</b>' + (many ? '' : (sale ? ' · Selling for ' : ' · Quote ') + quoteRange(m)) + '</div>' +
       (many ? meetupPhones(m) : m.issues ? '<div class="muted">' + esc(m.issues) + '</div>' : '') +
       (m.seller_contact ? sellerButtons(m) : '') +
-      (m.location ? '<div style="margin-top:6px"><a class="maplink" href="' + ((function () { var pp = partnerById(m.partner_id), mu = isStaff() ? (pp && pp.meet_map_url) : profile.mapurl; return mu || mapsLink(m.location); })()) + '">📍 ' + esc(m.location) + '</a></div>' : '') +
+      (m.location ? '<div style="margin-top:6px"><a class="maplink" href="' + ((function () { var pp = partnerById(m.partner_id), mu = mapUrlFor(m, isStaff() ? pp : { meet_location: profile.meet, meet_map_url: profile.mapurl }); return mu || mapsLink(m.location); })()) + '">📍 ' + esc(m.location) + '</a></div>' : '') +
       (m.notes ? '<div class="muted" style="margin-top:4px">' + esc(m.notes) + '</div>' : '') +
       (m._pending ? '<div class="muted" style="margin-top:6px">waiting to send</div>' : '') + (sale && m.status === 'bought' && forOwnerMeetup(m) ? '<div class="muted" style="margin-top:6px">' + (m.stock_synced_at ? (m.stock_note ? '⚠️ ' + esc(m.stock_note) : '✓ Recorded in your app as sold') : m.stock_item_id ? 'Recording it in your app…' : 'Not linked to your stock: record the sale in your own app') + '</div>' : '') + reschedBox(m) + acts + reviewBox(m) + '</div>';
   }
@@ -2538,6 +2538,11 @@
   // a meetup is a PURCHASE (kind 'buy', the default) or a SALE (kind 'sell': a buyer collects a phone from Ethan or a partner)
   var bookKind = 'buy';
   function isSale(m) { return !!(m && m.kind === 'sell'); }
+  // a partner's saved map link is for their USUAL meeting spot only; any other place typed on a meetup gets a search link for that place (13 Dec: Lachy's McDonald's meetup went out with the World Gym pin)
+  function mapUrlFor(m, spot) {
+    var loc = String(m && m.location || '').trim().toLowerCase(), usual = String(spot && spot.meet_location || '').trim().toLowerCase(), url = spot && spot.meet_map_url || '';
+    return url && usual && loc && (loc === usual || loc.indexOf(usual) > -1 || usual.indexOf(loc) > -1) ? url : '';
+  }
   // Ethan's own phones in stock (from his native app, through the owner-only 'stock' function)
   var stockItems = null, stockAt = 0;
   async function loadStock() {
