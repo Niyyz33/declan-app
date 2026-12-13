@@ -20,4 +20,9 @@ assert.ok(/^Hey Sophie! super interested and can pick up for \$30 as we'll have 
 assert.strictEqual(UI.fallbackMessage({ asking: 300, eric_price: 60, faults: ['Cracked back'] }), null, 'under $20 is not worth a message');
 assert.strictEqual(UI.fallbackMessage({ asking: 300, faults: ['Cracked back'] }), null, 'no value, no fallback');
 assert.strictEqual(UI.pickupFee({ drive_min: 12 }), 40); assert.strictEqual(UI.pickupFee({ drive_min: 25 }), 50); assert.strictEqual(UI.pickupFee({ drive_min: 20 }), 50);
+
+// the card shows what the seller wrote about the battery even when the scraper's note has no battery (Ashton Green, 13 Dec 2026)
+var hint = Object.assign({}, d, { description: 'Back glass has a little crack. Battery life is 79% Asking $600 cash', note: '' });
+assert(/Seller wrote: battery 79%/.test(UI.card(hint, h, true)), 'card shows the battery the seller wrote');
+assert(!/Seller wrote: battery/.test(UI.card(Object.assign({}, hint, { note: 'Battery 79%: -$15' }), h, true)), 'no duplicate when the scraper already has it');
 console.log('deals-ui tests passed');
