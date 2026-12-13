@@ -52,7 +52,56 @@ const window = {};
     if (d && d.suggested_offer != null && isFinite(Number(d.suggested_offer))) return Number(d.suggested_offer);
     var m = /\$\s?(\d[\d,]*)/.exec((d && d.message) || ''); return m ? parseInt(m[1].replace(/,/g, ''), 10) : null;
   }
-  var api = { RATIO: RATIO, isHot: isHot, isBroken: isBroken, isBuzz: isBuzz, isDead: isDead, pickupFee: pickupFee, isTownsville: isTownsville, isLocked: isLocked, value: value, offerOf: offerOf, modelNumber: modelNumber };
+  // Safety net for the scraper's description reader (13 Dec 2026, Ashton Green's 15 Pro: "Battery life is 79%" was missed and the quote ignored it).
+  // Same rules as extract_battery_health in the scraper's parser: the first percentage clearly about the battery, 40 to 100.
+  var BATT_KEY = /(?:batt?e?ry|batery|batter(?=\s*(?:health|heath|life))|\bbh\b|\bb\/h\b|max(?:imum)?\s+capacity)/g;
+  var BATT_LINK = /^\s*(?:health|heath|life|capacity|level|max|maximum|status|is|was|at|of|about|approx|approximately|around|currently|sits|reads|shows|has|a|the|now|only|still|=|:|-|–|~|@|,|\(|\)|\.)\s*/;
+  function batteryPercent(text) {
+    var s = String(text || '').toLowerCase().replace(/％/g, '%').replace(/\b(?:percent|pct)\b/g, '%').replace(/(^|[^\d])%(\d{2,3})(?!\d)/g, '$1$2%');
+    var found = [], m;
+    function accept(v, pos, before, after) {
+      if (v < 40 || v > 100) return;
+      if (/\$\s*$/.test(before) || /^\s*(?:mah|gb|tb|g\b|hours?|hrs?|days?|cycles?)/.test(after)) return;
+      if (/charg/.test(after.slice(0, 14)) || /charg\w*\s*(?:to|up to|at)\s*$/.test(before.slice(-16))) return;
+      found.push([pos, v]);
+    }
+    var re1 = /(?<![\d$])(?<!\d\.)(\d{2,3})\s*\+?\s*(%)?\s*(?:max(?:imum)?\s+)?(batt?e?ry|bh\b|b\/h\b|health|capacity)/g;
+    while ((m = re1.exec(s))) {
+      var st = m.index;
+      if (m[2] || m[3] === 'bh' || m[3] === 'b/h') accept(parseInt(m[1], 10), st, s.slice(0, st), s.slice(m.index + m[0].length));
+    }
+    var k; BATT_KEY.lastIndex = 0;
+    while ((k = BATT_KEY.exec(s))) {
+      var pos = k.index + k[0].length, rest = s.slice(pos);
+      var loose = /^[^0-9%]{0,40}?(?<![\d$])(?<!\d\.)(\d{2,3})(?:\s*[-–]\s*(\d{2,3}))?\s*\+?\s*%/.exec(rest);
+      if (loose) {
+        var lo = loose[2] ? Math.min(parseInt(loose[1], 10), parseInt(loose[2], 10)) : parseInt(loose[1], 10);
+        accept(lo, k.index, s.slice(0, pos + loose.index), s.slice(pos + loose[0].length));
+        continue;
+      }
+      var q = pos, n = 0, lm;
+      while (n < 6 && (lm = BATT_LINK.exec(s.slice(q))) && lm[0].length) { q += lm[0].length; n++; }
+      var strict = /^\s*(\d{2,3})(?![\d,])\s*(?:-\s*(\d{2,3}))?\s*\+?/.exec(s.slice(q));
+      var wide = s.slice(k.index, q).replace(/\s+/g, ' ');
+      if (strict && !/\d[.]$/.test(s.slice(0, q).replace(/\s+$/, '')) && /health|heath|capacity|\bbh\b|b\/h|max/.test(wide)) {
+        var lo2 = strict[2] ? Math.min(parseInt(strict[1], 10), parseInt(strict[2], 10)) : parseInt(strict[1], 10);
+        accept(lo2, k.index, s.slice(0, q), s.slice(q + strict[0].length));
+      }
+    }
+    if (!found.length) return null;
+    found.sort(function (a, b) { return a[0] - b[0]; });
+    return found[0][1];
+  }
+  // details in the seller's own words that the card should always show, whatever the scraper picked up
+  function sellerHints(description, note) {
+    var out = [], t = String(description || ''), n = String(note || '');
+    var b = batteryPercent(t);
+    if (b != null && !/battery/i.test(n)) out.push('Seller wrote: battery ' + b + '%' + (b < 85 ? ' (not in this price, check it)' : ''));
+    if (/is unlocked \(y\/n\)\s*no\b|\b(?:telstra|optus|vodafone|boost|carrier|network|sim)[ -]locked\b|\blocked to (?:telstra|optus|vodafone|a carrier|network)\b|\bnot unlocked\b|\bnetwork lock/i.test(t) && !/no (?:icloud|sim) lock/i.test(t)) out.push('Seller wrote: network locked? (check)');
+    return out;
+  }
+
+  var api = { batteryPercent: batteryPercent, sellerHints: sellerHints, RATIO: RATIO, isHot: isHot, isBroken: isBroken, isBuzz: isBuzz, isDead: isDead, pickupFee: pickupFee, isTownsville: isTownsville, isLocked: isLocked, value: value, offerOf: offerOf, modelNumber: modelNumber };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DealsRule = api;
 })(typeof window !== 'undefined' ? window : this);
 export const DealsRule = window.DealsRule;

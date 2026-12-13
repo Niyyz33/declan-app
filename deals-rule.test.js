@@ -33,4 +33,23 @@ var tv = { kind: 'damaged', city: 'Townsville', model: 'iPhone 14', asking: 400,
 assert.strictEqual(R.isBuzz(tv), true, 'Townsville: 300 - 190 - 50 fee = 60 left, still worth it');
 assert.strictEqual(R.isBuzz(Object.assign({}, tv, { suggested_offer: 230 })), false, 'Townsville: 300 - 230 - 50 = 20 left, not worth it after the fee');
 assert.strictEqual(R.isBuzz(Object.assign({}, tv, { suggested_offer: 205, drive_min: 10 })), true, 'a short drive means a 40 dollar fee: 300 - 205 - 40 = 55 left');
+
+// ---- battery wordings from real listings (13 Dec 2026): same table as the scraper's parser tests ----
+var BATT = [
+  ['Battery life is 79% Asking $600 cash', 79], ['Battery life is 80% last checked', 80], ['battery has a 75% max capacity', 75], ['battery capacity 76%', 76],
+  ['Battery Health: 86%', 86], ['Battery health is at 77% If the post is up', 77], ['Battery health - 81%', 81], ['Battery health was at 77% before factory resetting', 77],
+  ['Battery at approx 80%', 80], ['Battery maximum capacity 92%', 92], ['Battery max capacity 55% so will need a new one', 55], ['Battery Capacity at 76%', 76],
+  ['Batter health - Normal (88%)', 88], ['New Battery heath 100% New rear camera lens', 100], ['Battery health 100 percent, 0 cycle', 100], ['Battery \u{1F50B} %78 No cracks', 78],
+  ['90+ % battery health', 90], ['85% Max Battery Life', 85], ['83% battery capacity 128gb space', 83], ['Battery health 83% 256 gb', 83], ['bh 79', 79], ['79 BH', 79], ['bh: 82', 82],
+  ['Battery health 80-85%', 80], ['the battery maximum capacity is 71% (see photos)', 71], ['Battery at 62%', 62], ['128GB 77% Battery Health', 77], ['.85% battery life .Only had 1 owner', 85],
+  ['battery life 2 days', null], ['battery lasts all day 64GB', null], ['battery 4000mAh', null], ['comes with a battery pack 100% charged', null], ['charged to 100% battery', null],
+  ['$320 without battery replacement $450 with replaced battery', null], ['battery health good 64GB', null], ['battery replaced 6 months ago', null], ['battery is good', null],
+  ['storage capacity 128', null], ['battery 20 hours', null]
+];
+BATT.forEach(function (c) { assert.strictEqual(R.batteryPercent(c[0]), c[1], 'battery: ' + c[0]); });
+assert.deepStrictEqual(R.sellerHints('Battery life is 79% Asking $600', ''), ['Seller wrote: battery 79% (not in this price, check it)']);
+assert.deepStrictEqual(R.sellerHints('Battery life is 79%', 'Battery 79%: -$15'), [], 'no duplicate when the scraper already noted the battery');
+assert.deepStrictEqual(R.sellerHints('Battery health 90%', ''), ['Seller wrote: battery 90%']);
+assert.ok(R.sellerHints('Is unlocked (Y/N) No Selling my iPhone', '').some(function (x) { return /network locked/.test(x); }), 'carrier lock wording');
+assert.deepStrictEqual(R.sellerHints('No iCloud lock / No SIM lock', ''), [], 'no false lock hint');
 console.log('deals-rule tests passed');

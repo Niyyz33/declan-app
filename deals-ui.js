@@ -99,7 +99,9 @@
     if (who.length) o += '<div class="dc-seller">' + who.join(' · ') + '</div>';
     var noteParts = String(d.note || '').split(' | ').filter(function (p) { return p && !(broken && /max buy price|^Saves you|just under your|at or under your max/i.test(p)); });
     if (noteParts.some(function (p) { return /^Battery \d+%:/.test(p); })) noteParts = noteParts.filter(function (p) { return !/^Battery health \d+%$/.test(p); });
-    if (noteParts.length) o += '<div class="dc-notes">' + noteParts.map(function (p) { return '<span class="dc-np' + (/protector|phone shop|may not turn on|no eric price|long shot/i.test(p) ? ' warn' : '') + '">' + h.esc(p) + '</span>'; }).join('') + '</div>';
+    var hints = R && R.sellerHints ? R.sellerHints(d.description, d.note) : [];
+    hints.forEach(function (x) { noteParts.push(x); });
+    if (noteParts.length) o += '<div class="dc-notes">' + noteParts.map(function (p) { return '<span class="dc-np' + (/protector|phone shop|may not turn on|no eric price|long shot|^Seller wrote/i.test(p) ? ' warn' : '') + '">' + h.esc(p) + '</span>'; }).join('') + '</div>';
     var extra = d.description ? '<details class="dc-desc" open><summary>What the seller wrote</summary><div>' + h.esc(d.description) + '</div></details>' : '';
 
     var msgHtml = '';

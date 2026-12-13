@@ -167,6 +167,8 @@ Deno.serve(async (req: Request) => {
   // a listing that says BOTH "warranty" and "tax invoice" / ABN / BH is a shop: it stays on the list with the note but never buzzes (one of those words alone still buzzes)
   const shopText = `${row.title ?? ''} ${row.description ?? ''}`, strongShop = /\bwarranty\b/i.test(shopText) && /tax invoice|\bABN\b|\bBH\b|\binvoice\b/i.test(shopText);
   if (strongShop) row.note = [row.note, 'Phone shop wording (warranty + invoice): no alert'].filter(Boolean).join(' | ');
+  // details the seller wrote that the scraper's reader can miss (battery percentage, network lock): always show them on the card
+  for (const hint of DealsRule.sellerHints(String(row.description ?? ''), String(row.note ?? ''))) row.note = [row.note, hint].filter(Boolean).join(' | ');
   if (maybeShop) row.note = [row.note, 'Maybe a phone shop: ' + maybeShop].filter(Boolean).join(' | ');
   const { data: existing } = await db.from('deals').select('listing_id,asking,status,availability').eq('listing_id', id).maybeSingle();
   let event: 'new' | 'drop' | 'back' | 'same' = 'new';
