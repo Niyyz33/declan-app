@@ -73,7 +73,7 @@
   function fmtDate(iso) { var d = new Date(iso); return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); }
   function persistDraft() { save('draft', draft); }
   // On logout, forget the previous person's saved data so the next login on this phone starts clean.
-  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerpages', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'avail', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread', 'deals', 'funds'].forEach(function (k) { save(k, null); }); askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerPages = {}; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; deals = []; funds = []; meetups = []; settings = {}; partnersList = []; lastSync = null; }
+  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerpages', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'avail', 'sellerticks', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread', 'deals', 'funds'].forEach(function (k) { save(k, null); }); askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerPages = {}; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; deals = []; funds = []; meetups = []; settings = {}; partnersList = []; lastSync = null; }
   // The version stamp is year.month.day.hhmm (e.g. 2026.11.03.2013) — show it as a plain "Updated 3 Nov, 8:13 pm".
   function versionText(v) {
     var m = /^(\d{4})\.(\d\d)\.(\d\d)\.(\d\d)(\d\d)$/.exec(v || '');
@@ -618,6 +618,7 @@
       }
       var mt = await sb.from('partner_meetups').select('*').order('starts_at', { ascending: true }).limit(400);
       if (mt && !mt.error) { meetups = mt.data; save('meetups', meetups); }
+      if (!isVA()) await loadSellerTicks();
       if (isVA() && window.VA) window.VA.refresh();
       if (dataSig() === before) { var sl = $('syncline'); if (sl) sl.innerHTML = syncLine(); return; }
       if (['home', 'phones', 'ship', 'oship', 'meetups', 'omeetups', 'omine', 'ostatement', 'otoday', 'odeals'].indexOf(current) > -1 && !typingNow()) softRefresh();
@@ -1965,6 +1966,133 @@
         (logged[i] ? '<div style="color:var(--green)">✓ Logged</div>' : canLog ? '<button class="small" style="margin-top:6px" data-mlog="' + m.id + '" data-mitem="' + i + '">Log phone ' + (i + 1) + '</button>' : '') + '</div>';
     }).join('');
   }
+  // ---------- seller details: the GST second-hand goods records (name + address per phone) ----------
+  // The seller scans a QR (seller.html?m=<meetup id>) and fills a form; it lands in seller_details, which only Ethan can read. Partners only see a "received" tick.
+  var sellerTicks = load('sellerticks', []);
+  async function loadSellerTicks() {
+    try { var r = await sb.rpc('seller_ticks'); if (r && !r.error && Array.isArray(r.data)) { sellerTicks = r.data.map(function (x) { return typeof x === 'string' ? x : String(Object.values(x)[0]); }); save('sellerticks', sellerTicks); } } catch (e) { /* offline: keep what we had */ }
+  }
+  function sellerUrl(id) { return new URL('seller.html' + (id ? '?m=' + encodeURIComponent(id) : ''), location.href.split('#')[0]).href; }
+  function meetupDamaged(m) {
+    var txt = [m.issues].concat(Array.isArray(m.phones) ? m.phones.map(function (x) { return x.issues; }) : []).filter(Boolean).join(' ');
+    return /crack|broke|smash|shatter|damag|dead|water|face ?id|camera|charging|screen|back glass|lens/i.test(txt);
+  }
+  // Ethan: every purchase. A partner: only damaged phones (their mint phones are their own), or all phones if Ethan funds them.
+  function needsSeller(m) {
+    if (isSale(m) || isVA() || (m.status !== 'booked' && m.status !== 'bought')) return false;
+    return isOwner() || !!profile.funded || meetupDamaged(m);
+  }
+  function sellerRow(m) {
+    if (!needsSeller(m)) return '';
+    var got = sellerTicks.indexOf(m.id) > -1;
+    return '<div class="row between" style="margin-top:8px;gap:8px"><span class="muted">🧾 ' + (got ? '<b style="color:var(--green)">✓ Seller details received</b>' : 'Seller details not received yet') + '</span><button type="button" class="small" data-sd="' + esc(m.id) + '">' + (got && isOwner() ? 'View' : 'Show QR') + '</button></div>';
+  }
+  function loadQrLib() {
+    return new Promise(function (res, rej) {
+      if (window.qrcode) return res();
+      var sc = document.createElement('script'); sc.src = 'vendor/qrcode.min.js'; sc.onload = function () { res(); }; sc.onerror = function () { rej(new Error('qr')); }; document.head.appendChild(sc);
+    });
+  }
+  async function qrSvg(url) {
+    await loadQrLib();
+    var q = window.qrcode(0, 'M'); q.addData(url); q.make();
+    var n = q.getModuleCount(), cell = 8, size = (n + 8) * cell, d = '';
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + ((c + 4) * cell) + ',' + ((r + 4) * cell) + 'h' + cell + 'v' + cell + 'h-' + cell + 'z';
+    return '<svg viewBox="0 0 ' + size + ' ' + size + '" style="width:100%;max-width:260px;height:auto;display:block;margin:0 auto;background:#fff;border-radius:8px" role="img" aria-label="QR code"><path d="' + d + '" fill="#000"/></svg>';
+  }
+  function closeSheet() { var o = $('sheet'); if (o) o.parentNode.removeChild(o); }
+  function sheetShell(inner) {
+    closeSheet();
+    var o = document.createElement('div'); o.id = 'sheet';
+    o.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.7);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(env(safe-area-inset-top) + 14px) 14px 40px';
+    o.innerHTML = '<div class="card" style="max-width:520px;margin:0 auto">' + inner + '<button type="button" class="secondary" id="sheetx" style="margin-top:12px">Close</button></div>';
+    document.body.appendChild(o);
+    $('sheetx').onclick = closeSheet;
+    return o;
+  }
+  function copyText(t, btn) { var done = function () { if (btn) { var o = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(function () { btn.textContent = o; }, 1500); } }; try { navigator.clipboard.writeText(t).then(done, function () { window.prompt('Copy this link', t); }); } catch (e) { window.prompt('Copy this link', t); } }
+  async function openSellerSheet(id) {
+    var m = meetups.filter(function (x) { return x.id === id; })[0]; if (!m) return;
+    var url = sellerUrl(id), got = sellerTicks.indexOf(id) > -1, svg = '';
+    try { svg = await qrSvg(url); } catch (e) { svg = '<div class="err">Couldn’t draw the QR code. Use the link below.</div>'; }
+    var row = null;
+    if (isOwner() && got) { try { var rr = await sb.from('seller_details').select('*').eq('meetup_id', id).maybeSingle(); if (rr && !rr.error) row = rr.data; } catch (e) { row = null; } }
+    var inner = '<h2 style="margin-top:0">Seller details</h2><div class="muted" style="margin-bottom:10px">' + esc(m.seller_name) + ' · ' + esc(m.model) + '</div>' +
+      (got ? '<div style="color:var(--green);font-weight:700;margin-bottom:10px">✓ Details received</div>' : '<div class="muted" style="margin-bottom:10px">Ask the seller to scan this with their camera and fill in the form. They don’t need an account.</div>') +
+      (got && !row ? '' : svg) +
+      '<div class="muted" style="margin-top:10px;overflow-wrap:anywhere;font-size:.8rem">' + esc(url) + '</div><button type="button" class="secondary" id="sdcopy" style="margin-top:8px">Copy link</button>';
+    if (row) {
+      var yn = function (v) { return v ? 'Yes' : 'No'; };
+      inner += '<h2 style="margin-top:18px">Their details</h2><div style="overflow-wrap:anywhere">' +
+        '<div><b>' + esc(row.seller_name) + '</b></div><div>' + esc(row.seller_address) + '</div>' + (row.seller_mobile ? '<div>' + esc(row.seller_mobile) + '</div>' : '') +
+        '<div class="muted" style="margin-top:6px">17 or older: ' + yn(row.is_17_plus) + ' · Owns the phone: ' + yn(row.owns_phone) + '</div>' +
+        (row.owns_phone ? '' : '<div style="margin-top:6px"><b>Owner:</b> ' + esc(row.owner_name) + ', ' + esc(row.owner_address) + '<br><b>How they got it:</b> ' + esc(row.how_acquired) + '</div>') +
+        '<div class="muted" style="margin-top:6px">Signed “' + esc(row.signed_name) + '” on ' + esc(new Date(row.signed_at).toLocaleString('en-AU')) + '</div></div>' +
+        '<label>IMEI <span class="muted">(optional)</span></label><input id="sdimei" inputmode="numeric" maxlength="20" value="' + esc(row.imei || '') + '">' +
+        '<label>Price paid ($)</label><input id="sdprice" inputmode="decimal" value="' + esc(row.price_cents != null ? (row.price_cents / 100) : (m.quoted_max_cents ? Math.round(m.quoted_max_cents / 100) : '')) + '">' +
+        '<label>ID sighted <span class="muted">(optional)</span></label><input id="sdidt" maxlength="60" placeholder="e.g. Driver licence" value="' + esc(row.id_type || '') + '">' +
+        '<label>Note <span class="muted">(optional)</span></label><input id="sdidn" maxlength="200" value="' + esc(row.id_note || '') + '">' +
+        '<div class="err" id="sderr"></div><button type="button" id="sdsave" style="margin-top:8px">Save</button>';
+    }
+    sheetShell(inner);
+    $('sdcopy').onclick = function () { copyText(url, this); };
+    if (row) $('sdsave').onclick = async function () {
+      var pr = String($('sdprice').value).replace(/[^0-9.]/g, ''), cents = pr === '' ? null : Math.round(parseFloat(pr) * 100);
+      if (cents !== null && !(cents >= 0)) { $('sderr').textContent = 'Check the price.'; return; }
+      $('sdsave').disabled = true;
+      var u = await sb.from('seller_details').update({ imei: $('sdimei').value.trim() || null, price_cents: cents, id_type: $('sdidt').value.trim() || null, id_note: $('sdidn').value.trim() || null }).eq('id', row.id);
+      if (u.error) { $('sderr').textContent = 'Couldn’t save: ' + u.error.message; $('sdsave').disabled = false; return; }
+      closeSheet();
+    };
+  }
+  // Ethan's records panel: the wallet-card QR (asks which phone), loose entries to link to a meetup, and the accountant's CSV
+  function sellerPanel() {
+    return '<div class="card" style="margin-top:12px"><b>🧾 Seller records (GST)</b><div class="muted" style="margin-top:4px">Name and address for every phone. Only you can see the addresses.</div>' +
+      '<div class="acts" style="margin-top:8px"><button type="button" class="small" id="sdcard">Wallet-card QR</button><button type="button" class="small secondary" id="sdcsv">Download CSV</button></div><div id="sdloose"></div></div>';
+  }
+  function csvCell(v) { var t = String(v == null ? '' : v); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
+  async function fetchSellerRows() { var r = await sb.from('seller_details').select('*').order('signed_at', { ascending: false }).limit(2000); return r && !r.error ? r.data : null; }
+  function bindSellerPanel() {
+    if (!$('sdcard')) return;
+    $('sdcard').onclick = async function () {
+      var url = sellerUrl(''), svg = ''; try { svg = await qrSvg(url); } catch (e) { svg = ''; }
+      sheetShell('<h2 style="margin-top:0">Wallet card QR</h2><div class="muted" style="margin-bottom:10px">This one is the same for every seller. They say which phone and when, and you match it up here.</div>' + svg + '<div class="muted" style="margin-top:10px;overflow-wrap:anywhere;font-size:.8rem">' + esc(url) + '</div><button type="button" class="secondary" id="sdcopy" style="margin-top:8px">Copy link</button>');
+      $('sdcopy').onclick = function () { copyText(url, this); };
+    };
+    $('sdcsv').onclick = async function () {
+      var btn = this; btn.disabled = true; var rows = await fetchSellerRows(); btn.disabled = false;
+      if (!rows) { alert('Couldn’t load the records. Check your signal.'); return; }
+      var head = ['Date signed', 'Meeting date', 'Phone', 'IMEI', 'Price paid', 'Seller name', 'Seller address', 'Seller mobile', '17 or older', 'Owns the phone', 'Owner name', 'Owner address', 'How they got it', 'ID sighted', 'ID note', 'Signed name', 'Note (loose entries)'];
+      var lines = [head.map(csvCell).join(',')];
+      rows.forEach(function (x) {
+        var mm = meetups.filter(function (y) { return y.id === x.meetup_id; })[0], price = x.price_cents != null ? x.price_cents : (mm && mm.quoted_max_cents ? mm.quoted_max_cents : null);
+        lines.push([new Date(x.signed_at).toLocaleDateString('en-AU'), mm ? new Date(mm.starts_at).toLocaleDateString('en-AU') : '', mm ? mm.model : '', x.imei || '', price != null ? (price / 100).toFixed(2) : '', x.seller_name, x.seller_address, x.seller_mobile || '', x.is_17_plus ? 'Yes' : 'No', x.owns_phone ? 'Yes' : 'No', x.owner_name || '', x.owner_address || '', x.how_acquired || '', x.id_type || '', x.id_note || '', x.signed_name, x.phone_note || ''].map(csvCell).join(','));
+      });
+      var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'seller-records.csv'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    };
+    loadLooseSellers();
+  }
+  async function loadLooseSellers() {
+    var box = $('sdloose'); if (!box) return;
+    var rows = await fetchSellerRows(); if (!rows) return;
+    var loose = rows.filter(function (x) { return !x.meetup_id; }); if (!loose.length || !$('sdloose')) { box.innerHTML = ''; return; }
+    var recent = meetups.filter(function (x) { return !isSale(x) && x.status !== 'cancelled' && forOwnerMeetup(x); }).sort(function (a, b) { return new Date(b.starts_at) - new Date(a.starts_at); }).slice(0, 30);
+    box.innerHTML = '<div style="margin-top:12px"><b>Not matched yet (' + loose.length + ')</b></div>' + loose.map(function (x) {
+      return '<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);overflow-wrap:anywhere"><b>' + esc(x.seller_name) + '</b> · ' + esc(x.phone_note || '') + '<div class="muted">' + esc(new Date(x.signed_at).toLocaleString('en-AU')) + '</div>' +
+        '<select data-link="' + esc(x.id) + '" style="margin-top:6px"><option value="">Match to a meetup…</option>' + recent.map(function (y) { return '<option value="' + esc(y.id) + '">' + esc(y.seller_name + ' · ' + y.model + ' · ' + new Date(y.starts_at).toLocaleDateString('en-AU')) + '</option>'; }).join('') + '</select></div>';
+    }).join('');
+    all('[data-link]').forEach(function (sel) {
+      sel.onchange = async function () {
+        if (!sel.value) return; sel.disabled = true;
+        var u = await sb.from('seller_details').update({ meetup_id: sel.value }).eq('id', sel.getAttribute('data-link'));
+        if (u.error) { alert('Couldn’t match it: ' + u.error.message.replace(/unique.*/i, 'that meetup already has details')); sel.disabled = false; sel.value = ''; return; }
+        await loadSellerTicks(); loadLooseSellers(); softRefresh();
+      };
+    });
+  }
+  document.addEventListener('click', function (ev) { var b = ev.target && ev.target.closest && ev.target.closest('[data-sd]'); if (b) openSellerSheet(b.getAttribute('data-sd')); });
+
   function meetupCard(m) {
     var st = MEETUP_STATUS[m.status] || ['bought', m.status], owner = isStaff(), booked = m.status === 'booked', late = booked && !m.reschedule_requested_at && new Date(m.starts_at) < new Date(), many = phonesOf(m);
     if (isSale(m) && m.status === 'bought') st = ['received', '✓ Sold'];
@@ -1978,7 +2106,7 @@
       (m.seller_contact ? sellerButtons(m) : '') +
       (m.location ? '<div style="margin-top:6px"><a class="maplink" href="' + ((function () { var pp = partnerById(m.partner_id), mu = mapUrlFor(m, isStaff() ? pp : { meet_location: profile.meet, meet_map_url: profile.mapurl }); return mu || mapsLink(m.location); })()) + '">📍 ' + esc(m.location) + '</a></div>' : '') +
       (m.notes ? '<div class="muted" style="margin-top:4px">' + esc(m.notes) + '</div>' : '') +
-      (m._pending ? '<div class="muted" style="margin-top:6px">waiting to send</div>' : '') + (sale && m.status === 'bought' && forOwnerMeetup(m) ? '<div class="muted" style="margin-top:6px">' + (m.stock_synced_at ? (m.stock_note ? '⚠️ ' + esc(m.stock_note) : '✓ Recorded in your app as sold') : m.stock_item_id ? 'Recording it in your app…' : 'Not linked to your stock: record the sale in your own app') + '</div>' : '') + reschedBox(m) + acts + reviewBox(m) + '</div>';
+      (m._pending ? '<div class="muted" style="margin-top:6px">waiting to send</div>' : '') + (sale && m.status === 'bought' && forOwnerMeetup(m) ? '<div class="muted" style="margin-top:6px">' + (m.stock_synced_at ? (m.stock_note ? '⚠️ ' + esc(m.stock_note) : '✓ Recorded in your app as sold') : m.stock_item_id ? 'Recording it in your app…' : 'Not linked to your stock: record the sale in your own app') + '</div>' : '') + reschedBox(m) + sellerRow(m) + acts + reviewBox(m) + '</div>';
   }
   // ---- seller asked to reschedule (they message the partner's own account, so the partner taps this and Ethan / the VA rebook it)
   function reschedBox(m) {
@@ -2478,14 +2606,14 @@
     bindMeetupActions();
   };
   VIEWS.omeetups = function () {
-    shell('<h1>' + pn() + '’s meetups</h1><a class="btnlink" href="guides.html" style="margin-bottom:12px">📖 Preview the guides</a><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button>' + meetupSections() +
+    shell('<h1>' + pn() + '’s meetups</h1><a class="btnlink" href="guides.html" style="margin-bottom:12px">📖 Preview the guides</a><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button>' + meetupSections() + sellerPanel() +
       '<div class="row" style="margin-top:18px"><span class="muted">' + esc(profile.name || 'Ethan') + ' · owner · ' + esc(versionText(VERSION)) + '</span><button class="link" id="out" style="text-align:right">Log out</button></div>');
     $('book').onclick = function () { go('obook'); };
     all('[data-wkm]').forEach(function (c) { c.onclick = function () { go('obook', c.getAttribute('data-wkm')); }; });
     bindOnbOwner(); bindAgreementsOwner();
     renderPushCard();
     $('out').onclick = async function () { try { await sb.auth.signOut(); } catch (e) { /* offline */ } session = null; current = ''; clearCaches(); go('login'); };
-    bindMeetupActions();
+    bindMeetupActions(); bindSellerPanel();
   };
   function toLocalInput(iso) { var d = new Date(iso), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
   // the saved text is the same as before, e.g. "iPhone 14 Pro 256GB"

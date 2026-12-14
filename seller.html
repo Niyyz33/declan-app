@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Seller details</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14202b;--muted:#5b6b78;--line:#d5dde3;--accent:#0b6b4f;--err:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#10171d;--card:#18222b;--ink:#e8eef2;--muted:#97a6b2;--line:#2c3a46;--accent:#4cc79b;--err:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:1.35rem;margin:6px 0 8px}
+p{margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+.sub{font-weight:400;color:var(--muted);font-size:.9rem}
+input[type=text],input[type=tel],textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
+textarea{min-height:76px;resize:vertical}
+.yn{display:flex;gap:8px;flex-wrap:wrap}
+.yn label{flex:1 1 90px;margin:0;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:10px;font-weight:600;background:var(--bg)}
+.yn input{width:20px;height:20px;flex:none}
+.decl{display:flex;gap:10px;align-items:flex-start;font-weight:400;margin-top:12px}
+.decl input{width:22px;height:22px;flex:none;margin-top:2px}
+button{width:100%;font:inherit;font-weight:700;color:#fff;background:var(--accent);border:0;border-radius:10px;padding:14px;margin-top:6px;cursor:pointer}
+@media (prefers-color-scheme:dark){button{color:#07130e}}
+button:disabled{opacity:.6}
+.err{color:var(--err);margin-top:10px;overflow-wrap:anywhere}
+.ok{text-align:center;padding:26px 14px}
+.ok b{display:block;font-size:1.3rem;margin-bottom:6px}
+[hidden]{display:none!important}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.small{font-size:.85rem;color:var(--muted)}
+</style></head>
+<body><main>
+<div id="form">
+<h1>Seller details</h1>
+<p>We claim GST on second-hand phones, so we need your name and address for our records. Your details are kept private.</p>
+<div class="card">
+<div id="notewrap" hidden><label for="pn">Which phone are you selling, and when are we meeting?</label><input type="text" id="pn" maxlength="200" autocomplete="off" placeholder="e.g. iPhone 13, today 3pm"></div>
+<label for="nm">Full name</label><input type="text" id="nm" maxlength="120" autocomplete="name">
+<label for="ad">Home address <span class="sub">(street, suburb, state, postcode)</span></label><textarea id="ad" maxlength="300" autocomplete="street-address"></textarea>
+<label for="mb">Mobile <span class="sub">(optional)</span></label><input type="tel" id="mb" maxlength="40" autocomplete="tel">
+<label>Are you 17 or older?</label>
+<div class="yn"><label><input type="radio" name="o17" value="y"> Yes</label><label><input type="radio" name="o17" value="n"> No</label></div>
+<label>Do you own this phone?</label>
+<div class="yn"><label><input type="radio" name="own" value="y"> Yes</label><label><input type="radio" name="own" value="n"> No</label></div>
+<div id="notown" hidden>
+<label for="on">Owner’s full name</label><input type="text" id="on" maxlength="120">
+<label for="oa">Owner’s address</label><textarea id="oa" maxlength="300"></textarea>
+<label for="hw">How did you get the phone?</label><textarea id="hw" maxlength="400"></textarea>
+</div>
+<label class="decl"><input type="checkbox" id="dc"> <span>I declare these details are true and correct.</span></label>
+<label for="sg">Type your full name to sign</label><input type="text" id="sg" maxlength="120" autocomplete="off">
+<div class="err" id="err" role="alert"></div>
+<button id="go" type="button">Send my details</button>
+</div>
+<div class="hp"><label>Website <input type="text" id="web" tabindex="-1" autocomplete="off"></label></div>
+<p class="small">Only the people who buy the phone can see these details. We keep them for tax records and don’t share them.</p>
+</div>
+<div id="done" class="card ok" hidden><b>Thanks, all done ✓</b>Your details have been sent. You can close this page.</div>
+</main>
+<script src="config.js"></script>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  var m = new URLSearchParams(location.search).get('m') || '';
+  if (!m) $('notewrap').hidden = false;
+  var radio = function (n) { var r = document.querySelector('input[name="' + n + '"]:checked'); return r ? r.value : ''; };
+  document.querySelectorAll('input[name="own"]').forEach(function (r) { r.onchange = function () { $('notown').hidden = radio('own') !== 'n'; }; });
+  $('go').onclick = async function () {
+    var err = $('err'); err.textContent = '';
+    var own = radio('own'), o17 = radio('o17');
+    if (!m && $('pn').value.trim().length < 3) { err.textContent = 'Please say which phone you are selling and when you are meeting.'; return; }
+    if ($('nm').value.trim().length < 2) { err.textContent = 'Please enter your full name.'; return; }
+    if ($('ad').value.trim().length < 8) { err.textContent = 'Please enter your full home address.'; return; }
+    if (!o17) { err.textContent = 'Please say whether you are 17 or older.'; return; }
+    if (!own) { err.textContent = 'Please say whether you own this phone.'; return; }
+    if (own === 'n' && ($('on').value.trim().length < 2 || $('oa').value.trim().length < 8 || $('hw').value.trim().length < 3)) { err.textContent = 'If it isn’t your phone, please give the owner’s name, their address and how you got it.'; return; }
+    if (!$('dc').checked) { err.textContent = 'Please tick the box to confirm your details are true and correct.'; return; }
+    if ($('sg').value.trim().length < 2) { err.textContent = 'Please type your name to sign.'; return; }
+    $('go').disabled = true; $('go').textContent = 'Sending…';
+    try {
+      var r = await fetch(CONFIG.SUPABASE_URL + '/functions/v1/seller', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_KEY },
+        body: JSON.stringify({ m: m, name: $('nm').value, address: $('ad').value, mobile: $('mb').value, over17: o17 === 'y', owns: own === 'y', owner_name: $('on').value, owner_address: $('oa').value, how: $('hw').value, declared: $('dc').checked, signed: $('sg').value, phone_note: $('pn').value, website: $('web').value }) });
+      var j = await r.json().catch(function () { return {}; });
+      if (r.ok && j.ok) { $('form').hidden = true; $('done').hidden = false; window.scrollTo(0, 0); return; }
+      err.textContent = j.error || 'Sorry, that didn’t save. Please try again.';
+    } catch (e) { err.textContent = 'No signal. Please check your connection and try again.'; }
+    $('go').disabled = false; $('go').textContent = 'Send my details';
+  };
+})();
+</script>
+</body></html>
