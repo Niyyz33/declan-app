@@ -15,8 +15,9 @@ p{margin:0 0 12px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
 label{display:block;font-weight:600;margin:12px 0 4px}
 .sub{font-weight:400;color:var(--muted);font-size:.9rem}
-input[type=text],input[type=tel],textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
+input[type=text],input[type=tel],textarea,select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
 textarea{min-height:76px;resize:vertical}
+.two{display:flex;gap:10px}.two>div{flex:1 1 0;min-width:0}
 .yn{display:flex;gap:8px;flex-wrap:wrap}
 .yn label{flex:1 1 90px;margin:0;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:10px;font-weight:600;background:var(--bg)}
 .yn input{width:20px;height:20px;flex:none}
@@ -39,7 +40,10 @@ button:disabled{opacity:.6}
 <div class="card">
 <div id="notewrap" hidden><label for="pn">Which phone are you selling, and when are we meeting?</label><input type="text" id="pn" maxlength="200" autocomplete="off" placeholder="e.g. iPhone 13, today 3pm"></div>
 <label for="nm">Full name</label><input type="text" id="nm" maxlength="120" autocomplete="name">
-<label for="ad">Home address <span class="sub">(street, suburb, state, postcode)</span></label><textarea id="ad" maxlength="300" autocomplete="street-address"></textarea>
+<label for="st">Street address <span class="sub">(tap here and your phone can fill your address in)</span></label><input type="text" id="st" maxlength="150" autocomplete="address-line1" placeholder="e.g. 23 Richmond Street">
+<label for="sb">Suburb</label><input type="text" id="sb" maxlength="80" autocomplete="address-level2">
+<div class="two"><div><label for="se">State</label><select id="se" autocomplete="address-level1"><option value="">Choose…</option><option>QLD</option><option>NSW</option><option>VIC</option><option>ACT</option><option>TAS</option><option>SA</option><option>WA</option><option>NT</option></select></div>
+<div><label for="pc">Postcode</label><input type="text" id="pc" inputmode="numeric" maxlength="4" autocomplete="postal-code"></div></div>
 <label for="mb">Mobile <span class="sub">(optional)</span></label><input type="tel" id="mb" maxlength="40" autocomplete="tel">
 <label>Are you 17 or older?</label>
 <div class="yn"><label><input type="radio" name="o17" value="y"> Yes</label><label><input type="radio" name="o17" value="n"> No</label></div>
@@ -73,7 +77,9 @@ button:disabled{opacity:.6}
     var own = radio('own'), o17 = radio('o17');
     if (!m && $('pn').value.trim().length < 3) { err.textContent = 'Please say which phone you are selling and when you are meeting.'; return; }
     if ($('nm').value.trim().length < 2) { err.textContent = 'Please enter your full name.'; return; }
-    if ($('ad').value.trim().length < 8) { err.textContent = 'Please enter your full home address.'; return; }
+    var street = $('st').value.trim(), sub = $('sb').value.trim(), ste = $('se').value, pcode = $('pc').value.trim();
+    if (street.length < 3 || sub.length < 2 || !ste || !/^\d{4}$/.test(pcode)) { err.textContent = 'Please fill in your street address, suburb, state and a 4-digit postcode.'; return; }
+    var fullAddress = street + ', ' + sub + ' ' + ste + ' ' + pcode;
     if (!o17) { err.textContent = 'Please say whether you are 17 or older.'; return; }
     if (!own) { err.textContent = 'Please say whether you own this phone.'; return; }
     if (own === 'n' && ($('on').value.trim().length < 2 || $('oa').value.trim().length < 8 || $('hw').value.trim().length < 3)) { err.textContent = 'If it isn’t your phone, please give the owner’s name, their address and how you got it.'; return; }
@@ -82,7 +88,7 @@ button:disabled{opacity:.6}
     $('go').disabled = true; $('go').textContent = 'Sending…';
     try {
       var r = await fetch(CONFIG.SUPABASE_URL + '/functions/v1/seller', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_KEY },
-        body: JSON.stringify({ m: m, name: $('nm').value, address: $('ad').value, mobile: $('mb').value, over17: o17 === 'y', owns: own === 'y', owner_name: $('on').value, owner_address: $('oa').value, how: $('hw').value, declared: $('dc').checked, signed: $('sg').value, phone_note: $('pn').value, website: $('web').value }) });
+        body: JSON.stringify({ m: m, name: $('nm').value, address: fullAddress, mobile: $('mb').value, over17: o17 === 'y', owns: own === 'y', owner_name: $('on').value, owner_address: $('oa').value, how: $('hw').value, declared: $('dc').checked, signed: $('sg').value, phone_note: $('pn').value, website: $('web').value }) });
       var j = await r.json().catch(function () { return {}; });
       if (r.ok && j.ok) { $('form').hidden = true; $('done').hidden = false; window.scrollTo(0, 0); return; }
       err.textContent = j.error || 'Sorry, that didn’t save. Please try again.';
