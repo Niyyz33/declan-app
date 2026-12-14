@@ -13,6 +13,14 @@ Deno.serve(async (req: Request) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json({ error: 'Something went wrong. Please try again.' }, 400); }
+  if (b.action === 'info') { // the page asks for the seller's own mobile (typed by Ethan on the meetup) so it can be filled in. Only the mobile, only while no details are on file.
+    const id = clean(b.m, 40); if (!UUID.test(id)) return json({});
+    const dbi = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const { data: mt } = await dbi.from('partner_meetups').select('seller_contact').eq('id', id).maybeSingle();
+    if (!mt || !mt.seller_contact) return json({});
+    const { data: had } = await dbi.from('seller_details').select('id').eq('meetup_id', id).maybeSingle();
+    return json(had ? {} : { mobile: clean(mt.seller_contact, 40) });
+  }
   if (clean(b.website, 50)) return json({ ok: true }); // hidden trap field: a bot filled it, pretend it worked
   const name = clean(b.name, 120), address = clean(b.address, 300), mobile = clean(b.mobile, 40), signed = clean(b.signed, 120);
   const owns = b.owns === true, over17 = b.over17 === true;

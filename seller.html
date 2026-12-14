@@ -66,6 +66,8 @@ button:disabled{opacity:.6}
   var $ = function (i) { return document.getElementById(i); };
   var m = new URLSearchParams(location.search).get('m') || '';
   if (!m) $('notewrap').hidden = false;
+  else fetch(CONFIG.SUPABASE_URL + '/functions/v1/seller', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_KEY }, body: JSON.stringify({ action: 'info', m: m }) })
+    .then(function (r) { return r.json(); }).then(function (j) { if (j && j.mobile && !$('mb').value) $('mb').value = j.mobile; }).catch(function () { /* no signal: they can type it */ });
   var radio = function (n) { var r = document.querySelector('input[name="' + n + '"]:checked'); return r ? r.value : ''; };
   document.querySelectorAll('input[name="own"]').forEach(function (r) { r.onchange = function () { $('notown').hidden = radio('own') !== 'n'; }; });
   $('go').onclick = async function () {
