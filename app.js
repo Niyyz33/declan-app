@@ -1980,7 +1980,8 @@
   // Ethan: every purchase. A partner: only damaged phones (their mint phones are their own), or all phones if Ethan funds them.
   function needsSeller(m) {
     if (isSale(m) || isVA() || (m.status !== 'booked' && m.status !== 'bought')) return false;
-    return isOwner() || !!profile.funded || meetupDamaged(m);
+    if (!isOwner()) return false; // 14 Dec: Ethan only for now. Partners (damaged phones / funded) get it only when Ethan says so: then change this to: return isOwner() || !!profile.funded || meetupDamaged(m);
+    return true;
   }
   function sellerRow(m) {
     if (!needsSeller(m)) return '';
