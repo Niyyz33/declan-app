@@ -36,6 +36,8 @@ const window = {};
   // Anything else wrong with it makes it a broken phone. Battery below 75% is not mint.
   var MINT_MIN_BATTERY = 75;
   function realFaults(d) { return faultsOf(d).filter(function (f) { return !/battery/i.test(f) && !/replac|third.?party|aftermarket|refurb/i.test(f) && !/^(unclear|minor cosmetic)/i.test(f); }); }
+  // consoles come through the same 'deal' flow (15 Dec 2026): PS5, Xbox Series S/X, Switch. max_buy = Ethan's walk-away price (resale minus $100).
+  function isConsole(d) { return /\b(ps5|ps4|playstation|xbox|switch|nintendo)\b/i.test(String((d && (d.model || d.title)) || '')) && !/^iphone/i.test(String((d && d.model) || '')); }
   function isMint(d) {
     if (!d || !inArea(d) || d.kind !== 'deal' || isLocked(d) || isDead(d) || realFaults(d).length) return false;
     var bp = batteryPercent([d.title, d.description, d.note].filter(Boolean).join(' '));
@@ -116,7 +118,7 @@ const window = {};
     return out;
   }
 
-  var api = { batteryPercent: batteryPercent, sellerHints: sellerHints, RATIO: RATIO, isHot: isHot, isBroken: isBroken, isBuzz: isBuzz, isMint: isMint, isDead: isDead, pickupFee: pickupFee, isTownsville: isTownsville, isLocked: isLocked, value: value, offerOf: offerOf, modelNumber: modelNumber };
+  var api = { batteryPercent: batteryPercent, sellerHints: sellerHints, RATIO: RATIO, isHot: isHot, isBroken: isBroken, isBuzz: isBuzz, isMint: isMint, isConsole: isConsole, isDead: isDead, pickupFee: pickupFee, isTownsville: isTownsville, isLocked: isLocked, value: value, offerOf: offerOf, modelNumber: modelNumber };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DealsRule = api;
 })(typeof window !== 'undefined' ? window : this);
 export const DealsRule = window.DealsRule;

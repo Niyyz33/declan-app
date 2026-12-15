@@ -56,13 +56,13 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
     bits.push(row.eric_price != null ? `Eric ~${money(row.eric_price)}` : row.ben_price != null ? `Ben ~${money(row.ben_price)}` : null);
     const offer = DealsRule.offerOf(row); if (offer != null) bits.push(`offer ${money(offer)}`);
     if (row.suburb) bits.push(row.drive_km != null ? `${String(row.suburb).replace(/^~/, '')} ${Math.round(row.drive_km)} km, ${row.drive_min} min` : String(row.suburb));
-    if (DealsRule.isMint(row)) bits.push(`mint, max buy ${money(row.max_buy)}`);
+    if (DealsRule.isMint(row)) bits.push(`${DealsRule.isConsole(row) ? 'console, walk away' : 'mint, max buy'} ${money(row.max_buy)}`);
     if (faults.length) bits.push(faults.slice(0, 3).join(', '));
     // when the listing went up and when this buzz left the server, so a late buzz on the phone can be told apart from a late listing
     bits.push((row.listed_text ? String(row.listed_text).replace(/^Listed /i, 'listed ') + ' · ' : '') + 'sent ' + new Date().toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit', hour12: true }).replace(' ', ''));
     const payload = JSON.stringify({
-      title: `${event === 'back' ? '🔄' : DealsRule.isMint(row) ? '💎' : row.hot ? '🔥' : '🔧'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
-      body: bits.filter(Boolean).join(' · ') || (DealsRule.isMint(row) ? 'Mint phone' : 'Broken phone'),
+      title: `${event === 'back' ? '🔄' : DealsRule.isMint(row) ? (DealsRule.isConsole(row) ? '🎮' : '💎') : row.hot ? '🔥' : '🔧'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
+      body: bits.filter(Boolean).join(' · ') || (DealsRule.isMint(row) ? (DealsRule.isConsole(row) ? 'Console' : 'Mint phone') : 'Broken phone'),
       url: './hq.html?go=deals&l=' + encodeURIComponent(id), tag: 'deal-' + id + (event === 'drop' ? '-drop' : event === 'back' ? '-back' : ''),
     });
     for (const s of subs) {

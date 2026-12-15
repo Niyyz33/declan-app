@@ -75,4 +75,11 @@ assert.strictEqual(R.isMint(Object.assign({}, mint, { description: 'Battery heal
 assert.strictEqual(R.isMint(Object.assign({}, mint, { description: 'Battery health 75%' })), true, '75% is the cut-off, still mint');
 assert.strictEqual(R.isMint(Object.assign({}, mint, { description: 'Battery health 74%' })), false, 'under 75% is not mint');
 assert.strictEqual(R.isMint(Object.assign({}, mint, { faults: ['Replaced / third-party screen', 'Cracked back'] })), false, 'a replaced screen plus a real fault is broken');
+var con = { kind: 'deal', city: 'Brisbane', model: 'PS5 Slim disc', title: 'PS5 slim with 2 controllers', asking: 650, max_buy: 790, faults: [] };
+assert.strictEqual(R.isConsole(con), true, 'a PS5 is a console');
+assert.strictEqual(R.isMint(con), true, 'a console at or under walk-away buzzes');
+assert.strictEqual(R.isMint(Object.assign({}, con, { asking: 800 })), false, 'over walk-away is silent');
+assert.strictEqual(R.isConsole({ model: 'iPhone 14', title: 'iPhone 14 switch to felix' }), false, 'an iPhone is not a console');
+assert.strictEqual(R.isConsole({ model: 'Xbox Series S', title: 'Xbox' }), true);
+assert.strictEqual(R.isMint(Object.assign({}, con, { city: 'Sydney' })), false, 'only Brisbane and Townsville');
 console.log('mint tests passed');
