@@ -53,3 +53,26 @@ assert.deepStrictEqual(R.sellerHints('Battery health 90%', ''), ['Seller wrote: 
 assert.ok(R.sellerHints('Is unlocked (Y/N) No Selling my iPhone', '').some(function (x) { return /network locked/.test(x); }), 'carrier lock wording');
 assert.deepStrictEqual(R.sellerHints('No iCloud lock / No SIM lock', ''), [], 'no false lock hint');
 console.log('deals-rule tests passed');
+
+// ---- mint phones (15 Dec 2026): buzz when a clean 'deal' is at or under max_buy ----
+var mint = { kind: 'deal', city: 'Brisbane', model: 'iPhone 14', asking: 220, max_buy: 230, faults: [] };
+assert.strictEqual(R.isMint(mint), true, 'ask under max buy buzzes');
+assert.strictEqual(R.isBuzz(mint), true);
+assert.strictEqual(R.isHot(mint), false, 'mint is not a broken-phone hot');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { asking: 230 })), true, 'exactly max buy still counts');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { asking: 235 })), false, 'over max buy is silent');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { asking: 60, max_buy: 230 })), false, 'under $100 is junk');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { asking: 90, max_buy: 600 })), false, 'under 30% of max buy is a scam');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { kind: 'near' })), false, 'near misses stay silent');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { city: 'Sydney' })), false, 'only Brisbane and Townsville');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { faults: ['Cracked back'] })), false, 'a fault makes it a broken phone, not a mint one');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { faults: ['Activation locked'] })), false, 'locked never buzzes');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { max_buy: null })), false, 'no max buy means no alert');
+assert.strictEqual(R.isBuzz(Object.assign({}, mint, { kind: 'deal', city: 'Townsville', asking: 200, max_buy: 210 })), true, 'Townsville too');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { faults: ['Replaced / third-party screen'] })), true, 'a replaced screen is still mint');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { faults: ['Battery health flagged (not priced)'] })), true, 'battery flag alone is still mint');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { description: 'Battery health 76%' })), true, '76% battery is mint');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { description: 'Battery health 75%' })), true, '75% is the cut-off, still mint');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { description: 'Battery health 74%' })), false, 'under 75% is not mint');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { faults: ['Replaced / third-party screen', 'Cracked back'] })), false, 'a replaced screen plus a real fault is broken');
+console.log('mint tests passed');

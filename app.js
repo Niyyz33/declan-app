@@ -2374,7 +2374,7 @@
   function dealStale(d) { return Date.now() - new Date(d.found_at).getTime() > 8 * 3600000; }
   // phones Ethan never buys (iCloud / Activation locked, or will not turn on) are kept in the database but never shown
   function dealUnbuyable(d) { return !!(window.DealsRule && (window.DealsRule.isLocked(d) || window.DealsRule.isDead(d) || (d.asking != null && Number(d.asking) < 40))); }
-  function dealBroken(d) { return window.DealsRule ? window.DealsRule.isBroken(d) && !dealUnbuyable(d) : d.kind === 'damaged'; }
+  function dealBroken(d) { return window.DealsRule ? (window.DealsRule.isBroken(d) || window.DealsRule.isMint(d)) && !dealUnbuyable(d) : d.kind === 'damaged'; } // 15 Dec: also mint phones at or under max buy (named 'broken' for history)
   function dealHot(d) { return d.hot === true || (d.hot === undefined && window.DealsRule && window.DealsRule.isHot(d)); }
   // finished listings Ethan acted on; ones the system hid itself (phone shops, models he does not buy) are not history he wants to see
   function dealDone(d) { return ['bought', 'skipped', 'gone'].indexOf(d.status) > -1 && !/^(auto-hidden|Phone shop)/.test(d.notes || ''); }
