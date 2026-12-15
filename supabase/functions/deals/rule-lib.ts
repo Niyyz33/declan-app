@@ -31,7 +31,7 @@ const window = {};
   var TSV_MIN_NET = 50; // after Declan's fee, a Townsville phone still has to leave Ethan at least this much at his offer
   function isTownsville(d) { return String((d && d.city) || '').toLowerCase() === 'townsville'; }
   // 15 Dec 2026 (Ethan): MINT phones buzz too. The scraper sets kind 'deal' and max_buy (Ethan's confirmed max-buy table, minimum profit $100 Brisbane / $120 Townsville).
-  // Buzz when the ask is at or under max_buy. Under $100 is junk, and under 30% of max_buy is almost always a scam, so both stay silent.
+  // Buzz when the ask is at or under max_buy. Under $100 is junk, and under 50% of max_buy is almost always a scam, so both stay silent.
   // Ethan (15 Dec): a phone is MINT with battery 75% or better, and a replaced screen or other replaced part is still mint (it sells on Marketplace with the replaced part).
   // Anything else wrong with it makes it a broken phone. Battery below 75% is not mint.
   var MINT_MIN_BATTERY = 75;
@@ -44,7 +44,7 @@ const window = {};
     if (bp !== null && bp < MINT_MIN_BATTERY) return false;
     var ask = d.asking != null ? Number(d.asking) : null, mx = d.max_buy != null ? Number(d.max_buy) : null;
     if (ask == null || mx == null || !isFinite(ask) || !isFinite(mx) || mx <= 0) return false;
-    return ask >= 100 && ask >= mx * 0.3 && ask <= mx;
+    return ask >= 100 && ask >= mx * 0.5 && ask <= mx; // under half of max buy is almost always a scam (e.g. a $250 16 Pro Max)
   }
   // every broken phone buzzes, except locked ones (cannot be resold) and junk under $40; mint phones under their max buy buzz as well
   function isBuzz(d) {
