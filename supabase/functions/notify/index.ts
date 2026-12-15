@@ -310,7 +310,7 @@ Deno.serve(async (req: Request) => {
   }
   // What Ethan should pay now for a posted parcel. null if it can't be worked out, or the partner is funded with Ethan's cash.
   async function halfDue(b: any): Promise<number | null> {
-    const { data: pt } = await db.from('partners').select('funded').eq('id', b.partner_id).maybeSingle();
+    const { data: pt } = await db.from('partners').select('funded, pay_on_arrival').eq('id', b.partner_id).maybeSingle();
     if (!pt || pt.funded) return null;
     const { data: phones } = await db.from('partner_phones').select('*').eq('partner_id', b.partner_id);
     const ids = (phones ?? []).map((p: any) => p.id);
@@ -327,7 +327,7 @@ Deno.serve(async (req: Request) => {
     const s: Record<string, string> = {};
     (os.data ?? []).forEach((x: any) => { s[x.key] = x.value; });
     const st = Statement.statement(Statement.currentPeriodIndex(Date.now()), {
-      phones, batches, payments: pay.data, ff: ff.data, deds: [], bands: bands.data,
+      payOnArrival: !!pt.pay_on_arrival, phones, batches, payments: pay.data, ff: ff.data, deds: [], bands: bands.data,
       valuations: Object.fromEntries((val.data ?? []).map((v: any) => [v.phone_id, v])),
       settled: Object.fromEntries((done.data ?? []).map((v: any) => [v.phone_id, v])),
       settings: { flat_cents: +s.damaged_flat_cents || 0, pct: +s.damaged_pct || 0, bonus_after: +s.damaged_bonus_after || 0, bonus_cents: +s.damaged_bonus_cents || 0 },

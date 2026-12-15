@@ -122,7 +122,8 @@
     var missing = mint.filter(function (l) { return l.needsPrice; }).length + damaged.reduce(function (a, d) { return a + d.lines.filter(function (l) { return l.needsPrice; }).length; }, 0);
     // Half is paid when a parcel is POSTED, the rest when it arrives. Commission comes off that parcel (unless an arrived lot already takes it),
     // so the two halves are equal. Nothing is marked as settled until it arrives.
-    var posted = [], takeOff = ethanOwes > 0 ? 0 : declanOwes;
+    var oneAmount = !!ctx.payOnArrival; // this partner is paid ONE amount when a parcel arrives: nothing is due when it is posted
+    var posted = [], takeOff = ethanOwes > 0 || oneAmount ? 0 : declanOwes;
     (ctx.batches || []).forEach(function (b) {
       if (b.received_at || !b.posted_at || new Date(b.posted_at).getTime() >= p.end) return;
       var phones = (ctx.phones || []).filter(function (ph) { return ph.batch_id === b.id; });
@@ -131,11 +132,11 @@
       var owed = lines.reduce(function (a, l) { return a + l.phone.price_paid_cents + l.fee; }, 0);
       var pay = (ctx.payments || []).filter(function (x) { return x.batch_id === b.id; })[0] || {};
       var paid = (pay.paid_on_ship_cents || 0) + (pay.paid_on_arrival_cents || 0), off = takeOff; takeOff = 0;
-      var half = Math.round(Math.max(0, owed - off) / 2);
-      posted.push({ batch: b, lines: lines, count: phones.length, owed: owed, takenOff: off, half: half, paid: paid, due: Math.max(0, half - paid) });
+      var half = oneAmount ? 0 : Math.round(Math.max(0, owed - off) / 2);
+      posted.push({ batch: b, lines: lines, count: phones.length, owed: owed, takenOff: off, half: half, paid: paid, due: Math.max(0, half - paid), oneAmount: oneAmount });
     });
     var dueNow = posted.reduce(function (a, x) { return a + x.due; }, 0);
-    var net = ethanOwes > 0 || !posted.length ? ethanOwes - declanOwes + dueNow : dueNow;
+    var net = ethanOwes > 0 || !posted.length || oneAmount ? ethanOwes - declanOwes + dueNow : dueNow;
     return { period: p, mint: mint, paidMint: paidMint, damaged: damaged, posted: posted, declanOwes: declanOwes, ethanOwes: ethanOwes, net: net, missing: missing };
   }
 

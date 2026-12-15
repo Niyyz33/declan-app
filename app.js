@@ -1503,11 +1503,11 @@
         var sentBtn = function (cls) { return '<div class="gap"></div><button class="' + cls + '" data-posted="' + b.id + '">📦 I’ve sent the parcel</button>'; };
         var body = st === 'waiting' ? '<div class="muted">Ethan will text you the label. Once you’ve dropped the box at the Post Office, tap the button.</div>' + sentBtn('secondary')
           : st === 'label' ? '<div style="margin-top:8px"><b>Tracking ' + esc(b.tracking_number || '') + '</b></div><div class="muted">Print the label, pack the box and post it. Then tap the button.</div>' + sentBtn('')
-          : st === 'posted' ? '<div class="muted" style="margin-top:6px">' + (b.tracking_number ? 'Tracking ' + esc(b.tracking_number) + ' · ' : '') + 'sent ' + fmtDate(b.posted_at) + (profile.funded ? '' : '. Ethan has been told to pay you the first half.') + '</div>'
+          : st === 'posted' ? '<div class="muted" style="margin-top:6px">' + (b.tracking_number ? 'Tracking ' + esc(b.tracking_number) + ' · ' : '') + 'sent ' + fmtDate(b.posted_at) + (profile.funded ? '' : profile.pay_on_arrival ? '. Ethan pays you in one amount when it arrives.' : '. Ethan has been told to pay you the first half.') + '</div>'
           : '<div class="muted" style="margin-top:6px">Received by Ethan ' + fmtDate(b.received_at) + '</div>';
         return '<div class="card"><div class="row between"><b>' + ph.length + (ph.length === 1 ? ' phone' : ' phones') + '</b><span class="pill ' + t[0] + ' fixed">' + t[1] + '</span></div>' + body + (b._pending ? '<div class="muted">waiting to send</div>' : '') + '</div>';
       }).join('') : '';
-      var payTip = profile.funded ? '' : '<div class="tip"><b>You get half when you post it</b> and the other half when it arrives. The sooner you ship, the sooner you’re paid.</div>';
+      var payTip = profile.funded ? '' : profile.pay_on_arrival ? '<div class="tip"><b>You’re paid in one amount when the parcel arrives.</b> The sooner you ship, the sooner it gets to Ethan.</div>' : '<div class="tip"><b>You get half when you post it</b> and the other half when it arrives. The sooner you ship, the sooner you’re paid.</div>';
       shell('<h1>Ship</h1>' + payTip + '<a class="btnlink" href="ship-guide.html" style="margin-bottom:14px">📦 How to pack &amp; post</a>' + req + mine);
       all('[data-p]').forEach(function (b) { b.onclick = function () { sel[b.getAttribute('data-p')] = !sel[b.getAttribute('data-p')]; render(); }; });
       if ($('few')) $('few').onclick = function () { window._few = !window._few; render(); };
@@ -1598,14 +1598,14 @@
   function valuationMap() { var m = {}; (ownerData.valuations || []).forEach(function (v) { m[v.phone_id] = v; }); return m; }
   function buildStatement(k) {
     var settled = {}; mintSettled.forEach(function (x) { settled[x.phone_id] = x; });
-    return S.statement(k, { settled: settled, phones: withPickupFees(allPhones()), batches: allBatches(), payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
+    return S.statement(k, { payOnArrival: !!(viewingPartner() || {}).pay_on_arrival, settled: settled, phones: withPickupFees(allPhones()), batches: allBatches(), payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
   }
   function fmtPeriod(p) { return 'Week to ' + new Date(p.date + 10 * 3600000).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }); }
   function priceInput(kind, phoneId, current) { return '<div class="row" style="margin-top:6px"><input type="number" inputmode="decimal" data-val="' + kind + '" data-ph="' + phoneId + '" placeholder="' + (kind === 'expected' ? 'Expected sale $' : 'Price-sheet value $') + '" value="' + (current != null ? current / 100 : '') + '"><button class="secondary small fixed" data-saveval="' + phoneId + '" data-kind="' + kind + '">Save</button></div>'; }
   // The email to the partner about a posted parcel, laid out the way Ethan likes it.
   function parcelEmail(st, x) {
     var n = 0, name = function (p) { return p.model.replace(/^iPhone /, '') + (p.storage_gb ? ' ' + storageText(p.storage_gb).replace(' ', '') : '') + (p.colour ? ' ' + String(p.colour).trim().toLowerCase() : ''); };
-    var L = ['Hi ' + pn().split(' ')[0] + ',', '', 'Here is every phone for this shipment and what I owe you. We settle each shipment: half when you post it, half when it arrives.', '', 'DAMAGED, coming to me (what you paid + fee)'];
+    var L = ['Hi ' + pn().split(' ')[0] + ',', '', 'Here is every phone for this shipment and what I owe you. ' + (x.oneAmount ? 'We settle each shipment in one payment when it arrives.' : 'We settle each shipment: half when you post it, half when it arrives.'), '', 'DAMAGED, coming to me (what you paid + fee)'];
     x.lines.forEach(function (l) { L.push(++n + '. ' + name(l.phone) + ': ' + money(l.phone.price_paid_cents) + ' + ' + money(l.fee) + (l.pickup ? ' pickup fee' : '') + ' = ' + money(l.phone.price_paid_cents + l.fee)); });
     L.push('Total: ' + money(x.owed));
     if (x.takenOff) {
@@ -1613,7 +1613,8 @@
       st.mint.forEach(function (l) { L.push(++n + '. ' + name(l.phone) + ': paid ' + money(l.phone.price_paid_cents) + ', should sell for ' + money(l.sheet) + ', commission ' + money(l.fee)); });
       L.push('Total commission: ' + money(x.takenOff));
     }
-    L.push('', 'WHAT I OWE YOU', x.takenOff ? money(x.owed) + ' - ' + money(x.takenOff) + ' = ' + money(x.owed - x.takenOff) : money(x.owed), money(x.half) + ' now that you have posted them', money(Math.max(0, x.owed - x.takenOff - x.half)) + ' when they arrive and check out', '', 'Ethan');
+    if (x.oneAmount) L.push('', 'WHAT I OWE YOU', money(x.owed) + ' in one payment when they arrive and check out', '', 'Ethan');
+    else L.push('', 'WHAT I OWE YOU', x.takenOff ? money(x.owed) + ' - ' + money(x.takenOff) + ' = ' + money(x.owed - x.takenOff) : money(x.owed), money(x.half) + ' now that you have posted them', money(Math.max(0, x.owed - x.takenOff - x.half)) + ' when they arrive and check out', '', 'Ethan');
     return L.join('\n');
   }
   function parcelMailto(st, x) {
@@ -1622,7 +1623,7 @@
   }
   function statementText(st) {
     var L = [fmtPeriod(st.period), ''];
-    (st.posted || []).forEach(function (x) { L.push('Parcel posted (' + x.count + ' phones): ' + money(x.owed) + (x.takenOff ? ' less commission ' + money(x.takenOff) : '') + ', half now ' + money(x.half) + (x.paid ? ', paid ' + money(x.paid) : '')); });
+    (st.posted || []).forEach(function (x) { L.push('Parcel posted (' + x.count + ' phones): ' + money(x.owed) + (x.takenOff ? ' less commission ' + money(x.takenOff) : '') + (x.oneAmount ? ', paid in one amount when it arrives' : ', half now ' + money(x.half)) + (x.paid ? ', paid ' + money(x.paid) : '')); });
     st.damaged.forEach(function (d) { L.push('Damaged shipment (' + d.lines.length + ' phones): reimburse ' + money(d.reimburse) + ' + fees ' + money(d.fees) + ' = ' + money(d.owed) + ', paid ' + money(d.paid) + ', still owed ' + money(d.remaining)); });
     if (st.mint.length) L.push('Mint commission owed by ' + pn() + ': ' + money(st.declanOwes) + ' (' + st.mint.length + ' phones)');
     L.push('', st.net > 0 ? 'Net: Ethan pays ' + pn() + ' ' + money(st.net) : st.net < 0 ? 'Net: ' + pn() + ' pays Ethan ' + money(-st.net) : 'Net: even');
@@ -1690,9 +1691,9 @@
     shell('<h1>Statement</h1><div class="row between" style="margin-bottom:12px"><button class="secondary small fixed" id="prevk">‹</button><b style="text-align:center">' + fmtPeriod(st.period) + '</b><button class="secondary small fixed" id="nextk">›</button></div>' +
       (noData ? '<div class="tip">The price table hasn’t loaded yet. Open this once with signal.</div>' : '') + stepUpNote() +
       '<div class="card" style="text-align:center"><div class="muted">Still to settle</div>' + netHtml + (st.missing ? '<div style="color:var(--amber);margin-top:6px">⚠ ' + st.missing + (st.missing === 1 ? ' phone needs' : ' phones need') + ' a price from you — see below</div>' : '') + '</div>' +
-      (st.posted.length ? '<h2>Parcel posted · pay half now</h2>' + st.posted.map(function (x) {
+      (st.posted.length ? '<h2>' + (st.posted[0].oneAmount ? 'Parcel posted · you pay when it arrives' : 'Parcel posted · pay half now') + '</h2>' + st.posted.map(function (x) {
         return '<div class="card"><b>' + x.count + (x.count === 1 ? ' phone' : ' phones') + '</b><div class="row between" style="margin-top:8px"><span>Cost plus fees</span><b class="fixed">' + money(x.owed) + '</b></div>' + (x.takenOff ? '<div class="row between"><span>Less commission</span><b class="fixed">−' + money(x.takenOff) + '</b></div>' : '') +
-          '<div class="row between"><b>First half</b><b class="fixed">' + money(x.half) + '</b></div><div class="muted" style="margin-top:6px">' + (x.due ? 'The other half is due when it arrives.' : 'First half paid ✓ The rest is due when it arrives.') + '</div><a class="btnlink" style="margin-top:10px" href="' + parcelMailto(st, x) + '">✉️ Email ' + esc(pn().split(' ')[0]) + ' the breakdown</a></div>';
+          (x.oneAmount ? '<div class="muted" style="margin-top:6px">' + esc(pn().split(' ')[0]) + ' is paid in one amount when this arrives. Nothing is due yet.</div>' : '<div class="row between"><b>First half</b><b class="fixed">' + money(x.half) + '</b></div><div class="muted" style="margin-top:6px">' + (x.due ? 'The other half is due when it arrives.' : 'First half paid ✓ The rest is due when it arrives.') + '</div>') + '<a class="btnlink" style="margin-top:10px" href="' + parcelMailto(st, x) + '">✉️ Email ' + esc(pn().split(' ')[0]) + ' the breakdown</a></div>';
       }).join('') : '') +
       '<h2>You owe ' + esc(pn()) + ' · damaged phones</h2>' + (st.damaged.length ? st.damaged.map(function (d) {
         return '<div class="card"><div class="row between"><b>' + d.lines.length + ' phones</b><span class="muted fixed">received ' + fmtDate(d.batch.received_at) + '</span></div>' + d.lines.map(function (l) {
@@ -1710,7 +1711,7 @@
           '<div class="muted">Paid ' + money(ph.price_paid_cents) + ' · price sheet ' + (l.sheet === null ? '<span style="color:var(--amber)">needs a price</span>' : money(l.sheet)) + (l.spread === null ? '' : ' · spread ' + money(l.spread)) + '</div>' +
           (l.needsPrice || (valuationMap()[ph.id] || {}).sheet_price_cents != null ? priceInput('sheet', ph.id, (valuationMap()[ph.id] || {}).sheet_price_cents) : '') + '</div>';
       }).join('') + '<div class="row between" style="margin-top:10px"><b>Commission owed</b><b class="fixed">' + money(st.declanOwes) + '</b></div></div>' : '<div class="empty">No commission waiting.</div>') + paidMintHtml(st) +
-      (st.posted.length && !st.ethanOwes ? (st.net ? '<div class="gap"></div><button id="payhalf">✓ I’ve paid the first half</button><div class="err" id="halferr"></div>' : '') :
+      (st.posted.length && !st.ethanOwes ? (st.net && !st.posted[0].oneAmount ? '<div class="gap"></div><button id="payhalf">✓ I’ve paid the first half</button><div class="err" id="halferr"></div>' : '') :
       st.net || st.declanOwes || st.ethanOwes ? '<div class="gap"></div><button id="settle">✓ Done — we’ve settled this up</button><div class="muted" style="margin-top:4px">Tap after the money has been sent. It marks everything above as paid.</div><div class="err" id="settleerr"></div>' : '') +
       '<div class="gap"></div><button id="copy" class="secondary">Copy statement</button><div class="gap"></div><button class="secondary" id="rates">Change rates</button>');
     $('prevk').onclick = function () { stmtK--; go('ostatement', undefined, true); };
@@ -2140,8 +2141,12 @@
     var finished = list.filter(function (m) { return m.status !== 'booked'; }).reverse(), cutoff = Date.now() - 7 * 86400000;
     var shown = showOldMeetups ? finished.slice(0, 100) : finished.filter(function (m) { return new Date(m.starts_at).getTime() >= cutoff; });
     var done = shown.filter(function (m) { return m.status !== 'cancelled'; }), cancelled = shown.filter(function (m) { return m.status === 'cancelled'; }), older = finished.length - shown.length;
-    return (toClose.length ? '<h2>Needs an answer</h2>' + toClose.map(meetupCard).join('') : '') +
-      '<h2>Upcoming</h2>' + (upcoming.length ? upcoming.map(meetupCard).join('') : '<div class="empty">No meetups booked.</div>') +
+    // 15 Dec: today's meetups come FIRST (Declan had to scroll past old ones), then the old ones that still need an answer, then later days
+    var dayOf = function (d) { return new Date(d).toLocaleDateString('en-CA', { timeZone: (profile && profile.timezone) || 'Australia/Brisbane' }); }, todayKey = dayOf(now);
+    var today = upcoming.filter(function (m) { return dayOf(m.starts_at) === todayKey; }), later = upcoming.filter(function (m) { return dayOf(m.starts_at) !== todayKey; });
+    return (today.length ? '<h2>Today</h2>' + (toClose.length ? '<div class="muted" style="margin:-4px 0 8px">⚠ ' + toClose.length + (toClose.length === 1 ? ' meetup from before needs' : ' meetups from before need') + ' an answer, below.</div>' : '') + today.map(meetupCard).join('') : '') +
+      (toClose.length ? '<h2>Needs an answer</h2>' + toClose.map(meetupCard).join('') : '') +
+      (later.length || !today.length ? '<h2>' + (today.length ? 'Later' : 'Upcoming') + '</h2>' + (later.length ? later.map(meetupCard).join('') : '<div class="empty">No meetups booked.</div>') : '') +
       (done.length ? '<h2>Done' + (showOldMeetups ? '' : ' (last 7 days)') + '</h2>' + done.map(meetupCard).join('') : '') +
       (cancelled.length ? '<h2>Cancelled' + (showOldMeetups ? '' : ' (last 7 days)') + '</h2>' + cancelled.map(meetupCard).join('') : '') +
       (older > 0 || showOldMeetups ? '<div style="margin-top:12px"><button type="button" class="link" id="moldtoggle">' + (showOldMeetups ? 'Hide older meetups' : 'Show ' + older + ' older') + '</button></div>' : '');
@@ -2296,7 +2301,7 @@
       if (loose.length) todo.push({ p: p, view: 'phones', text: first + ' has ' + loose.length + (p.funded ? (loose.length === 1 ? ' phone' : ' phones') : (loose.length === 1 ? ' damaged phone' : ' damaged phones')) + ' you don’t have yet' });
       if (p.funded) { var ff = fundsFor(p); if (ff.owed > 0) todo.push({ p: p, view: 'ostatement', text: 'You owe ' + first + ' ' + money(ff.owed) + ' in fees. He holds ' + money(ff.holding) + ' of your cash' }); }
       else if (ownerData.ff && ownerData.ff.length) {
-        var st = S.statement(S.currentPeriodIndex(now), { settled: settled, phones: withPickupFees(phones), batches: batches, payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
+        var st = S.statement(S.currentPeriodIndex(now), { payOnArrival: !!p.pay_on_arrival, settled: settled, phones: withPickupFees(phones), batches: batches, payments: payments, valuations: valuationMap(), ff: ownerData.ff, deds: catalogue.deds, bands: ownerData.bands, settings: ownerSettings() });
         if (st.net > 0) todo.push({ p: p, view: 'ostatement', text: 'You owe ' + first + ' ' + money(st.net) });
         else if (st.net < 0) todo.push({ p: p, view: 'ostatement', text: first + ' owes you ' + money(-st.net) });
       }

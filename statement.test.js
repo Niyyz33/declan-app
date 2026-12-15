@@ -134,3 +134,21 @@ console.log('statement tests passed');
   assert.strictEqual(r.net, 26000, 'pickup fees 40 and 50 plus the normal 30 are all counted, then half is due');
   console.log('pickup fee tests passed');
 }
+
+// ---- Declan is paid ONE amount when a parcel arrives (payOnArrival): nothing due on posting, the full amount once received; other partners still half/half
+{
+  const S4 = require('./statement.js'), at = '2026-12-08T02:00:00Z';
+  const a = { id: 'p1', type: 'damaged', batch_id: 'pb', price_paid_cents: 20000, bought_at: at };
+  const b = { id: 'p2', type: 'damaged', batch_id: 'pb', price_paid_cents: 10000, bought_at: at };
+  const mk = (batch, pay) => ({ phones: [a, b], batches: [batch], payments: [], settled: {}, valuations: {}, ff: [], deds: [], bands: [{ min_spread_cents: null, fee_cents: 3000 }], settings: { flat_cents: 3000 }, payOnArrival: pay });
+  const k = S4.currentPeriodIndex(new Date(at).getTime());
+  let r = S4.statement(k, mk({ id: 'pb', posted_at: at }, true));
+  assert.strictEqual(r.net, 0, 'posted: nothing due yet for a pay-on-arrival partner');
+  assert.strictEqual(r.posted[0].half, 0);
+  assert.strictEqual(r.posted[0].oneAmount, true);
+  r = S4.statement(k, mk({ id: 'pb', posted_at: at, received_at: at }, true));
+  assert.strictEqual(r.net, 36000, 'arrived: the whole 300 paid + 2 x 30 fee = 360 is owed in one go');
+  r = S4.statement(k, mk({ id: 'pb', posted_at: at }, false));
+  assert.strictEqual(r.net, 18000, 'other partners: half of 360 is due when posted');
+  console.log('pay-on-arrival tests passed');
+}
