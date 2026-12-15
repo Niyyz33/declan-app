@@ -65,7 +65,9 @@ assert.strictEqual(R.isMint(Object.assign({}, mint, { asking: 60, max_buy: 230 }
 assert.strictEqual(R.isMint(Object.assign({}, mint, { asking: 90, max_buy: 600 })), false, 'under half of max buy is a scam');
 assert.strictEqual(R.isMint(Object.assign({}, mint, { asking: 250, max_buy: 750 })), false, 'a $250 16 Pro Max (33% of max buy) is a scam');
 assert.strictEqual(R.isMint(Object.assign({}, mint, { asking: 120, max_buy: 230 })), true, 'a real bargain at 52% still buzzes');
-assert.strictEqual(R.isMint(Object.assign({}, mint, { kind: 'near' })), false, 'near misses stay silent');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { kind: 'near', asking: 250 })), true, 'a near miss within 5% (at least $20) of max buy buzzes');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { kind: 'near', asking: 260 })), false, 'a near miss well over max buy stays silent');
+assert.strictEqual(R.isMint(Object.assign({}, mint, { kind: 'check' })), false, 'checks stay silent');
 assert.strictEqual(R.isMint(Object.assign({}, mint, { city: 'Sydney' })), false, 'only Brisbane and Townsville');
 assert.strictEqual(R.isMint(Object.assign({}, mint, { faults: ['Cracked back'] })), false, 'a fault makes it a broken phone, not a mint one');
 assert.strictEqual(R.isMint(Object.assign({}, mint, { faults: ['Activation locked'] })), false, 'locked never buzzes');

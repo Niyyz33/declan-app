@@ -39,12 +39,14 @@ const window = {};
   // consoles come through the same 'deal' flow (15 Dec 2026): PS5, Xbox Series S/X, Switch. max_buy = Ethan's walk-away price (resale minus $100).
   function isConsole(d) { return /\b(ps5|ps4|playstation|xbox|switch|nintendo)\b/i.test(String((d && (d.model || d.title)) || '')) && !/^iphone/i.test(String((d && d.model) || '')); }
   function isMint(d) {
-    if (!d || !inArea(d) || d.kind !== 'deal' || isLocked(d) || isDead(d) || realFaults(d).length) return false;
+    if (!d || !inArea(d) || (d.kind !== 'deal' && d.kind !== 'near') || isLocked(d) || isDead(d) || realFaults(d).length) return false;
     var bp = batteryPercent([d.title, d.description, d.note].filter(Boolean).join(' '));
     if (bp !== null && bp < MINT_MIN_BATTERY) return false;
     var ask = d.asking != null ? Number(d.asking) : null, mx = d.max_buy != null ? Number(d.max_buy) : null;
     if (ask == null || mx == null || !isFinite(ask) || !isFinite(mx) || mx <= 0) return false;
-    return ask >= 100 && ask >= mx * 0.5 && ask <= mx; // under half of max buy is almost always a scam (e.g. a $250 16 Pro Max)
+    // 16 Dec (Ethan): a 'near' listing a little over max buy (5%, at least $20) buzzes too, so he can offer lower
+    var room = d.kind === 'near' ? Math.max(20, mx * 0.05) : 0;
+    return ask >= 100 && ask >= mx * 0.5 && ask <= mx + room; // under half of max buy is almost always a scam (e.g. a $250 16 Pro Max)
   }
   // every broken phone buzzes, except locked ones (cannot be resold) and junk under $40; mint phones under their max buy buzz as well
   function isBuzz(d) {
