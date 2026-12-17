@@ -789,13 +789,6 @@
   }
 
   // ---------- home ----------
-  // 17 Dec 2026: the online quote page (Ethan's Brisbane site), offered to Townsville sellers too since there is no Townsville page any more
-  var QUOTE_SITE = 'cashforphonesbrisbane.com';
-  function quoteSiteCard() {
-    if (isOwner() || isVA() || String(profile.city_name || '') !== 'Townsville') return '';
-    return '<div class="card"><b>💬 Online quote page</b><div class="muted" style="margin-top:4px">Sellers can also get a quote at <b>' + QUOTE_SITE + '</b>. The page says Brisbane, but it works for Townsville sellers too. Share the link if someone asks.</div><div class="gap"></div><button type="button" class="secondary small" data-copyquote="1">Copy the link</button></div>';
-  }
-  document.addEventListener('click', function (ev) { var b = ev.target && ev.target.closest && ev.target.closest('[data-copyquote]'); if (b) { copyText('https://' + QUOTE_SITE, b); toast('Link copied'); } });
   VIEWS.home = function () {
     var ready = readyToShip().length;
     var inProgress = draft && draft.model;
@@ -804,7 +797,7 @@
     shell('<div class="greet"><img src="' + logoSrc() + '" alt=""><div><h1>' + name + ' 👋</h1><div id="sentstatus" style="font-weight:600;font-size:14px"></div></div></div>' +
       installTip() +
       (inProgress ? '<div class="card"><b>Phone in progress</b><div class="muted">' + esc(draft.model) + ' — saved, pick up where you left off.</div><div class="row" style="margin-top:12px"><button id="cont">Continue</button><button class="secondary" id="discard">Discard</button></div></div>' : '') +
-      agreementCard() + nextMeetupCard() + '<div id="pushcard"></div>' + testCard() + detailsCard() + availCard() + feeCard() + reviewCard() + quoteSiteCard() + onbCard() +
+      agreementCard() + nextMeetupCard() + '<div id="pushcard"></div>' + testCard() + detailsCard() + availCard() + feeCard() + reviewCard() + onbCard() +
       '<button id="log" style="font-size:18px;padding:18px">＋ Log a phone</button>' +
       '<h2>Ready to ship</h2><div class="card"><div class="row between"><b>' + ready + ' damaged ' + (ready === 1 ? 'phone' : 'phones') + '</b><span class="muted fixed">' + (ready >= MIN_SHIP ? 'Ready to ship!' : (MIN_SHIP - ready) + ' more to go') + '</span></div>' +
       '<div class="bar"><i style="width:' + Math.min(100, Math.round(ready / MIN_SHIP * 100)) + '%"></i></div>' +
