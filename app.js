@@ -1787,6 +1787,37 @@
     };
   };
 
+
+  // ---------- live deals: a new listing appears in the open app the second it is stored, even if the phone buzz is late ----------
+  var dealsChan = null;
+  function startDealsLive() {
+    if (!sb || !sb.channel || !isOwner() || dealsChan) return;
+    try {
+      dealsChan = sb.channel('deals-live').on('postgres_changes', { event: '*', schema: 'public', table: 'deals' }, function (p) {
+        var d = p && p.new; if (!d || !d.listing_id) return;
+        var i = -1; deals.forEach(function (x, k) { if (x.listing_id === d.listing_id) i = k; });
+        var fresh = i < 0;
+        if (fresh) deals.unshift(d); else deals[i] = Object.assign({}, deals[i], d);
+        save('deals', deals); renderTabs();
+        if (fresh && window.DealsRule && window.DealsRule.isBuzz(d)) toast((window.DealsRule.isConsole(d) ? '🎮 ' : window.DealsRule.isMint(d) ? '💎 ' : '🔧 ') + (d.model || 'New deal') + (d.asking != null ? ' · $' + Math.round(d.asking) : ''));
+        if ((current === 'odeals' || current === 'otoday') && !typingNow()) softRefresh();
+      }).subscribe();
+    } catch (e) { dealsChan = null; }
+  }
+  function restartDealsLive() { try { if (dealsChan && sb && sb.removeChannel) sb.removeChannel(dealsChan); } catch (e) { /* fine */ } dealsChan = null; startDealsLive(); }
+  // is THIS phone really set up to get alerts? (the thing that quietly goes wrong on iPhones)
+  async function pushHealth(el) {
+    if (!el) return;
+    var set = function (h) { if ($('dhealth')) $('dhealth').innerHTML = h; };
+    try {
+      if (!pushSupported()) { set(' · <b style="color:var(--amber)">⚠ open this from the Home Screen icon to get buzzes</b>'); return; }
+      if (Notification.permission !== 'granted') { set(' · <b style="color:var(--red)">⚠ buzzes are off on this phone</b>'); return; }
+      var reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+      if (!sub) { set(' · <button type="button" class="link" id="dfix" style="color:var(--amber)">⚠ not registered, tap to fix</button>'); if ($('dfix')) $('dfix').onclick = async function () { this.textContent = 'Fixing…'; await ensurePush(); pushHealth(el); }; return; }
+      var failed = deals.filter(function (d) { return d.buzz_failed && Date.now() - new Date(d.found_at).getTime() < 86400000; }).length;
+      set(failed ? ' · <b style="color:var(--amber)">⚠ ' + failed + ' buzz' + (failed === 1 ? '' : 'es') + ' didn’t reach a phone today</b>' : ' · <span style="color:var(--green)">this phone is registered ✓</span>');
+    } catch (e) { /* leave it */ }
+  }
   // ---------- push notifications (meetup booked / one hour to go) ----------
   function b64ToBytes(b64) { var raw = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), out = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i); return out; }
   function pushSupported() { return !!(window.CONFIG && window.CONFIG.VAPID_PUBLIC_KEY) && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
@@ -2560,7 +2591,7 @@
     var chip = function (id, label, n) { return '<button type="button" class="chip' + (dealFilter === id ? ' on' : '') + '" data-df="' + id + '">' + label + (n != null ? ' (' + n + ')' : '') + '</button>'; };
     var empty = deals.length ? 'Nothing in this list.' : 'No deals yet. The Pi sends them here as it finds them.';
     shell('<div class="dl-head"><h1>Deals</h1><button type="button" class="dl-ref" id="drefresh" aria-label="Refresh">↻</button></div>' +
-      '<div class="dl-sticky"><div class="dl-alerts">' + (muted ? '🔕 Alerts are off, listings still arrive silently' : '🔔 Alerts on · Brisbane and Townsville') + ' · <button type="button" class="link" id="dmute">' + (muted ? 'Turn on' : 'Turn off') + '</button></div>' +
+      '<div class="dl-sticky"><div class="dl-alerts">' + (muted ? '🔕 Alerts are off, listings still arrive silently' : '🔔 Alerts on · Brisbane and Townsville') + '<span id="dhealth"></span> · <button type="button" class="link" id="dmute">' + (muted ? 'Turn on' : 'Turn off') + '</button></div>' +
       '<div class="dc-chips dc-scroll">' + chip('all', 'All', counts.all) + chip('broken', '🔧 Broken', counts.broken) + chip('mint', '💎 Mint', counts.mint) + chip('console', '🎮 Consoles', counts.console) + chip('messaged', 'In progress', counts.messaged) + (counts.pending ? chip('pending', '⏳ Pending', counts.pending) : '') + chip('done', 'Done', counts.done) + (counts.other ? chip('other', 'Other', counts.other) : '') + '</div>' +
       (cities.length > 1 ? '<div class="dc-city">' + ['all'].concat(cities).map(function (c) { return '<button type="button" class="' + (dealCity === c ? 'on' : '') + '" data-dc="' + esc(c) + '">' + (c === 'all' ? 'All cities' : esc(c)) + '</button>'; }).join('') + '</div>' : '') + '</div>' +
       (function () {
@@ -2576,7 +2607,7 @@
           (older.length ? '<details class="dl-older"><summary>Older, may be sold (' + older.length + ')</summary>' + older.slice(0, 40).map(card).join('') + '</details>' : '');
       })() +
       '<div class="gap"></div><button class="secondary" id="back">Back to Today</button>');
-    bindDealCard(document);
+    bindDealCard(document); pushHealth(true);
     $('drefresh').onclick = function () { var b = this; b.classList.add('spin'); Promise.resolve(refreshPhones()).then(function () { setTimeout(function () { b.classList.remove('spin'); softRefresh(); }, 1200); }); };
     all('[data-df]').forEach(function (b) { b.onclick = function () { dealFilter = b.getAttribute('data-df'); go('odeals', undefined, true); }; });
     all('[data-dc]').forEach(function (b) { b.onclick = function () { dealCity = b.getAttribute('data-dc'); go('odeals', undefined, true); }; });
@@ -2893,13 +2924,13 @@
     if (deep && !isOwner() && ['deals', 'statement', 'meetups'].indexOf(deep) > -1) pendingDeep = deepQs;
     if (deep === 'agreement' && !isOwner()) loadProfile().then(function () { if (profile.agreement_version) go('agreement'); });
     if (deep) history.replaceState(null, '', location.pathname);
-    loadCatalogue(); loadProfile().then(function () { if (pendingDeep) { var q = pendingDeep; pendingDeep = null; if (isOwner()) runDeep(q); else go(homeView()); } }); refreshPhones(); syncQueue(); ensurePush();
+    loadCatalogue(); loadProfile().then(function () { startDealsLive(); if (pendingDeep) { var q = pendingDeep; pendingDeep = null; if (isOwner()) runDeep(q); else go(homeView()); } }); refreshPhones(); syncQueue(); ensurePush();
     window.addEventListener('online', function () { loadCatalogue(); loadProfile(); syncQueue(); renderBanner(); });
     window.addEventListener('offline', renderBanner);
     window.addEventListener('pageshow', function (e) { if (e.persisted) setTimeout(function () { if (!document.querySelector('#app .view') && session) location.reload(); }, 500); });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { if (pendingReload && !midForm()) location.reload(); return; }
-      resumedAt = Date.now(); syncQueue(); refreshPhones(); ensurePush(); // if iOS dropped the alert registration while the app was closed, put it back the moment the app opens
+      resumedAt = Date.now(); syncQueue(); refreshPhones(); ensurePush(); restartDealsLive(); // if iOS dropped the alert registration while the app was closed, put it back the moment the app opens
       // Coming back from Facebook / Messenger (the app can be starved of memory while they are open) can leave a blank white page. If the screen is empty a moment after returning, reload it.
       setTimeout(function () { if (!document.hidden && !document.querySelector('#app .view') && session) location.reload(); }, 700);
       // A phone keeps the app frozen in memory, so reopening it shows the OLD version for a moment and then reloads into the new one (the "glitch"). Check for a new version the instant the app comes back, and if there is one cover the old screen and reload straight away.

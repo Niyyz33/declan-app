@@ -67,8 +67,15 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
     });
     for (const s of subs) {
       // urgency 'high' = delivered straight away even when the phone is saving power (the default can be held back); a deal that is 15 minutes late is not worth buzzing about
-      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { urgency: 'high', TTL: 900 }); pushed++; }
-      catch (e) { const c = (e as { statusCode?: number }).statusCode; codes.push(String(c ?? 'err')); if (c === 404 || c === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); }
+      // one quick retry for a network hiccup (a dead subscription, 404/410, is cleaned up straight away)
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { urgency: 'high', TTL: 900 }); pushed++; break; }
+        catch (e) {
+          const c = (e as { statusCode?: number }).statusCode; codes.push(String(c ?? 'err'));
+          if (c === 404 || c === 410) { await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); break; }
+          if (attempt === 0) await new Promise((r) => setTimeout(r, 700));
+        }
+      }
     }
   }
   try { await db.from('push_log').insert({ source: 'deals', ref: id, subs: subs?.length ?? 0, sent: pushed, codes: codes.join(',') || null }); } catch { /* logging must never stop a buzz */ }
@@ -195,6 +202,7 @@ Deno.serve(async (req: Request) => {
   const r = await buzz(db, row, event, existing ? Number(existing.asking) : null);
   await db.from('deals').update({ buzzed_at: new Date().toISOString(), buzz_pending: false }).eq('listing_id', id);
   const pushed = r.pushed;
+  if (!r.muted && pushed === 0) await db.from('deals').update({ buzz_failed: true }).eq('listing_id', id); // shows as a warning in the app
   if (r.muted) return json({ ok: true, new: event === 'new', pushed: 0, muted: true });
   // buzz_failed: a buzz was due but no phone got it (the Pi falls back to Pushover on this)
   return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed, hot: true, buzz_failed: pushed === 0 });
