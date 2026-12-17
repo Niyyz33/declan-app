@@ -398,3 +398,11 @@ summary:active { opacity: .6; }
 .phonecard { padding: 14px; }
 .phonecard .name { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
 .phonecard .meta { font-size: 13px; }
+#tabs .tab { min-width: 0; font-size: 10.5px; letter-spacing: -.01em; }
+#tabs .tab span { max-width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+.dc-scroll { flex-wrap: wrap; overflow: visible; margin: 0; padding: 2px 0 6px; }
+.dc-scroll .chip { padding: 8px 12px; }
+/* the category chips wrap (no sideways scrolling), and the header scrolls away with the list */
+.dc-chips.dc-scroll { flex-wrap: wrap !important; overflow: visible; -webkit-mask-image: none; mask-image: none; padding-right: 0; margin: 0 0 6px; }
+.dc-chips.dc-scroll .chip { flex: 0 1 auto; white-space: nowrap; padding: 8px 12px; font-size: 14px; }
+.dl-sticky { position: static; margin: 0 0 6px; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
