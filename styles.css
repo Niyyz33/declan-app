@@ -339,7 +339,7 @@ button:active { transform: scale(.96); filter: brightness(.9); }
 summary:active { opacity: .6; }
 
 /* screens: cards rise in one after another (but never when the screen is only refreshing in place) */
-.view > .card, .view > .dc, .view > h2, .view > .empty, .view > details, .view > .phonecard { animation: rise .34s var(--ease) both; }
+.view > .card, .view > .dc, .view > h2, .view > .empty, .view > details, .view > .phonecard { animation: rise .34s var(--ease) backwards; }
 .view > *:nth-child(2) { animation-delay: 30ms; } .view > *:nth-child(3) { animation-delay: 60ms; } .view > *:nth-child(4) { animation-delay: 90ms; }
 .view > *:nth-child(5) { animation-delay: 120ms; } .view > *:nth-child(6) { animation-delay: 150ms; } .view > *:nth-child(n+7) { animation-delay: 180ms; }
 .view[style*="animation:none"] > * { animation: none !important; }
@@ -373,7 +373,7 @@ summary:active { opacity: .6; }
 .fold > summary::after { content: "›"; margin-left: 10px; font-size: 20px; transition: transform .25s var(--ease); }
 .fold[open] > summary::after { transform: rotate(90deg); }
 .fold[open] > summary { margin-bottom: 12px; }
-.fold[open] > * + * { animation: rise .3s var(--ease) both; }
+.fold[open] > * + * { animation: rise .3s var(--ease) backwards; }
 
 /* Deals: compact, categories always one swipe away */
 .dl-sticky { position: sticky; top: 0; z-index: 20; margin: 0 -16px 12px; padding: 6px 16px 8px; background: linear-gradient(180deg, var(--bg) 78%, rgba(0, 9, 26, 0)); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }

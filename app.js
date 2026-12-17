@@ -2397,13 +2397,13 @@
   function dealsCard() {
     var fresh = deals.filter(function (d) { return dealAny(d) && d.status === 'new' && !d.availability && Date.now() - new Date(d.found_at).getTime() < 8 * 3600000; })
       .sort(function (a, b) { return (dealHot(b) ? 1 : 0) - (dealHot(a) ? 1 : 0) || new Date(b.found_at) - new Date(a.found_at); });
-    var nHot = fresh.filter(dealHot).length;
+    var nB = fresh.filter(dealBroken).length, nM = fresh.filter(dealMint).length, nC = fresh.filter(dealConsole).length;
     var last = deals.filter(dealAny).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); })[0];
     var rows = fresh.slice(0, 3).map(function (d) { return window.DealsUI.row(d, DH); }).join('');
     var active = deals.filter(function (d) { return dealAny(d) && dealActive(d) && !d.availability && Date.now() - new Date(d.found_at).getTime() < 7 * 86400000; });
     var activeLine = active.length ? '<div class="dl-active" data-openactive="1">💬 <b>' + active.length + ' in progress:</b> ' + esc(active.slice(0, 3).map(function (d) { return (d.seller_name || 'Seller').split(' ')[0] + ' (' + String(d.model || 'iPhone').replace('iPhone ', '') + ')'; }).join(', ')) + (active.length > 3 ? ' + ' + (active.length - 3) + ' more' : '') + ' ›</div>' : '';
-    return '<div class="card dl" data-opendeals="1"><div class="row between"><b style="font-size:18px">🔧 Deals</b><span class="pill ' + (fresh.length ? 'bought' : 'kept') + ' fixed">' + (fresh.length ? fresh.length + ' new' + (nHot ? ' · ' + nHot + ' worth it' : '') : 'none right now') + '</span></div>' +
-      (rows || '<div class="muted" style="margin-top:8px">No new broken phones in the last day.' + (last ? ' Last one ' + esc(dealAgo(last.found_at)) + '.' : '') + '</div>') +
+    return '<div class="card dl" data-opendeals="1"><div class="row between"><b style="font-size:18px">⚡ Deals</b><span class="pill ' + (fresh.length ? 'bought' : 'kept') + ' fixed">' + (fresh.length ? fresh.length + ' new' : 'none right now') + '</span></div>' + (fresh.length ? '<div class="muted" style="margin-top:4px">' + [nB ? '🔧 ' + nB : '', nM ? '💎 ' + nM : '', nC ? '🎮 ' + nC : ''].filter(Boolean).join(' · ') + '</div>' : '') +
+      (rows || '<div class="muted" style="margin-top:8px">Nothing new in the last day.' + (last ? ' Last one ' + esc(dealAgo(last.found_at)) + '.' : '') + '</div>') +
       (fresh.length > 3 ? '<div class="muted" style="margin-top:6px">+ ' + (fresh.length - 3) + ' more</div>' : '') + activeLine + '<div class="muted" style="margin-top:8px">Tap to see them all ›</div></div>';
   }
   function dealName(d) { return [d.model || d.title || 'iPhone', d.storage_gb ? d.storage_gb + 'GB' : ''].filter(Boolean).join(' '); }
