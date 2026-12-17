@@ -61,7 +61,7 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
     // when the listing went up and when this buzz left the server, so a late buzz on the phone can be told apart from a late listing
     bits.push((row.listed_text ? String(row.listed_text).replace(/^Listed /i, 'listed ') + ' · ' : '') + 'sent ' + new Date().toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit', hour12: true }).replace(' ', ''));
     const payload = JSON.stringify({
-      title: `${event === 'back' ? '🔄' : DealsRule.isMint(row) ? (DealsRule.isConsole(row) ? '🎮' : '💎') : row.hot ? '🔥' : '🔧'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
+      title: `${event === 'back' ? '🔄' : DealsRule.isMint(row) ? (DealsRule.isConsole(row) ? '🎮' : '💎') : '🔧'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
       body: bits.filter(Boolean).join(' · ') || (DealsRule.isMint(row) ? (DealsRule.isConsole(row) ? 'Console' : 'Mint phone') : 'Broken phone'),
       url: './hq.html?go=deals&l=' + encodeURIComponent(id), tag: 'deal-' + id + (event === 'drop' ? '-drop' : event === 'back' ? '-back' : ''),
     });
@@ -191,12 +191,7 @@ Deno.serve(async (req: Request) => {
 
   // every broken phone in Brisbane and Townsville buzzes (locked and junk excluded); other kinds are stored silently
   if (shopWhy || strongShop || row.availability || !DealsRule.isBuzz(row)) return json({ ok: true, new: event === 'new', price_drop: event === 'drop', pushed: 0, hot: false });
-  // A burst (the 6am scan finds several overnight phones within a minute or two) is one buzz, not five: the first goes straight away, anything within the next 2 minutes is held and sent together by the minute job as a single summary.
-  const { count: recentBuzzes } = await db.from('deals').select('listing_id', { count: 'exact', head: true }).gte('buzzed_at', new Date(Date.now() - 120000).toISOString());
-  if ((recentBuzzes ?? 0) > 0) {
-    await db.from('deals').update({ buzz_pending: true }).eq('listing_id', id);
-    return json({ ok: true, new: event === 'new', pushed: 0, held: true, hot: row.hot });
-  }
+  // 17 Dec (Ethan): every alert buzzes the moment it lands, one buzz per listing. No burst holding: a delayed buzz costs him money.
   const r = await buzz(db, row, event, existing ? Number(existing.asking) : null);
   await db.from('deals').update({ buzzed_at: new Date().toISOString(), buzz_pending: false }).eq('listing_id', id);
   const pushed = r.pushed;

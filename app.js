@@ -55,6 +55,10 @@
   function save(k, v) { try { if (v === null) localStorage.removeItem(PFX + k); else localStorage.setItem(PFX + k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function money(c) { return (c < 0 ? '−' : '') + '$' + (Math.abs(c) / 100).toLocaleString('en-AU', { minimumFractionDigits: Math.abs(c) % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 }); }
+  // small confirmation that slides up above the tab bar (17 Dec: app-store feel)
+  function toast(text) { try { var old = document.querySelector('.toast'); if (old) old.remove(); var t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = text; document.body.appendChild(t); setTimeout(function () { if (t.parentNode) t.remove(); }, 2300); } catch (e) { /* cosmetic */ } }
+  // iPhone Safari only shows the pressed state (:active) when something listens for touches
+  document.addEventListener('touchstart', function () {}, { passive: true });
   function storageText(gb) { return gb >= 1024 && gb % 1024 === 0 ? (gb / 1024) + 'TB' : gb + 'GB'; }
   function uuid() { return (crypto.randomUUID && crypto.randomUUID()) || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) { var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }); }
   function isNetworkError(e) { return !navigator.onLine || /fetch|network|load failed|timeout/i.test((e && e.message) || ''); }
@@ -440,9 +444,9 @@
   }
   function routeToMyCity() { if (profile.role !== 'partner' || !profile.city_name) return; var to = cityRedirect(location.pathname, profile.city_name); if (to) location.replace(to + location.search); }
   var viewing = load('viewing', '');
-  function partnerOptions() { return partnersList.filter(function (p) { return p.role === 'partner'; }); }
+  function partnerOptions() { return partnersList.filter(function (p) { return p.role === 'partner' && !p.archived; }); }
   // Ethan can book himself in too (his own Brisbane meetups): same booking form, seller reminders and Today list
-  function bookOptions() { return partnersList.filter(function (p) { return p.role === 'partner' || p.role === 'owner'; }); }
+  function bookOptions() { return partnersList.filter(function (p) { return (p.role === 'partner' && !p.archived) || p.role === 'owner'; }); }
   function bookName(p) { return p.role === 'owner' ? 'Me (Ethan)' : p.name; }
   function viewingPartner() { var ps = partnerOptions(); return ps.filter(function (p) { return p.id === viewing; })[0] || ps[0] || null; }
   function pn() { var v = viewingPartner(); return v ? v.name : 'Declan'; }
@@ -487,7 +491,8 @@
     doc: '<svg viewBox="0 0 24 24"><path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M14.5 3.5V7.5h4M9 12h6M9 15.5h6"/></svg>',
     box: '<svg viewBox="0 0 24 24"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>',
     chat: '<svg viewBox="0 0 24 24"><path d="M4.5 5h15v10.5H10L5.5 19.5v-4H4.5z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg>',
-    me: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/></svg>'
+    me: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-4 3.6-6 7-6s6.2 2 7 6"/></svg>',
+    bolt: '<svg viewBox="0 0 24 24"><path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/></svg>'
   };
 
   // ---------- offline queue ----------
@@ -638,12 +643,12 @@
   async function loadProfile() {
     if (!sb || !session || !session.user || !navigator.onLine) return;
     try {
-      var p = await sb.from('partners').select('name,role,funded,price_city,city_name,timezone,calendar_token,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,meet_map_url,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode,alerts_tested_at,agreement_version,starts_on').eq('id', session.user.id).maybeSingle();
+      var p = await sb.from('partners').select('name,role,funded,price_city,city_name,timezone,calendar_token,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,meet_map_url,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode,alerts_tested_at,agreement_version,starts_on,pay_on_arrival').eq('id', session.user.id).maybeSingle();
       var before = profile.role;
       if (p.data && p.data.name) { profile = { name: p.data.name, role: p.data.role || '', funded: !!p.data.funded, price_city: p.data.price_city || 'townsville', city_name: p.data.city_name || '', timezone: p.data.timezone || '', calendar_token: p.data.calendar_token || '', signed_off_at: p.data.signed_off_at || null, avail_on: !!p.data.default_avail_enabled, avail_start: p.data.default_avail_start_min, avail_end: p.data.default_avail_end_min, meet: p.data.meet_location || '', mapurl: p.data.meet_map_url || '', ship: { name: p.data.ship_name || '', phone: p.data.ship_phone || '', street: p.data.ship_street || '', suburb: p.data.ship_suburb || '', state: p.data.ship_state || '', postcode: p.data.ship_postcode || '' }, tested: p.data.alerts_tested_at || null, agreement_version: p.data.agreement_version || null, starts_on: p.data.starts_on || null }; save('profile', profile); routeToMyCity(); }
       if (before !== profile.role && current && current !== 'login' && !pendingDeep) setTimeout(function () { go(homeView()); }, 0); // a tapped alert waiting for the profile opens its own screen instead
       if (profile.role === 'va' && window.VA) { window.VA.refresh(); }
-      if (profile.role === 'owner') { var pl = await sb.from('partners').select('id,name,role,funded,funded_fee_cents,starts_on,agreement_version,price_city,city_name,timezone,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,meet_map_url,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode'); if (pl && !pl.error) { var plBefore = JSON.stringify(partnersList); partnersList = pl.data; save('partners', partnersList); if (JSON.stringify(partnersList) !== plBefore && ['omeetups', 'phones', 'oship', 'ostatement'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true); } }
+      if (profile.role === 'owner') { var pl = await sb.from('partners').select('id,name,role,funded,funded_fee_cents,starts_on,agreement_version,price_city,city_name,timezone,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,meet_map_url,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode,pay_on_arrival,archived'); if (pl && !pl.error) { var plBefore = JSON.stringify(partnersList); partnersList = pl.data; save('partners', partnersList); if (JSON.stringify(partnersList) !== plBefore && ['omeetups', 'phones', 'oship', 'ostatement'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true); } }
       var s = await sb.from('app_settings').select('key,value');
       if (!s.error && s.data) { var o = {}; s.data.forEach(function (x) { o[x.key] = x.value; }); settings = o; save('settings', o); }
       await loadAgreements();
@@ -743,14 +748,14 @@
     var hide = !session || current === 'login' || current === 'log' || current === 'edit' || current === 'sold' || current === 'fbdesc' || current === 'avail' || current === 'details' || !current;
     $tabs.hidden = hide;
     if (hide) return;
-    var active = current === 'omsgs' || current === 'ooutreach' || current === 'odeals' || current === 'oship' ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'ostatement' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
+    var active = current === 'omsgs' || current === 'ooutreach' || current === 'oship' ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
     var ready = readyToShip().length;
     function tab(id, label, icon, extra) { return '<button class="tab ' + id + (active === id ? ' on' : '') + '" data-tab="' + id + '">' + icon + (extra || '') + '<span>' + label + '</span></button>'; }
     if (isVA() && window.VA) { setTabs(window.VA.tabs(tab, ICON)); }
     else if (isOwner()) {
       var waiting = allBatches().filter(function (b) { return batchStage(b) === 'waiting'; }).length;
       var newDeals = deals.filter(function (d) { return dealAny(d) && dealFresh(d); }).length;
-      setTabs(tab('otoday', 'Today', ICON.home, newDeals ? '<span class="dot">' + newDeals + '</span>' : '') + tab('omeetups', 'Partners', ICON.cal) + tab('obook', 'Book', ICON.plus) + tab('omine', 'Mine', ICON.me) + tab('phones', 'Phones', ICON.list) + tab('ostatement', 'Statement', ICON.doc));
+      setTabs(tab('otoday', 'Today', ICON.home) + tab('odeals', 'Deals', ICON.bolt, newDeals ? '<span class="dot">' + newDeals + '</span>' : '') + tab('obook', 'Book', ICON.plus) + tab('omine', 'Mine', ICON.me) + tab('omeetups', 'Partners', ICON.cal) + tab('phones', 'Phones', ICON.list));
     }
     else {
       var labelsReady = allBatches().filter(function (b) { return batchStage(b) === 'label'; }).length;
@@ -1283,6 +1288,7 @@
     });
     shell('<h1>' + (isOwner() ? pn() + '’s phones' : 'My phones') + '</h1>' + (isOwner() ? stockCard() + receiveCard() : '') + '<input id="search" type="search" placeholder="Search model or colour" value="' + esc(phoneSearch) + '" style="margin-bottom:10px">' +
       '<div class="chips" style="margin-bottom:14px">' + filters.map(function (f) { return '<button type="button" class="chip' + (phoneFilter === f[0] ? ' on' : '') + '" data-filter="' + f[0] + '">' + f[1] + '</button>'; }).join('') + '</div>' +
+      (function () { var recvd = phoneFilter === 'all' && !phoneSearch ? shown.filter(function (p) { return p.status === 'received'; }) : []; if (recvd.length) shown = shown.filter(function (p) { return p.status !== 'received'; }); window.__recvd = recvd; return ''; })() +
       (shown.length ? shown.map(function (p) {
         var st = statusLabel(p), canEdit = (!isOwner() && p.status === 'bought' && !p._failed) || (isOwner() && p.status !== 'received'), track = p.batch_id ? batchTracking(p.batch_id) : '';
         return '<div class="card phonecard"><div class="top"><div><div class="name">' + esc(p.model) + (p.storage_gb ? ' ' + storageText(p.storage_gb) : '') + '</div><div class="meta">' + esc(p.colour || '') + (p.colour ? ' · ' : '') + fmtDate(p.bought_at) + '</div></div><span class="pill ' + p.type + '">' + p.type + '</span></div>' +
@@ -1293,7 +1299,8 @@
           (p.type === 'mint' && p.sold_price_cents != null ? '<div style="margin-top:8px"><b>Sold for ' + money(p.sold_price_cents) + '</b> <span class="muted">· ' + (p.sold_price_cents - p.price_paid_cents >= 0 ? '+' : '') + money(p.sold_price_cents - p.price_paid_cents) + ' on what you paid</span>' + (priceFor(p) ? '<div class="muted">Recommended list was ' + money(priceFor(p).list_cents) + ' · ' + (p.sold_price_cents - priceFor(p).list_cents >= 0 ? '+' : '') + money(p.sold_price_cents - priceFor(p).list_cents) + '</div>' : '') + '</div>' : '') +
           (!isOwner() && p.type === 'mint' && !funded(p) && !p._failed ? '<div class="acts"><button class="small" data-sold="' + p.id + '">' + (p.sold_price_cents != null ? 'Change sale price' : '💰 Mark sold') + '</button>' + (p.sold_price_cents == null ? '<button class="secondary small" data-fb="' + p.id + '">📋 Facebook description</button>' : '') + (canEdit && p.sold_price_cents == null ? '<button class="secondary small" data-edit="' + p.id + '">Edit</button><button class="secondary small" data-del="' + p.id + '" style="color:var(--red)">Delete</button>' : '') + '</div>'
             : canEdit ? '<div class="acts"><button class="secondary small" data-edit="' + p.id + '">' + (isOwner() ? 'Fix details' : 'Edit') + '</button>' + (isOwner() ? '' : '<button class="secondary small" data-del="' + p.id + '" style="color:var(--red)">Delete</button>') + '</div>' : '') + photoRow(p) + '</div>';
-      }).join('') : '<div class="empty">' + (phones.length ? 'Nothing matches that.' : 'No phones yet. Log your first one!') + '</div>'));
+      }).join('') : '<div class="empty">' + (phones.length && !window.__recvd.length ? 'Nothing matches that.' : phones.length ? 'Nothing in hand. Everything has been received.' : 'No phones yet. Log your first one!') + '</div>') +
+      (window.__recvd.length ? '<details class="fold"><summary>✓ Received by Ethan <b>' + window.__recvd.length + '</b></summary>' + window.__recvd.map(function (p) { return '<div class="card phonecard"><div class="top"><div><div class="name">' + esc(p.model) + (p.storage_gb ? ' ' + storageText(p.storage_gb) : '') + '</div><div class="meta">' + esc(p.colour || '') + (p.colour ? ' · ' : '') + fmtDate(p.bought_at) + ' · paid ' + money(p.price_paid_cents) + '</div></div><span class="pill ' + p.type + '">' + p.type + '</span></div>' + (isOwner() ? '<div class="acts"><button class="secondary small" data-edit="' + p.id + '">Fix details</button></div>' : '') + '</div>'; }).join('') + '</details>' : ''));
     $('search').oninput = function () { phoneSearch = this.value; var pos = this.selectionStart; go('phones', undefined, true); var s = $('search'); s.focus(); s.setSelectionRange(pos, pos); };
     all('[data-filter]').forEach(function (b) { b.onclick = function () { phoneFilter = b.getAttribute('data-filter'); go('phones', undefined, true); }; });
     all('[data-edit]').forEach(function (b) { b.onclick = function () { go('edit', b.getAttribute('data-edit')); }; });
@@ -2149,8 +2156,8 @@
     return (today.length ? '<h2>Today</h2>' + (toClose.length ? '<div class="muted" style="margin:-4px 0 8px">⚠ ' + toClose.length + (toClose.length === 1 ? ' meetup from before needs' : ' meetups from before need') + ' an answer, below.</div>' : '') + today.map(meetupCard).join('') : '') +
       (toClose.length ? '<h2>Needs an answer</h2>' + toClose.map(meetupCard).join('') : '') +
       (later.length || !today.length ? '<h2>' + (today.length ? 'Later' : 'Upcoming') + '</h2>' + (later.length ? later.map(meetupCard).join('') : '<div class="empty">No meetups booked.</div>') : '') +
-      (done.length ? '<h2>Done' + (showOldMeetups ? '' : ' (last 7 days)') + '</h2>' + done.map(meetupCard).join('') : '') +
-      (cancelled.length ? '<h2>Cancelled' + (showOldMeetups ? '' : ' (last 7 days)') + '</h2>' + cancelled.map(meetupCard).join('') : '') +
+      (done.length ? '<details class="fold"' + (showOldMeetups ? ' open' : '') + '><summary>✓ Done' + (showOldMeetups ? '' : ' · last 7 days') + ' <b>' + done.length + '</b></summary>' + done.map(meetupCard).join('') + '</details>' : '') +
+      (cancelled.length ? '<details class="fold"><summary>Cancelled' + (showOldMeetups ? '' : ' · last 7 days') + ' <b>' + cancelled.length + '</b></summary>' + cancelled.map(meetupCard).join('') + '</details>' : '') +
       (older > 0 || showOldMeetups ? '<div style="margin-top:12px"><button type="button" class="link" id="moldtoggle">' + (showOldMeetups ? 'Hide older meetups' : 'Show ' + older + ' older') + '</button></div>' : '');
   }
   function bindMeetupActions() {
@@ -2284,7 +2291,7 @@
         if (m.status === 'cancelled') return;
         var k = new Date(m.starts_at).toLocaleDateString('en-CA', { timeZone: tz }), row = { m: m, p: p, first: first, tz: tz };
         if (k === d0) today.push(row); else if (k === d1) tomorrow.push(row);
-        if (m.status === 'booked' && !m.reschedule_requested_at && now - new Date(m.starts_at).getTime() >= 30 * 60000) todo.push({ p: p, view: 'omeetups', text: first + ': no result yet for ' + m.seller_name + ' (' + fmtWhen(m.starts_at, p.id) + ')' });
+        if (m.status === 'booked' && !m.reschedule_requested_at && now - new Date(m.starts_at).getTime() >= 30 * 60000 && now - new Date(m.starts_at).getTime() < 4 * 86400000) todo.push({ p: p, view: 'omeetups', text: first + ': no result yet for ' + m.seller_name + ' (' + fmtWhen(m.starts_at, p.id) + ')' });
         if (m.status === 'booked' && m.reschedule_requested_at) todo.push({ p: p, view: 'omeetups', text: first + ': ' + m.seller_name + ' wants to reschedule' });
       });
       // a no-show in the last 3 days with no new booking for the same seller: keep it on the to-do list until Ethan rebooks (or it ages out)
@@ -2513,8 +2520,8 @@
     var muted = (ownerData.settings || {}).deals_alerts === 'off';
     var broken = deals.filter(dealBroken);
     var counts = {
-      hot: broken.filter(function (d) { return dealFresh(d) && dealHot(d); }).length,
-      all: broken.filter(function (d) { return dealFresh(d) || dealActive(d); }).length,
+      all: deals.filter(function (d) { return dealAny(d) && (dealFresh(d) || dealActive(d)); }).length,
+      broken: broken.filter(function (d) { return dealFresh(d) || dealActive(d); }).length,
       pending: broken.filter(function (d) { return d.status === 'new' && d.availability === 'pending'; }).length,
       messaged: deals.filter(dealActive).length,
       done: deals.filter(dealDone).length,
@@ -2527,8 +2534,8 @@
     var list = deals.filter(function (d) {
       if (dealCity !== 'all' && d.city !== dealCity) return false;
       switch (dealFilter) {
-        case 'hot': return dealBroken(d) && dealHot(d) && dealFresh(d);
-        case 'all': return dealBroken(d) && (dealFresh(d) || dealActive(d));
+        case 'all': return dealAny(d) && (dealFresh(d) || dealActive(d));
+        case 'broken': return dealBroken(d) && (dealFresh(d) || dealActive(d));
         case 'pending': return dealBroken(d) && d.status === 'new' && d.availability === 'pending';
         case 'messaged': return dealActive(d);
         case 'done': return dealDone(d);
@@ -2551,22 +2558,24 @@
     var funnel = '<div class="dc-funnel"><div class="dc-fn"><span><b>' + win.length + '</b>alerts</span><span><b>' + opened + '</b>opened</span><span><b>' + sent + '</b>messaged</span><span><b>' + bought + '</b>bought</span></div>' +
       '<div class="muted" style="text-align:center">Last 14 days' + (med != null ? ' · you open a listing a median ' + (med < 60 ? med + ' min' : Math.round(med / 60) + ' hr') + ' after its alert' : '') + '</div></div>';
     var chip = function (id, label, n) { return '<button type="button" class="chip' + (dealFilter === id ? ' on' : '') + '" data-df="' + id + '">' + label + (n != null ? ' (' + n + ')' : '') + '</button>'; };
-    var empty = dealFilter === 'hot' ? 'Nothing worth a message right now. New broken phones buzz this phone the moment they land.' : deals.length ? 'Nothing in this list.' : 'No deals yet. The Pi sends them here as it finds them.';
+    var empty = deals.length ? 'Nothing in this list.' : 'No deals yet. The Pi sends them here as it finds them.';
     shell('<div class="dl-head"><h1>Deals</h1><button type="button" class="dl-ref" id="drefresh" aria-label="Refresh">↻</button></div>' +
-      '<div class="dl-alerts">' + (muted ? '🔕 Alerts are off, listings still arrive silently' : '🔔 Alerts on for Brisbane and Townsville') + ' · <button type="button" class="link" id="dmute">' + (muted ? 'Turn on' : 'Turn off') + '</button></div>' +
-      '<div class="dc-chips">' + chip('all', 'All', counts.all) + chip('hot', '🔥 Worth it', counts.hot) + chip('mint', '💎 Mint', counts.mint) + chip('console', '🎮 Consoles', counts.console) + chip('messaged', 'In progress', counts.messaged) + (counts.pending ? chip('pending', '⏳ Pending', counts.pending) : '') + chip('done', 'Done', counts.done) + (counts.old ? chip('old', 'Older', counts.old) : '') + (counts.other ? chip('other', 'Other phones', counts.other) : '') + '</div>' +
-      (cities.length > 1 ? '<div class="dc-chips"><button type="button" class="chip' + (dealCity === 'all' ? ' on' : '') + '" data-dc="all">All cities</button>' + cities.map(function (c) { return '<button type="button" class="chip' + (dealCity === c ? ' on' : '') + '" data-dc="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '') +
+      '<div class="dl-sticky"><div class="dl-alerts">' + (muted ? '🔕 Alerts are off, listings still arrive silently' : '🔔 Alerts on · Brisbane and Townsville') + ' · <button type="button" class="link" id="dmute">' + (muted ? 'Turn on' : 'Turn off') + '</button></div>' +
+      '<div class="dc-chips dc-scroll">' + chip('all', 'All', counts.all) + chip('broken', '🔧 Broken', counts.broken) + chip('mint', '💎 Mint', counts.mint) + chip('console', '🎮 Consoles', counts.console) + chip('messaged', 'In progress', counts.messaged) + (counts.pending ? chip('pending', '⏳ Pending', counts.pending) : '') + chip('done', 'Done', counts.done) + (counts.other ? chip('other', 'Other', counts.other) : '') + '</div>' +
+      (cities.length > 1 ? '<div class="dc-city">' + ['all'].concat(cities).map(function (c) { return '<button type="button" class="' + (dealCity === c ? 'on' : '') + '" data-dc="' + esc(c) + '">' + (c === 'all' ? 'All cities' : esc(c)) + '</button>'; }).join('') + '</div>' : '') + '</div>' +
       (function () {
-        var card = function (d) { return window.DealsUI.card(d, DH, dealHot(d)); };
-        if (dealFilter !== 'all') return list.length ? list.map(card).join('') : '<div class="empty">' + empty + '</div>';
-        // All: the listings you have not touched come first, newest on top; the ones you are already chasing sit underneath in their own section
+        var card = function (d) { return window.DealsUI.card(d, DH, false); };
+        var catView = ['all', 'broken', 'mint', 'console'].indexOf(dealFilter) > -1;
+        if (!catView) return list.length ? list.map(card).join('') : '<div class="empty">' + empty + '</div>';
+        // the listings you have not touched come first, newest on top; the ones you are already chasing sit underneath; older ones that may be sold are folded away
         var fresh = list.filter(function (d) { return !dealActive(d); }), mine = list.filter(dealActive);
-        var newOnes = fresh.filter(function (d) { return d._new; }), earlier = fresh.filter(function (d) { return !d._new; });
-        return (newOnes.length ? '<h2>🆕 New since you last looked (' + newOnes.length + ')</h2>' + newOnes.map(card).join('') : '') +
-          (earlier.length ? (newOnes.length ? '<h2>Earlier</h2>' : '') + earlier.map(card).join('') : (newOnes.length ? '' : '<div class="empty">Nothing new. Everything here is one you have already opened.</div>')) +
-          (mine.length ? '<h2>💬 In progress (' + mine.length + ')</h2>' + mine.map(card).join('') : '');
+        var inCat = function (d) { return dealFilter === 'broken' ? dealBroken(d) : dealFilter === 'mint' ? dealMint(d) : dealFilter === 'console' ? dealConsole(d) : dealAny(d); };
+        var older = deals.filter(function (d) { return inCat(d) && d.status === 'new' && dealStale(d) && (dealCity === 'all' || d.city === dealCity); }).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); });
+        return (fresh.length ? fresh.map(card).join('') : '<div class="empty">' + (mine.length ? 'Nothing new. You are chasing ' + mine.length + ' below.' : 'Nothing new. Buzzes land here the moment they arrive.') + '</div>') +
+          (mine.length ? '<h2>💬 In progress (' + mine.length + ')</h2>' + mine.map(card).join('') : '') +
+          (older.length ? '<details class="dl-older"><summary>Older, may be sold (' + older.length + ')</summary>' + older.slice(0, 40).map(card).join('') + '</details>' : '');
       })() +
-      funnel + '<div class="gap"></div><button class="secondary" id="back">Back to Today</button>');
+      '<div class="gap"></div><button class="secondary" id="back">Back to Today</button>');
     bindDealCard(document);
     $('drefresh').onclick = function () { var b = this; b.classList.add('spin'); Promise.resolve(refreshPhones()).then(function () { setTimeout(function () { b.classList.remove('spin'); softRefresh(); }, 1200); }); };
     all('[data-df]').forEach(function (b) { b.onclick = function () { dealFilter = b.getAttribute('data-df'); go('odeals', undefined, true); }; });
@@ -2589,15 +2598,17 @@
         (phonesOf(m) ? phonesOf(m).map(function (x) { return '<div class="muted" style="overflow-wrap:anywhere">' + esc(x.model) + ' · ' + quoteRange(x) + '</div>'; }).join('') : '') +
         (m.status === 'booked' ? '<div class="muted" style="margin-top:4px">' + (m.morning_sent_at ? 'Morning message sent ✓' : 'Morning message not sent') + (m.hour_sent_at ? ' · 1-hour sent ✓' : '') + '</div>' : '') + '</div>';
     };
-    var freeText = function (a) { return a ? esc(a.text) : '<span style="color:var(--amber)">not set</span>'; };
+    // items Ethan has ticked off stay hidden for 3 days (they come back only if the wording changes, e.g. a different amount owed)
+    var dis = load('needsDismissed', {}), nowT = Date.now(); Object.keys(dis).forEach(function (k) { if (dis[k] < nowT) delete dis[k]; });
+    var todoShown = d.todo.filter(function (t) { return !dis[t.text]; });
     shell('<h1>Today</h1><div id="pushcard"></div>' +
       dealsCard() + '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="secondary" id="tmsgs">💬 Seller messages</button><button class="secondary" id="toutreach">🤝 Partner outreach</button></div>' +
-      '<h2>Needs you</h2>' + (d.todo.length ? d.todo.map(function (t) { return '<div class="card"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span><b class="fixed">›</b></div></div>'; }).join('') : '<div class="empty">Nothing waiting on you.</div>') +
+      '<h2>Needs you' + (todoShown.length ? ' (' + todoShown.length + ')' : '') + '</h2>' + (todoShown.length ? todoShown.map(function (t, i) { return '<div class="card tap needs"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span><button type="button" class="needs-x fixed" data-dismiss="' + i + '" aria-label="Done, hide this">✓</button></div></div>'; }).join('') : '<div class="empty">All clear. Nothing waiting on you.</div>') +
       '<h2>Meetups today</h2>' + (d.today.length ? d.today.map(meetRow).join('') : '<div class="empty">None today.</div>') +
       '<h2>Tomorrow</h2>' + (d.tomorrow.length ? d.tomorrow.map(meetRow).join('') : '<div class="empty">None booked yet.</div>') +
-      '<h2>Free times</h2>' + (d.free.length ? '<div class="card">' + d.free.map(function (f) { return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>' + esc(f.first) + '</b><div class="muted">Today: ' + freeText(f.a0) + '<br>Tomorrow: ' + freeText(f.a1) + '</div></div>'; }).join('') + '</div>' : '<div class="empty">No one yet.</div>') +
       '<div class="gap"></div><button id="tbook">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tship">📦 Parcels from partners</button><div class="gap"></div><button class="secondary" id="task">AI helper and partner questions</button>');
     bindMeetupActions();
+    all('[data-dismiss]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var t = todoShown[+b.getAttribute('data-dismiss')]; if (!t) return; var dd = load('needsDismissed', {}); dd[t.text] = Date.now() + 3 * 86400000; save('needsDismissed', dd); var card = b.closest('.card'); if (card) { card.classList.add('leaving'); setTimeout(function () { go('otoday', undefined, true); }, 220); } else go('otoday', undefined, true); toast('Hidden for 3 days'); }; });
     all('[data-gop]').forEach(function (c) { c.onclick = function () { var x = c.getAttribute('data-gop').split('|'); viewing = x[0]; save('viewing', viewing); go(x[1]); }; });
     $('tbook').onclick = function () { window.__bookFor = 'me'; go('obook'); };
     $('tship').onclick = function () { go('oship'); };
@@ -2622,9 +2633,10 @@
     bindMeetupActions();
   };
   VIEWS.omeetups = function () {
-    shell('<h1>' + pn() + '’s meetups</h1><a class="btnlink" href="guides.html" style="margin-bottom:12px">📖 Preview the guides</a><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button>' + meetupSections() + sellerPanel() +
+    shell('<h1>' + pn() + '’s meetups</h1><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tstmt">💷 What I owe ' + esc(pn().split(' ')[0]) + '</button>' + meetupSections() + sellerPanel() +
       '<div class="row" style="margin-top:18px"><span class="muted">' + esc(profile.name || 'Ethan') + ' · owner · ' + esc(versionText(VERSION)) + '</span><button class="link" id="out" style="text-align:right">Log out</button></div>');
     $('book').onclick = function () { go('obook'); };
+    $('tstmt').onclick = function () { go('ostatement'); };
     all('[data-wkm]').forEach(function (c) { c.onclick = function () { go('obook', c.getAttribute('data-wkm')); }; });
     bindOnbOwner(); bindAgreementsOwner();
     renderPushCard();

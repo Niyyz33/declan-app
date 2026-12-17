@@ -2,7 +2,7 @@ var UI = require('./deals-ui.js'), R = require('./deals-rule.js'), assert = requ
 var h = { esc: function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }, money: function (n) { return n == null ? '?' : '$' + Math.round(+n); }, ago: function () { return '5 min ago'; } };
 var d = { listing_id: '123', city: 'Brisbane', kind: 'damaged', status: 'new', model: 'iPhone 14', storage_gb: 128, asking: 450, eric_price: 305, faults: ['Cracked screen', '<b>x</b>'], message: 'Hey! can pick up for $205 😁', url: 'https://www.facebook.com/marketplace/item/123/', seller_name: 'Ash <script>', hot: true };
 var html = UI.card(d, h, true);
-assert(/Worth a message/.test(html) && /iPhone 14 128GB/.test(html) && /Eric pays/.test(html) && /\$205/.test(html), 'card shows model, Eric price and offer');
+assert(/🔧 Broken/.test(html) && !/Worth a message/.test(html) && /iPhone 14 128GB/.test(html) && /Eric pays/.test(html) && /\$205/.test(html), 'card shows model, Eric price and offer');
 assert(/seller wants \$145 over Eric/.test(html), 'gap is asking minus Eric price');
 assert(/you make about <b class="ok">\$100<\/b>/.test(html), 'left = Eric price minus offer');
 assert(!/<b>x<\/b>/.test(html) && !/<script>/.test(html), 'seller text is escaped');

@@ -325,3 +325,76 @@ textarea { resize:none; }
 .dc-chips{-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent);padding-right:24px}
 .dc-subrow{margin-top:8px}.dc-subin{width:100%;box-sizing:border-box}
 .dc-newpill{background:var(--green);color:#fff;font-size:11px;font-weight:800;letter-spacing:.04em;padding:2px 8px;border-radius:9px}.dc.hot .dc-newpill{box-shadow:0 0 0 2px rgba(47,174,95,.35)}
+
+/* ======================================================================
+   17 Dec 2026 polish layer: smooth, pressable, app-store feel
+   ====================================================================== */
+:root { --ease: cubic-bezier(.2, .8, .2, 1); }
+html { scroll-behavior: smooth; }
+button, .chip, .tab, .card.tap, [data-gop], [data-gob], .dl-row, .dc-go, summary, .dc-city button { transition: transform .14s var(--ease), background-color .2s, border-color .2s, box-shadow .2s, opacity .2s, filter .2s, color .2s; touch-action: manipulation; }
+button:active { transform: scale(.96); filter: brightness(.9); }
+.chip:active { transform: scale(.94); }
+.card.tap:active, [data-gop]:active, [data-gob]:active, .dl-row:active { transform: scale(.985); filter: brightness(1.15); }
+.card.tap { cursor: pointer; }
+summary:active { opacity: .6; }
+
+/* screens: cards rise in one after another (but never when the screen is only refreshing in place) */
+.view > .card, .view > .dc, .view > h2, .view > .empty, .view > details, .view > .phonecard { animation: rise .34s var(--ease) both; }
+.view > *:nth-child(2) { animation-delay: 30ms; } .view > *:nth-child(3) { animation-delay: 60ms; } .view > *:nth-child(4) { animation-delay: 90ms; }
+.view > *:nth-child(5) { animation-delay: 120ms; } .view > *:nth-child(6) { animation-delay: 150ms; } .view > *:nth-child(n+7) { animation-delay: 180ms; }
+.view[style*="animation:none"] > * { animation: none !important; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { transform: scale(.4); } 70% { transform: scale(1.2); } 100% { transform: scale(1); } }
+@keyframes leave { to { opacity: 0; transform: translateX(28px); max-height: 0; margin: 0; padding-top: 0; padding-bottom: 0; } }
+.card.leaving { animation: leave .22s ease forwards; overflow: hidden; }
+
+/* tab bar: glass, with a lift on the active tab */
+#tabs { backdrop-filter: saturate(1.5) blur(20px); -webkit-backdrop-filter: saturate(1.5) blur(20px); background: rgba(6, 14, 34, .82); border-top: 1px solid rgba(255, 255, 255, .06); }
+#tabs .tab { transition: color .2s, transform .15s var(--ease); }
+#tabs .tab:active { transform: scale(.9); }
+#tabs .tab svg { transition: transform .25s var(--ease); }
+#tabs .tab.on svg { transform: translateY(-1px) scale(1.1); }
+#tabs .tab .dot { animation: pop .35s var(--ease); }
+
+/* confirmation toast */
+.toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + var(--tab-h) + 16px); transform: translateX(-50%); background: rgba(24, 34, 60, .97); color: #fff; padding: 11px 18px; border-radius: 999px; font-weight: 600; font-size: 14px; box-shadow: 0 10px 28px rgba(0, 0, 0, .5); border: 1px solid rgba(255, 255, 255, .08); z-index: 120; white-space: nowrap; animation: toastin .28s var(--ease), toastout .3s ease 1.9s forwards; }
+@keyframes toastin { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes toastout { to { opacity: 0; transform: translate(-50%, 6px); } }
+
+/* Needs you: tick it off */
+.needs .needs-x { width: 36px; height: 36px; padding: 0; border-radius: 50%; background: transparent; border: 1.5px solid var(--line); color: var(--muted); box-shadow: none; font-size: 16px; line-height: 1; flex: none; }
+.needs .needs-x:active { background: var(--green); border-color: var(--green); color: #fff; }
+
+/* folded lists: done and received stay out of the way */
+.fold { margin: 14px 0 6px; }
+.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 13px 16px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); color: var(--muted); font-weight: 600; font-size: 14px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary b { background: var(--card); border-radius: 999px; padding: 2px 10px; color: var(--text); }
+.fold > summary::after { content: "›"; margin-left: 10px; font-size: 20px; transition: transform .25s var(--ease); }
+.fold[open] > summary::after { transform: rotate(90deg); }
+.fold[open] > summary { margin-bottom: 12px; }
+.fold[open] > * + * { animation: rise .3s var(--ease) both; }
+
+/* Deals: compact, categories always one swipe away */
+.dl-sticky { position: sticky; top: 0; z-index: 20; margin: 0 -16px 12px; padding: 6px 16px 8px; background: linear-gradient(180deg, var(--bg) 78%, rgba(0, 9, 26, 0)); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.dl-alerts { font-size: 13px; color: var(--muted); margin: 0 0 8px; }
+.dc-scroll { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.dc-scroll::-webkit-scrollbar { display: none; }
+.dc-scroll .chip { flex: none; white-space: nowrap; padding: 9px 14px; font-size: 14px; }
+.dc-scroll .chip.on::before { content: ""; }
+.dc-city { display: flex; gap: 4px; background: #03102a; border: 1px solid var(--line); border-radius: 11px; padding: 3px; margin-top: 4px; }
+.dc-city button { flex: 1; width: auto; padding: 7px 6px; font-size: 13px; font-weight: 600; border-radius: 8px; background: none; color: var(--muted); box-shadow: none; }
+.dc-city button.on { background: var(--card2); color: #fff; }
+.dl-older > summary { list-style: none; cursor: pointer; padding: 12px 4px; color: var(--muted); font-weight: 600; font-size: 14px; }
+.dl-older > summary::-webkit-details-marker { display: none; }
+.dl-older > summary::before { content: "▸ "; display: inline-block; transition: transform .2s; }
+.dl-older[open] > summary::before { transform: rotate(90deg); }
+.dc { padding: 12px 14px; margin-bottom: 10px; border-radius: 16px; }
+.dc-name { font-size: 17px; }
+.dc-msg { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.dc-go { transition: transform .14s var(--ease), filter .2s; } .dc-go:active { transform: scale(.97); }
+
+/* phone cards: calmer */
+.phonecard { padding: 14px; }
+.phonecard .name { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.phonecard .meta { font-size: 13px; }

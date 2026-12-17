@@ -65,10 +65,11 @@
   // one full card. opts.message is the current opening text (so the offer stepper survives a redraw).
   function card(d, h, hotFlag) {
     var n = numbers(d), faults = shownFaults(d), k = KIND[d.kind] || KIND.deal, hot = hotFlag !== undefined ? hotFlag : !!d.hot, broken = R.isBroken(d);
+    var isCon = R.isConsole ? R.isConsole(d) : false, cat = isCon ? ['🎮', 'Console'] : broken ? KIND.damaged : (d.kind === 'deal' || d.kind === 'near') ? ['💎', 'Mint'] : k; // 17 Dec: categories, no 'worth a message'
     var o = '<div class="dc' + (hot ? ' hot' : '') + (d.status !== 'new' ? ' done' : '') + '" id="dl-' + h.esc(d.listing_id) + '">';
     var hasPhoto = d.image_url && /^https:\/\//.test(d.image_url);
-    o += '<div class="dc-top' + (hasPhoto ? '' : ' nophoto') + '">' + (hasPhoto ? photo(d, h, 84) : '') + '<div class="dc-main">' +
-      '<div class="dc-tags">' + (d._new ? '<span class="dc-newpill">NEW</span>' : '') + (d.availability === 'pending' ? '<span class="dc-kind">⏳ Pending</span>' : hot ? '<span class="dc-hot">🔥 Worth a message</span>' : '<span class="dc-kind">' + (broken ? KIND.damaged[0] + ' ' + KIND.damaged[1] : k[0] + ' ' + k[1]) + '</span>') +
+    o += '<div class="dc-top' + (hasPhoto ? '' : ' nophoto') + '">' + (hasPhoto ? photo(d, h, 64) : '') + '<div class="dc-main">' +
+      '<div class="dc-tags">' + (d._new ? '<span class="dc-newpill">NEW</span>' : '') + (d.availability === 'pending' ? '<span class="dc-kind">⏳ Pending</span>' : '<span class="dc-kind">' + (cat[0] + ' ' + cat[1]) + '</span>') +
       '<span class="dc-where">' + h.esc(d.city || '') + ' · ' + h.esc(h.ago(d.found_at)) + '</span>' + (d.status === 'new' && Date.now() - new Date(d.found_at).getTime() > 2 * 3600000 ? '<span class="dc-old">⏰ may be sold</span>' : '') + '</div>' +
       '<div class="dc-name">' + h.esc(name(d)) + '</div>' + (d.suburb ? '<div class="dc-sub">📍 ' + h.esc(d.suburb) + (d.drive_km != null ? ' · ' + h.esc(Math.round(+d.drive_km)) + ' km · ' + h.esc(d.drive_min) + (/townsville/i.test(d.city || '') ? ' min from Declan · pickup fee $' + pickupFee(d) : ' min via tolls') : '') + '</div>' : '') +
       '<div class="dc-price"><b>' + h.money(d.asking) + '</b>' + (d.prior_asking ? ' <span class="dc-drop">↓ was ' + h.money(d.prior_asking) + '</span>' : '') + '</div></div></div>';
@@ -85,7 +86,8 @@
       }
     } else if (!broken) {
       var bits = [];
-      if (d.max_buy != null) bits.push('Max buy <b>' + h.money(d.max_buy) + '</b>');
+      if (isCon && d.suggested_offer != null) bits.push('Open at <b>' + h.money(d.suggested_offer) + '</b>');
+      if (d.max_buy != null) bits.push((isCon ? 'Walk away at ' : 'Max buy ') + '<b>' + h.money(d.max_buy) + '</b>');
       if (d.spread != null) bits.push('Spread <b class="' + (+d.spread >= 0 ? 'ok' : 'dc-over') + '">' + h.money(d.spread) + '</b>');
       if (bits.length) o += '<div class="dc-gap">' + bits.join(' · ') + '</div>';
     } else {
