@@ -41,6 +41,9 @@
     if (bp !== null && bp < MINT_MIN_BATTERY) return false;
     var ask = d.asking != null ? Number(d.asking) : null, mx = d.max_buy != null ? Number(d.max_buy) : null;
     if (ask == null || mx == null || !isFinite(ask) || !isFinite(mx) || mx <= 0) return false;
+    // 18 Dec 2026 (Ethan): consoles buzz whatever the ask. The scraper already applies his rule (Brisbane: ask at most open / 0.75; Townsville: every listing),
+    // and sends the real walk-away price as max_buy, so the ask can be well over it. Under $60 is junk (games, accessories).
+    if (isConsole(d)) return d.kind === 'deal' && ask >= 60;
     // 16 Dec (Ethan): a 'near' listing a little over max buy (5%, at least $20) buzzes too, so he can offer lower
     var room = d.kind === 'near' ? Math.max(20, mx * 0.05) : 0;
     return ask >= 100 && ask >= mx * 0.5 && ask <= mx + room; // under half of max buy is almost always a scam (e.g. a $250 16 Pro Max)
