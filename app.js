@@ -283,7 +283,7 @@
   function askTimesLink(p, key, cls) {
     if (!p || !p.ship_phone || p.role === 'owner') return '';
     var first = String(p.name || '').split(' ')[0] || 'there', day = new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' });
-    var txt = 'Hey ' + first + ', a seller has asked to meet on ' + day + '. What times are you free that day? Reply here or put them in the app under When are you free.';
+    var txt = 'Hey ' + first + ', a seller has asked to meet on ' + day + '. Please put your times for that day in the app (When are you free).';
     return ' <a class="' + (cls || 'maplink') + '" href="' + smsTo(telFor(p.ship_phone), txt) + '">💬 Ask ' + esc(first) + ' for ' + esc(new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long' })) + '</a>';
   }
   // Ethan's view of the week: ONE list per day. His own meetups and the partner's are mixed in time order (each tagged with who), under the partner's free times, with what is still open.
