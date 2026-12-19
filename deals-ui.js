@@ -62,23 +62,26 @@
     return FOLLOW[(h + (n || 0)) % FOLLOW.length](f, m);
   }
 
+  // the Asking / buyer price / Your offer tiles (or the one-line version once you have messaged) already carry the asking price, so the big price line is left out
+  function showsNums(d) { return R.isBroken(d) && R.value(d) != null && d.availability !== 'pending'; }
   // one full card. opts.message is the current opening text (so the offer stepper survives a redraw).
   function card(d, h, hotFlag) {
     var n = numbers(d), faults = shownFaults(d), k = KIND[d.kind] || KIND.deal, hot = hotFlag !== undefined ? hotFlag : !!d.hot, broken = R.isBroken(d);
     var isCon = R.isConsole ? R.isConsole(d) : false, cat = isCon ? ['🎮', 'Console'] : broken ? KIND.damaged : (d.kind === 'deal' || d.kind === 'near') ? ['💎', 'Mint'] : k; // 17 Dec: categories, no 'worth a message'
+    var finished = d.status === 'bought' || d.status === 'skipped' || d.status === 'gone';
     var o = '<div class="dc' + (hot ? ' hot' : '') + (d.status !== 'new' ? ' done' : '') + '" id="dl-' + h.esc(d.listing_id) + '">';
     var hasPhoto = d.image_url && /^https:\/\//.test(d.image_url);
     o += '<div class="dc-top' + (hasPhoto ? '' : ' nophoto') + '">' + (hasPhoto ? photo(d, h, 64) : '') + '<div class="dc-main">' +
       '<div class="dc-tags">' + (d._new ? '<span class="dc-newpill">NEW</span>' : '') + (d.availability === 'pending' ? '<span class="dc-kind">⏳ Pending</span>' : '<span class="dc-kind">' + (cat[0] + ' ' + cat[1]) + '</span>') +
       '<span class="dc-where">' + h.esc(d.city || '') + ' · ' + h.esc(h.ago(d.found_at)) + '</span>' + (d.status === 'new' && Date.now() - new Date(d.found_at).getTime() > 2 * 3600000 ? '<span class="dc-old">⏰ may be sold</span>' : '') + '</div>' +
       '<div class="dc-name">' + h.esc(name(d)) + '</div>' + (d.suburb ? '<div class="dc-sub">📍 ' + h.esc(d.suburb) + (d.drive_km != null ? ' · ' + h.esc(Math.round(+d.drive_km)) + ' km · ' + h.esc(d.drive_min) + (/townsville/i.test(d.city || '') ? ' min from Declan · pickup fee $' + pickupFee(d) : ' min via tolls') : '') + '</div>' : '') +
-      '<div class="dc-price"><b>' + h.money(d.asking) + '</b>' + (d.prior_asking ? ' <span class="dc-drop">↓ was ' + h.money(d.prior_asking) + '</span>' : '') + '</div></div></div>';
+      (showsNums(d) ? '' : '<div class="dc-price"><b>' + h.money(d.asking) + '</b>' + (d.prior_asking ? ' <span class="dc-drop">↓ was ' + h.money(d.prior_asking) + '</span>' : '') + '</div>') + '</div></div>';
 
     if (d.availability === 'pending') o += '<div class="dc-gap">Marked pending on Facebook. You get a buzz if it comes back.</div>';
     if (broken && n.value != null) {
-      if ((d.status === 'messaged' || d.status === 'replied' || d.status === 'booked')) o += '<div class="dc-gap">Asked <b>' + h.money(n.ask) + '</b> · ' + n.who + ' <b>~' + h.money(n.value) + '</b> · your offer <b>' + (n.offer != null ? h.money(n.offer) : '?') + '</b></div>';
+      if ((d.status === 'messaged' || d.status === 'replied' || d.status === 'booked' || finished)) o += '<div class="dc-gap">Asked <b>' + h.money(n.ask) + '</b>' + (d.prior_asking ? ' <span class="dc-drop">↓ was ' + h.money(d.prior_asking) + '</span>' : '') + ' · ' + n.who + ' <b>~' + h.money(n.value) + '</b> · your offer <b>' + (n.offer != null ? h.money(n.offer) : '?') + '</b></div>';
       else {
-      o += '<div class="dc-nums"><div><span>Asking</span><b>' + h.money(n.ask) + '</b></div><div><span>' + n.who + ' pays</span><b>~' + h.money(n.value) + '</b></div><div><span>Your offer</span><b>' + (n.offer != null ? h.money(n.offer) : '?') + '</b></div></div>';
+      o += '<div class="dc-nums"><div><span>Asking</span><b>' + h.money(n.ask) + '</b>' + (d.prior_asking ? '<span class="dc-drop">↓ was ' + h.money(d.prior_asking) + '</span>' : '') + '</div><div><span>' + n.who + ' pays</span><b>~' + h.money(n.value) + '</b></div><div><span>Your offer</span><b>' + (n.offer != null ? h.money(n.offer) : '?') + '</b></div></div>';
       var tvFee = R.isTownsville(d) ? pickupFee(d) : 0, netLeft = n.left != null ? n.left - tvFee : null;
       var line = n.left != null ? 'At your offer you make about <b class="' + (netLeft >= 50 ? 'ok' : 'dc-over') + '">' + h.money(netLeft) + '</b>' + (tvFee ? ' after Declan\'s $' + tvFee + ' fee' : '') : '';
       if (n.gap != null && n.gap > 0) line += (line ? ' · ' : '') + '<span class="muted">seller wants ' + h.money(n.gap) + ' over ' + n.who + '</span>';
@@ -126,7 +129,7 @@
         (d.status === 'messaged' ? btn('replied', 'They replied', '') + btn('skipped', 'No reply') : d.status === 'replied' ? btn('booked', 'Meetup booked', '') + btn('skipped', 'No luck') : btn('bought', 'Bought it', '') + btn('skipped', 'No luck')) +
         btn('gone', 'Gone') + '</div>';
     } else {
-      o += '<div class="muted" style="margin-top:8px">' + ({ bought: 'Bought', skipped: 'Skipped', gone: 'Gone or sold' }[d.status] || h.esc(d.status)) + '</div><div class="dc-row">' + btn('new', 'Put back in New') + '</div>';
+      o += '<div class="dc-prog"><b>' + ({ bought: '✅ Bought', skipped: 'Skipped', gone: 'Gone or sold' }[d.status] || h.esc(d.status)) + '</b> <span class="muted">' + h.esc(h.ago(d.status_at || d.bought_at || d.found_at)) + (d.notes ? ' · ' + h.esc(d.notes) : '') + '</span></div><div class="dc-row">' + btn('new', 'Put back in New') + '</div>';
     }
     if (d.status === 'messaged' || d.status === 'replied' || d.status === 'booked') o += '<div class="dc-chase"><button type="button" class="secondary small" data-dfollow="' + id + '">📋 Copy a follow-up message</button><span class="muted" style="display:block;margin-top:8px">Remind me to chase:</span><div class="dc-row">' +
       '<button type="button" class="secondary small" data-dremind="' + id + '|3h">In 3 hours</button><button type="button" class="secondary small" data-dremind="' + id + '|tom">Tomorrow 9am</button><button type="button" class="secondary small" data-dremind="' + id + '|2d">In 2 days</button></div></div>';
@@ -134,6 +137,7 @@
     if (d.status !== 'bought' && d.status !== 'gone' && d.status !== 'skipped') extra += '<div class="dc-subrow"><input class="dc-subin" data-dsub="' + id + '" autocomplete="off" placeholder="Suburb, once the seller says (shows the drive)" value="' + h.esc(String(d.suburb || '').replace(/^~/, '')) + '"></div>';
     extra += '<input class="dc-notein" data-dnote="' + id + '" autocomplete="off" placeholder="Note (e.g. meet 5pm)" value="' + h.esc(d.notes || '') + '">';
     if (inProgress) extra = msgHtml + extra;
+    if (finished) return o + '</div>';
     o += d.status === 'new' ? '<details class="dc-more"><summary>More' + (d.description ? ': what they wrote' : '') + ', note, block seller</summary>' + extra + '</details>' : inProgress ? '<details class="dc-more"><summary>Opener, notes</summary>' + extra + '</details>' : extra;
     return o + '</div>';
   }

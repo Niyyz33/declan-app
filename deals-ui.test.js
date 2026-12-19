@@ -26,3 +26,17 @@ var hint = Object.assign({}, d, { description: 'Back glass has a little crack. B
 assert(/Seller wrote: battery 79%/.test(UI.card(hint, h, true)), 'card shows the battery the seller wrote');
 assert(!/Seller wrote: battery/.test(UI.card(Object.assign({}, hint, { note: 'Battery 79%: -$15' }), h, true)), 'no duplicate when the scraper already has it');
 console.log('deals-ui tests passed');
+
+// 19 Dec: finished cards are compact, and the big price line is left out when the tiles already show it
+(function () {
+  var DealsUI = require('./deals-ui.js'), h = { esc: function (x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }, money: function (v) { return v == null ? '?' : '$' + Math.round(v); }, ago: function () { return '1 hr ago'; } };
+  var base = { listing_id: 'X1', kind: 'damaged', city: 'Brisbane', model: 'iPhone 14', storage_gb: 128, asking: 200, eric_price: 330, suggested_offer: 160, faults: ['cracked screen'], url: 'https://facebook.com/x', status: 'new', found_at: new Date().toISOString() };
+  var fresh = DealsUI.card(base, h, false);
+  var assert = require('assert');
+  assert(!/class="dc-price"/.test(fresh) && /Asking/.test(fresh), 'tiles carry the price, no separate price line');
+  var done = DealsUI.card(Object.assign({}, base, { status: 'bought', status_at: new Date().toISOString() }), h, false);
+  assert(/Bought/.test(done) && /Put back in New/.test(done) && !/dc-notein/.test(done) && !/data-dnote/.test(done), 'finished cards drop the note box and extras');
+  var noValue = DealsUI.card(Object.assign({}, base, { eric_price: null }), h, false);
+  assert(/class="dc-price"/.test(noValue), 'with no buyer price the price line stays');
+  console.log('deals-ui compact card tests passed');
+})();

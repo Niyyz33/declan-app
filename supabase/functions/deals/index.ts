@@ -58,6 +58,9 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
     if (event === 'drop') bits.push(`Price dropped ${money(prevAsking)} → ${money(row.asking)}`);
     bits.push(row.eric_price != null ? `Eric ~${money(row.eric_price)}` : row.ben_price != null ? `Ben ~${money(row.ben_price)}` : null);
     const offer = DealsRule.offerOf(row); if (offer != null) bits.push(`offer ${money(offer)}`);
+    // what is left if the seller says yes (Eric's price minus the offer, minus Declan's fee in Townsville): the one number that says whether to open it
+    const val = DealsRule.value(row);
+    if (DealsRule.isBroken(row) && val != null && offer != null) { const left = val - offer - (DealsRule.isTownsville(row) ? DealsRule.pickupFee(row) : 0); bits.push(`you make ~${money(left)}`); }
     if (row.suburb) bits.push(row.drive_km != null ? `${String(row.suburb).replace(/^~/, '')} ${Math.round(row.drive_km)} km, ${row.drive_min} min` : String(row.suburb));
     if (DealsRule.isMint(row)) bits.push(`${DealsRule.isConsole(row) ? 'console, walk away' : 'mint, max buy'} ${money(row.max_buy)}`);
     if (faults.length) bits.push(faults.slice(0, 3).join(', '));
