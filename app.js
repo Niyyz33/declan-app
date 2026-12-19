@@ -2699,11 +2699,11 @@
   function phoneBlock(x) {
     var current = x && x.model || '', f = splitModel(current), other = !!current && !f;
     return '<div class="pblock" style="margin-top:6px;padding-bottom:6px;border-bottom:1px solid var(--line)"><div class="row between pb-head" hidden><b class="pb-title"></b><button type="button" class="link pb-remove">Remove</button></div>' +
-      '<label class="pm-ml">' + (bookKind === 'sell' ? 'What are you selling?' : 'Phone model') + '</label><select class="pm-sel"><option value="">Choose the model…</option>' + '<option value="__other"' + (other ? ' selected' : '') + '>' + (bookKind === 'sell' ? 'Something else (type it)' : 'Other (type it)') + '</option>' + catalogue.models.slice().reverse().map(function (c) { return '<option value="' + esc(c.name) + '"' + (f && f.name === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') +
+      '<label class="pm-ml">' + (bookKind === 'sell' ? 'What are you selling?' : 'Phone model') + '</label><select class="pm-sel"><option value="">Choose the model…</option>' + '<option value="__other"' + (other ? ' selected' : '') + '>' + (bookKind === 'sell' ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)') + '</option>' + catalogue.models.slice().reverse().map(function (c) { return '<option value="' + esc(c.name) + '"' + (f && f.name === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') +
       '</select>' +
       '<div class="pm-gbwrap"' + (other ? ' hidden' : '') + '><label>Storage</label><select class="pm-gb">' + storageOptions(f ? f.name : '', f ? f.gb : '') + '</select></div>' +
       '<div class="pm-otherwrap"' + (other ? '' : ' hidden') + '><label class="pm-ol">' + (bookKind === 'sell' ? 'Type what it is' : 'Type the phone') + '</label><input class="pm-other" autocomplete="off" placeholder="' + (bookKind === 'sell' ? 'e.g. Nintendo Switch OLED' : '') + '" value="' + esc(other ? current : '') + '"></div>' +
-      '<label>' + (bookKind === 'sell' ? 'About the phone (optional)' : 'Issues') + '</label><textarea class="pm-issues" rows="2" placeholder="' + (bookKind === 'sell' ? 'e.g. battery 90%, comes with case' : 'e.g. cracked screen, battery 82%') + '">' + esc(x && x.issues || '') + '</textarea>' +
+      '<label class="pm-il">' + (bookKind === 'sell' ? 'About it (optional)' : 'Issues') + '</label><textarea class="pm-issues" rows="2" placeholder="' + (bookKind === 'sell' ? 'e.g. battery 90%, comes with case. For a Switch, the games it comes with' : 'e.g. cracked screen, battery 82%') + '">' + esc(x && x.issues || '') + '</textarea>' +
       '<label class="pm-ql">' + (bookKind === 'sell' ? 'Price you’re selling it for ($)' : bookVia === 'marketplace' ? 'Price you agreed to pay ($)' : 'Quote for this phone ($)') + '</label><input class="pm-quote" inputmode="text" placeholder="' + (bookKind === 'sell' ? 'e.g. 400' : bookVia === 'marketplace' ? 'e.g. 230' : 'e.g. 230-260') + '" value="' + esc(x && typeof x.quoted_min_cents === 'number' ? quoteText(x.quoted_min_cents, x.quoted_max_cents) : '') + '"></div>';
   }
   function bindPhoneBlocks() {
@@ -2780,12 +2780,14 @@
       var sale = bookKind === 'sell';
       if ($('lsn')) $('lsn').textContent = sale ? 'Buyer’s name' : 'Seller’s name';
       if ($('lsc')) $('lsc').textContent = sale ? 'Buyer’s phone number (needed to book)' : 'Seller’s phone number (needed to book)';
-      if ($('hsc')) $('hsc').textContent = sale ? 'The reminder texts are written for a buyer collecting a phone. A meetup can’t be booked without a number.' : 'The partner gets this on their meetup card so they can message the seller. A meetup can’t be booked without it.';
+      if ($('hsc')) $('hsc').textContent = sale ? 'The reminder texts are written for a buyer collecting what you’re selling. A meetup can’t be booked without a number.' : 'The partner gets this on their meetup card so they can message the seller. A meetup can’t be booked without it.';
       var mp = !sale && bookVia === 'marketplace';
       all('.pm-ml').forEach(function (l) { l.textContent = sale ? 'What are you selling?' : 'Phone model'; });
       all('.pm-ol').forEach(function (l) { l.textContent = sale ? 'Type what it is' : 'Type the phone'; });
       all('.pm-other').forEach(function (q) { q.placeholder = sale ? 'e.g. Nintendo Switch OLED' : ''; });
-      all('.pm-sel option[value="__other"]').forEach(function (o) { o.textContent = sale ? 'Something else (type it)' : 'Other (type it)'; });
+      all('.pm-sel option[value="__other"]').forEach(function (o) { o.textContent = sale ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)'; });
+      all('.pm-il').forEach(function (l) { l.textContent = sale ? 'About it (optional)' : 'Issues'; });
+      all('.pm-issues').forEach(function (q) { q.placeholder = sale ? 'e.g. battery 90%, comes with case. For a Switch, the games it comes with' : 'e.g. cracked screen, battery 82%'; });
       all('.pm-ql').forEach(function (l) { l.textContent = sale ? 'Price you’re selling it for ($)' : mp ? 'Price you agreed to pay ($)' : 'Quote for this phone ($)'; });
       all('.pm-quote').forEach(function (q) { q.placeholder = sale ? 'e.g. 400' : mp ? 'e.g. 230' : 'e.g. 230-260'; });
       if ($('hsc') && mp) $('hsc').textContent = 'The reminder texts go out as you (Ethan from Marketplace) and say you are picking the phone up. A meetup can’t be booked without a number.';
@@ -2859,7 +2861,7 @@
       if (!$('sn').value.trim()) err = sellMode ? 'Enter the buyer’s name.' : 'Enter the seller’s name.';
       else if (String($('sc').value).replace(/\D/g, '').length < 8) err = (sellMode ? 'Enter the buyer’s phone number.' : 'Enter the seller’s phone number.') + ' A meetup can’t be booked without it.';
       else if (!list.length) err = 'Add a phone.';
-      else if (noModel > -1) err = sellMode ? 'Choose what you’re selling' + which(noModel) + ', or pick “Something else” and type it.' : 'Choose the phone model' + which(noModel) + '.';
+      else if (noModel > -1) err = sellMode ? 'Choose what you’re selling' + which(noModel) + ', or pick “Not a phone” and type it.' : 'Choose the phone model' + which(noModel) + '.';
       else if (noQuote > -1) err = sellMode ? 'Enter the price' + which(noQuote) + ', like 400.' : 'Enter the quote' + which(noQuote) + ', like 230-260.';
       else if (!when || isNaN(when)) err = 'Pick the date and time.';
       else if (!$('sl').value.trim()) err = 'Enter where they’re meeting.';
