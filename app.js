@@ -2696,14 +2696,16 @@
     return '<option value="">Not sure</option>' + (row ? (row.storage_tiers || []).map(function (g) { return '<option value="' + g + '"' + (String(g) === String(gb) ? ' selected' : '') + '>' + storageText(g) + '</option>'; }).join('') : '');
   }
   // one block per phone, each with its own model, faults and quote
+  var CONSOLE_NAMES = ['PS5 Disc', 'PS5 Digital', 'PS5 Slim Disc', 'PS5 Slim Digital', 'PS5 Pro', 'Xbox Series S 512GB', 'Xbox Series S 1TB', 'Xbox Series X', 'Xbox Series X Digital', 'Switch OLED', 'Switch', 'Switch Lite', 'Switch 2'];
+  function consoleOptions(cur) { return '<optgroup label="Consoles">' + CONSOLE_NAMES.map(function (n) { return '<option value="' + esc(n) + '"' + (cur === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</optgroup>'; }
   function phoneBlock(x) {
-    var current = x && x.model || '', f = splitModel(current), other = !!current && !f;
+    var current = x && x.model || '', f = splitModel(current), isCon = CONSOLE_NAMES.indexOf(current) > -1, other = !!current && !f && !isCon;
     return '<div class="pblock" style="margin-top:6px;padding-bottom:6px;border-bottom:1px solid var(--line)"><div class="row between pb-head" hidden><b class="pb-title"></b><button type="button" class="link pb-remove">Remove</button></div>' +
-      '<label class="pm-ml">' + (bookKind === 'sell' ? 'What are you selling?' : 'Phone model') + '</label><select class="pm-sel"><option value="">Choose the model…</option>' + '<option value="__other"' + (other ? ' selected' : '') + '>' + (bookKind === 'sell' ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)') + '</option>' + catalogue.models.slice().reverse().map(function (c) { return '<option value="' + esc(c.name) + '"' + (f && f.name === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') +
+      '<label class="pm-ml">' + (bookKind === 'sell' ? 'What are you selling?' : 'Phone model') + '</label><select class="pm-sel"><option value="">Choose the model…</option>' + '<option value="__other"' + (other ? ' selected' : '') + '>' + (bookKind === 'sell' ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)') + '</option>' + (bookKind === 'sell' ? consoleOptions(current) : '') + catalogue.models.slice().reverse().map(function (c) { return '<option value="' + esc(c.name) + '"' + (f && f.name === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') +
       '</select>' +
-      '<div class="pm-gbwrap"' + (other ? ' hidden' : '') + '><label>Storage</label><select class="pm-gb">' + storageOptions(f ? f.name : '', f ? f.gb : '') + '</select></div>' +
+      '<div class="pm-gbwrap"' + (other || isCon ? ' hidden' : '') + '><label>Storage</label><select class="pm-gb">' + storageOptions(f ? f.name : '', f ? f.gb : '') + '</select></div>' +
       '<div class="pm-otherwrap"' + (other ? '' : ' hidden') + '><label class="pm-ol">' + (bookKind === 'sell' ? 'Type what it is' : 'Type the phone') + '</label><input class="pm-other" autocomplete="off" placeholder="' + (bookKind === 'sell' ? 'e.g. Nintendo Switch OLED' : '') + '" value="' + esc(other ? current : '') + '"></div>' +
-      '<label class="pm-il">' + (bookKind === 'sell' ? 'About it (optional)' : 'Issues') + '</label><textarea class="pm-issues" rows="2" placeholder="' + (bookKind === 'sell' ? 'e.g. battery 90%, comes with case. For a Switch, the games it comes with' : 'e.g. cracked screen, battery 82%') + '">' + esc(x && x.issues || '') + '</textarea>' +
+      '<label class="pm-il">' + (bookKind === 'sell' ? 'About it (optional)' : 'Issues') + '</label><textarea class="pm-issues" rows="2" placeholder="' + (bookKind === 'sell' ? 'e.g. battery 90%, comes with case.' : 'e.g. cracked screen, battery 82%') + '">' + esc(x && x.issues || '') + '</textarea>' +
       '<label class="pm-ql">' + (bookKind === 'sell' ? 'Price you’re selling it for ($)' : bookVia === 'marketplace' ? 'Price you agreed to pay ($)' : 'Quote for this phone ($)') + '</label><input class="pm-quote" inputmode="text" placeholder="' + (bookKind === 'sell' ? 'e.g. 400' : bookVia === 'marketplace' ? 'e.g. 230' : 'e.g. 230-260') + '" value="' + esc(x && typeof x.quoted_min_cents === 'number' ? quoteText(x.quoted_min_cents, x.quoted_max_cents) : '') + '"></div>';
   }
   function bindPhoneBlocks() {
@@ -2714,8 +2716,9 @@
       q('.pb-remove').onclick = function () { el.parentNode.removeChild(el); bindPhoneBlocks(); };
       q('.pm-sel').onchange = function () {
         var other = this.value === '__other';
-        q('.pm-otherwrap').hidden = !other; q('.pm-gbwrap').hidden = other;
-        if (!other) q('.pm-gb').innerHTML = storageOptions(this.value, '');
+        var isC = CONSOLE_NAMES.indexOf(this.value) > -1;
+        q('.pm-otherwrap').hidden = !other; q('.pm-gbwrap').hidden = other || isC;
+        if (!other) q('.pm-gb').innerHTML = storageOptions(isC ? '' : this.value, '');
       };
     });
   }
@@ -2764,7 +2767,7 @@
     shell('<h1>' + (m ? 'Edit meetup' : 'Book a meetup') + '</h1><div class="card">' +
       (!m && bookOptions().length > 1 ? '<label>Booking for</label><select id="sp">' + bookOptions().map(function (p) { return '<option value="' + p.id + '"' + (who && who.id === p.id ? ' selected' : '') + '>' + esc(bookName(p)) + (p.role !== 'owner' && p.city_name ? ' · ' + esc(p.city_name) : '') + '</option>'; }).join('') + '</select>' : '') +
       (!m ? '<label>Buying or selling?</label><select id="mk"><option value="buy">Buying</option><option value="buy_mp"' + (bookKind === 'buy' && bookVia === 'marketplace' ? ' selected' : '') + '>Buying off Marketplace</option><option value="sell"' + (bookKind === 'sell' ? ' selected' : '') + '>Selling</option></select>' : '') +
-      '<div id="stockwrap" hidden><label>Which phone from your stock?</label><select id="stk"><option value="">Loading your stock…</option></select><div class="hint" id="stkh">Pick it so tapping Sold marks that exact phone sold in your app.</div></div>' +
+      '<div id="stockwrap" hidden><label>Which item from your stock?</label><select id="stk"><option value="">Loading your stock…</option></select><div class="hint" id="stkh">Pick it so tapping Sold marks that exact item sold in your app. Picking a console fills in what you’re selling.</div></div>' +
       '<label id="lsn">Seller’s name</label><input id="sn" autocomplete="off" value="' + esc(m ? m.seller_name : '') + '">' +
       '<label id="lsc">Seller’s phone number (needed to book)</label><input id="sc" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 0412 345 678" value="' + esc(m ? m.seller_contact || '' : '') + '"><div class="hint" id="hsc">The partner gets this on their meetup card so they can message the seller. A meetup can’t be booked without it.</div>' +
       '<div id="pblocks">' + (m ? (phonesOf(m) || [m]) : [window.__bookPrefill && window.__bookPrefill.phone && window.__bookPrefill.phone.model ? window.__bookPrefill.phone : null]).map(phoneBlock).join('') + '</div>' +
@@ -2786,8 +2789,13 @@
       all('.pm-ol').forEach(function (l) { l.textContent = sale ? 'Type what it is' : 'Type the phone'; });
       all('.pm-other').forEach(function (q) { q.placeholder = sale ? 'e.g. Nintendo Switch OLED' : ''; });
       all('.pm-sel option[value="__other"]').forEach(function (o) { o.textContent = sale ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)'; });
+      all('.pm-sel').forEach(function (sel) {
+        var g = sel.querySelector('optgroup');
+        if (sale && !g) { var o = sel.querySelector('option[value="__other"]'); if (o) o.insertAdjacentHTML('afterend', consoleOptions('')); }
+        else if (!sale && g) { if (CONSOLE_NAMES.indexOf(sel.value) > -1) { sel.value = ''; sel.dispatchEvent(new Event('change')); } g.parentNode.removeChild(g); }
+      });
       all('.pm-il').forEach(function (l) { l.textContent = sale ? 'About it (optional)' : 'Issues'; });
-      all('.pm-issues').forEach(function (q) { q.placeholder = sale ? 'e.g. battery 90%, comes with case. For a Switch, the games it comes with' : 'e.g. cracked screen, battery 82%'; });
+      all('.pm-issues').forEach(function (q) { q.placeholder = sale ? 'e.g. battery 90%, comes with case.' : 'e.g. cracked screen, battery 82%'; });
       all('.pm-ql').forEach(function (l) { l.textContent = sale ? 'Price you’re selling it for ($)' : mp ? 'Price you agreed to pay ($)' : 'Quote for this phone ($)'; });
       all('.pm-quote').forEach(function (q) { q.placeholder = sale ? 'e.g. 400' : mp ? 'e.g. 230' : 'e.g. 230-260'; });
       if ($('hsc') && mp) $('hsc').textContent = 'The reminder texts go out as you (Ethan from Marketplace) and say you are picking the phone up. A meetup can’t be booked without a number.';
@@ -2808,6 +2816,8 @@
         if (ms && Array.prototype.some.call(ms.options, function (o) { return o.value === it.phone_model; })) {
           ms.value = it.phone_model; ms.dispatchEvent(new Event('change'));
           var gb = blk.querySelector('.pm-gb'); if (gb && it.storage_gb) { gb.value = String(it.storage_gb); }
+        } else if (ms && !/^iphone/i.test(String(it.phone_model || '')) && it.phone_model) {
+          ms.value = '__other'; ms.dispatchEvent(new Event('change')); var ot = blk.querySelector('.pm-other'); if (ot) ot.value = it.phone_model;
         }
         var iss = blk.querySelector('.pm-issues'); if (iss && !iss.value.trim()) iss.value = [it.battery_health_percent ? 'battery ' + it.battery_health_percent + '%' : '', it.issues || ''].filter(Boolean).join(', ');
       };
