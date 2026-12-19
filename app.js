@@ -2701,11 +2701,41 @@
   // one block per phone, each with its own model, faults and quote
   var CONSOLE_NAMES = ['PS5 Disc', 'PS5 Digital', 'PS5 Slim Disc', 'PS5 Slim Digital', 'PS5 Pro', 'Xbox Series S 512GB', 'Xbox Series S 1TB', 'Xbox Series X', 'Xbox Series X Digital', 'Switch OLED', 'Switch', 'Switch Lite', 'Switch 2'];
   function consoleOptions(cur) { return '<optgroup label="Consoles">' + CONSOLE_NAMES.map(function (n) { return '<option value="' + esc(n) + '"' + (cur === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</optgroup>'; }
+  // Series first, then model (so nobody scrolls the whole list). Series = the phone generation, plus Consoles when selling.
+  function seriesGroups() {
+    var groups = {}, order = [];
+    catalogue.models.forEach(function (m) { var g = genOf(m.name); if (!groups[g.label]) { groups[g.label] = { key: g.key, items: [] }; order.push(g.label); } groups[g.label].items.push(m); });
+    order.sort(function (a, b) { return groups[b].key - groups[a].key; });
+    return { groups: groups, order: order };
+  }
+  function seriesOf(name) {
+    if (!name) return '';
+    if (CONSOLE_NAMES.indexOf(name) > -1) return 'Consoles';
+    var f = splitModel(name); return f ? genOf(f.name).label : '';
+  }
+  function seriesOptions(cur, sale) {
+    var sg = seriesGroups(), labels = sg.order.slice(); if (sale) labels.push('Consoles');
+    return '<option value="">Choose the series…</option>' + labels.map(function (l) { return '<option value="' + esc(l) + '"' + (l === cur ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('');
+  }
+  function modelSelOptions(series, current, sale) {
+    var names = [];
+    if (series === 'Consoles') names = CONSOLE_NAMES.slice();
+    else if (series) { var g = seriesGroups().groups[series]; names = g ? g.items.slice().reverse().map(function (c) { return c.name; }) : []; }
+    var f = splitModel(current), cur = f ? f.name : current;
+    return '<option value="">Choose the model…</option>' + names.map(function (n) { return '<option value="' + esc(n) + '"' + (cur === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '<option value="__other"' + (current && !f && CONSOLE_NAMES.indexOf(current) < 0 ? ' selected' : '') + '>' + (sale ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)') + '</option>';
+  }
+  // Pick a model (or console) in a booking block from code: sets the series, then the model. Returns false if the name isn't in the lists.
+  function setBlockModel(blk, name) {
+    var ser = blk.querySelector('.pm-ser'), ms = blk.querySelector('.pm-sel'), sr = seriesOf(name);
+    if (!ser || !ms || !sr) return false;
+    if (!Array.prototype.some.call(ser.options, function (o) { return o.value === sr; })) return false;
+    ser.value = sr; ms.innerHTML = modelSelOptions(sr, name, bookKind === 'sell'); ms.value = CONSOLE_NAMES.indexOf(name) > -1 ? name : splitModel(name).name; ms.dispatchEvent(new Event('change'));
+    return true;
+  }
   function phoneBlock(x) {
     var current = x && x.model || '', f = splitModel(current), isCon = CONSOLE_NAMES.indexOf(current) > -1, other = !!current && !f && !isCon;
     return '<div class="pblock" style="margin-top:6px;padding-bottom:6px;border-bottom:1px solid var(--line)"><div class="row between pb-head" hidden><b class="pb-title"></b><button type="button" class="link pb-remove">Remove</button></div>' +
-      '<label class="pm-ml">' + (bookKind === 'sell' ? 'What are you selling?' : 'Phone model') + '</label><select class="pm-sel"><option value="">Choose the model…</option>' + '<option value="__other"' + (other ? ' selected' : '') + '>' + (bookKind === 'sell' ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)') + '</option>' + (bookKind === 'sell' ? consoleOptions(current) : '') + catalogue.models.slice().reverse().map(function (c) { return '<option value="' + esc(c.name) + '"' + (f && f.name === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') +
-      '</select>' +
+      '<label class="pm-ml">' + (bookKind === 'sell' ? 'What are you selling?' : 'Phone model') + '</label><select class="pm-ser">' + seriesOptions(seriesOf(current), bookKind === 'sell') + '</select><select class="pm-sel" style="margin-top:8px">' + modelSelOptions(seriesOf(current), current, bookKind === 'sell') + '</select>' +
       '<div class="pm-gbwrap"' + (other || isCon || !current ? ' hidden' : '') + '><label>Storage</label><select class="pm-gb">' + storageOptions(f ? f.name : '', f ? f.gb : '') + '</select></div>' +
       '<div class="pm-otherwrap"' + (other || bookKind === 'sell' ? '' : ' hidden') + '><label class="pm-ol">' + (bookKind === 'sell' ? 'Or type it yourself (anything, e.g. Nintendo Switch OLED)' : 'Type the phone') + '</label><input class="pm-other" autocomplete="off" placeholder="' + (bookKind === 'sell' ? 'e.g. Nintendo Switch OLED' : '') + '" value="' + esc(other ? current : '') + '"></div>' +
       '<label class="pm-il">' + (bookKind === 'sell' ? 'About it (optional)' : 'Issues') + '</label><textarea class="pm-issues" rows="2" placeholder="' + (bookKind === 'sell' ? 'e.g. battery 90%, comes with case.' : 'e.g. cracked screen, battery 82%') + '">' + esc(x && x.issues || '') + '</textarea>' +
@@ -2717,6 +2747,7 @@
       var q = function (c) { return el.querySelector(c); };
       q('.pb-head').hidden = blocks.length < 2; q('.pb-title').textContent = 'Phone ' + (i + 1);
       q('.pb-remove').onclick = function () { el.parentNode.removeChild(el); bindPhoneBlocks(); };
+      q('.pm-ser').onchange = function () { var ms = q('.pm-sel'); ms.innerHTML = modelSelOptions(this.value, '', bookKind === 'sell'); ms.dispatchEvent(new Event('change')); };
       q('.pm-sel').onchange = function () {
         var other = this.value === '__other';
         var isC = CONSOLE_NAMES.indexOf(this.value) > -1;
@@ -2793,10 +2824,12 @@
       all('.pblock').forEach(function (b) { var sl = b.querySelector('.pm-sel'), ow = b.querySelector('.pm-otherwrap'); if (ow && sl) ow.hidden = !(sale || sl.value === '__other'); });
       all('.pm-other').forEach(function (q) { q.placeholder = sale ? 'e.g. Nintendo Switch OLED' : ''; });
       all('.pm-sel option[value="__other"]').forEach(function (o) { o.textContent = sale ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)'; });
-      all('.pm-sel').forEach(function (sel) {
-        var g = sel.querySelector('optgroup');
-        if (sale && !g) { var o = sel.querySelector('option[value="__other"]'); if (o) o.insertAdjacentHTML('afterend', consoleOptions('')); }
-        else if (!sale && g) { if (CONSOLE_NAMES.indexOf(sel.value) > -1) { sel.value = ''; sel.dispatchEvent(new Event('change')); } g.parentNode.removeChild(g); }
+      all('.pblock').forEach(function (b) {
+        var ser = b.querySelector('.pm-ser'), ms = b.querySelector('.pm-sel'); if (!ser || !ms) return;
+        var cur = ser.value, hasC = Array.prototype.some.call(ser.options, function (o) { return o.value === 'Consoles'; });
+        if (sale === hasC) return;
+        if (!sale && cur === 'Consoles') { ser.innerHTML = seriesOptions('', false); ms.innerHTML = modelSelOptions('', '', false); ms.dispatchEvent(new Event('change')); }
+        else ser.innerHTML = seriesOptions(cur, sale);
       });
       all('.pm-il').forEach(function (l) { l.textContent = sale ? 'About it (optional)' : 'Issues'; });
       all('.pm-issues').forEach(function (q) { q.placeholder = sale ? 'e.g. battery 90%, comes with case.' : 'e.g. cracked screen, battery 82%'; });
@@ -2817,8 +2850,7 @@
         var it = items.filter(function (x) { return x.id === sel.value; })[0]; if (!it) return;
         var blk = document.querySelector('.pblock'); if (!blk) return;
         var ms = blk.querySelector('.pm-sel');
-        if (ms && Array.prototype.some.call(ms.options, function (o) { return o.value === it.phone_model; })) {
-          ms.value = it.phone_model; ms.dispatchEvent(new Event('change'));
+        if (ms && setBlockModel(blk, it.phone_model)) {
           var gb = blk.querySelector('.pm-gb'); if (gb && it.storage_gb) { gb.value = String(it.storage_gb); }
         } else if (ms && !/^iphone/i.test(String(it.phone_model || '')) && it.phone_model) {
           ms.value = '__other'; ms.dispatchEvent(new Event('change')); var ot = blk.querySelector('.pm-other'); if (ot) ot.value = it.phone_model;
