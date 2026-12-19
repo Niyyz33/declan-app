@@ -27,6 +27,7 @@
   var MIN_SHIP = 5;
   // Each page keeps its own saved login and data (BRAND.prefix). This MUST come before the first load() below: it used to sit further down, so at startup every saved value (your role, partners, phones, meetups) was read from the wrong key and the app opened as an empty partner screen until the network answered (the tab bar flip).
   var PFX = (window.BRAND && window.BRAND.prefix) || 'declan_', AUTH_KEY = (window.BRAND && window.BRAND.authKey) || 'declan-auth';
+  var DEALS_APP = !!(window.BRAND && window.BRAND.deals); // 19 Dec: deals.html = the Deals app (Deals + Book only), its own home-screen icon and alerts
   var catalogue = load('catalogue', { models: [], deds: [] });
   var listPrices = load('listprices', []);
   var onb = load('onb', { items: [], progress: [] });
@@ -89,7 +90,7 @@
   function isOwner() { return profile.role === 'owner'; }
   function isVA() { return profile.role === 'va'; }
   function isStaff() { return profile.role === 'owner' || profile.role === 'va'; } // Ethan or the VA: sees every meetup for the partners in scope
-  function homeView() { return isOwner() ? 'otoday' : isVA() ? 'vaprice' : 'home'; }
+  function homeView() { return DEALS_APP ? 'odeals' : isOwner() ? 'otoday' : isVA() ? 'vaprice' : 'home'; }
   // ---- what a damaged phone pays, and how close to the step-up ($30 -> $35) ----
   function feeCard() {
     if (isOwner() || !session) return '';
@@ -611,8 +612,24 @@
       if (JSON.stringify(onb) !== before && ['home', 'omeetups'].indexOf(current) > -1 && !typingNow()) softRefresh();
     } catch (e) { /* offline */ }
   }
+  // The Deals app only needs the deals, the alert switch and the meetups (for booking): three requests at once instead of the whole partner chain, so a new deal shows up in a moment
+  async function doRefreshDeals() {
+    if (!sb || !session || !navigator.onLine || (profile.role && !isOwner())) return;
+    var sig = function () { return deals.map(function (x) { return x.listing_id + x.status + x.asking + (x.opened_at ? 1 : 0) + x.availability + x.buzzed_at + x.messaged_at + x.notes; }).join('|'); };
+    var before = sig();
+    try {
+      var res = await Promise.all([sb.from('deals').select('*').order('found_at', { ascending: false }).limit(300), sb.from('owner_settings').select('*'), sb.from('partner_meetups').select('*').order('starts_at', { ascending: true }).limit(400)]);
+      if (res[0] && !res[0].error) { deals = res[0].data; save('deals', deals); }
+      if (res[1] && !res[1].error) { var so = {}; res[1].data.forEach(function (x) { so[x.key] = x.value; }); ownerData = Object.assign({}, ownerData, { settings: so }); save('ownerdata', ownerData); }
+      if (res[2] && !res[2].error) { meetups = res[2].data; save('meetups', meetups); }
+      lastSync = new Date().toISOString(); save('lastsync', lastSync);
+      updateBadge(); renderTabs();
+      if (sig() !== before && ['odeals', 'dcard'].indexOf(current) > -1 && !typingNow()) softRefresh();
+    } catch (e) { /* offline */ }
+  }
   async function doRefreshPhones() {
     if (!sb || !session || !navigator.onLine) return;
+    if (DEALS_APP) return doRefreshDeals();
     loadOnboarding(); loadAvailability();
     var before = dataSig();
     try {
@@ -634,7 +651,7 @@
       if (!isVA()) await loadSellerTicks();
       if (isVA() && window.VA) window.VA.refresh();
       if (dataSig() === before) { var sl = $('syncline'); if (sl) sl.innerHTML = syncLine(); return; }
-      if (['home', 'phones', 'ship', 'oship', 'meetups', 'omeetups', 'omine', 'ostatement', 'otoday', 'odeals'].indexOf(current) > -1 && !typingNow()) softRefresh();
+      if (['home', 'phones', 'ship', 'oship', 'meetups', 'omeetups', 'omine', 'ostatement', 'otoday', 'odeals', 'dcard'].indexOf(current) > -1 && !typingNow()) softRefresh();
       rerenderVA();
     } catch (e) { /* offline */ }
   }
@@ -654,7 +671,7 @@
       var p = await sb.from('partners').select('name,role,funded,price_city,city_name,timezone,calendar_token,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,meet_map_url,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode,alerts_tested_at,agreement_version,starts_on,pay_on_arrival').eq('id', session.user.id).maybeSingle();
       var before = profile.role;
       if (p.data && p.data.name) { profile = { name: p.data.name, role: p.data.role || '', funded: !!p.data.funded, price_city: p.data.price_city || 'townsville', city_name: p.data.city_name || '', timezone: p.data.timezone || '', calendar_token: p.data.calendar_token || '', signed_off_at: p.data.signed_off_at || null, avail_on: !!p.data.default_avail_enabled, avail_start: p.data.default_avail_start_min, avail_end: p.data.default_avail_end_min, meet: p.data.meet_location || '', mapurl: p.data.meet_map_url || '', ship: { name: p.data.ship_name || '', phone: p.data.ship_phone || '', street: p.data.ship_street || '', suburb: p.data.ship_suburb || '', state: p.data.ship_state || '', postcode: p.data.ship_postcode || '' }, tested: p.data.alerts_tested_at || null, agreement_version: p.data.agreement_version || null, starts_on: p.data.starts_on || null }; save('profile', profile); routeToMyCity(); }
-      if (before !== profile.role && current && current !== 'login' && !pendingDeep) setTimeout(function () { go(homeView()); }, 0); // a tapped alert waiting for the profile opens its own screen instead
+      if (before !== profile.role && current && current !== 'login' && !pendingDeep && !(DEALS_APP && ['dcard', 'obook'].indexOf(current) > -1)) setTimeout(function () { go(homeView()); }, 0); // a tapped alert waiting for the profile opens its own screen instead
       if (profile.role === 'va' && window.VA) { window.VA.refresh(); }
       if (profile.role === 'owner') { var pl = await sb.from('partners').select('id,name,role,funded,funded_fee_cents,starts_on,agreement_version,price_city,city_name,timezone,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,meet_map_url,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode,pay_on_arrival,archived'); if (pl && !pl.error) { var plBefore = JSON.stringify(partnersList); partnersList = pl.data; save('partners', partnersList); if (JSON.stringify(partnersList) !== plBefore && ['omeetups', 'phones', 'oship', 'ostatement'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true); } }
       var s = await sb.from('app_settings').select('key,value');
@@ -720,13 +737,19 @@
   VIEWS.avail = viewAvail;
   VIEWS.details = viewDetails; VIEWS.agreement = viewAgreement;
   function go(view, arg, keepScroll) {
-    if (pendingReload && (view === 'home' || view === 'otoday')) { reloadCovered(); return; }
+    if (pendingReload && (view === 'home' || view === 'otoday' || (DEALS_APP && view === 'odeals'))) { reloadCovered(); return; }
     if (isVA() && ['home', 'log', 'ship', 'oship', 'phones', 'omeetups', 'obook'].indexOf(view) > -1) view = view === 'obook' ? 'vabook' : view === 'omeetups' ? 'vameetups' : 'vaprice';
     if (isVA() && view === 'meetups') view = 'vameetups';
     if (isOwner() && (view === 'home' || view === 'log')) view = 'otoday';
     if ((view === 'otoday' || view === 'omsgs' || view === 'ooutreach' || view === 'odeals') && !isOwner()) view = 'home';
     if (isOwner() && view === 'ship') view = 'oship';
     if (!isOwner() && view === 'oship') view = 'ship';
+    if (DEALS_APP && view !== 'login') { // the Deals app only has the Deals list, one deal, and Book (a booking made from a deal lands back on Deals)
+      if (profile.role && !isOwner()) view = 'dealsblock';
+      else if (view === 'omeetups' || view === 'omine') { view = 'odeals'; toast('Booked ✓ It is in HQ.'); }
+      else if (['odeals', 'dcard', 'obook', 'dealsblock'].indexOf(view) < 0) view = 'odeals';
+    }
+    if (view === 'dcard' && !isOwner() && !DEALS_APP) view = 'home';
     current = view;
     if (!keepScroll) window.scrollTo(0, 0);
     var scroll = window.scrollY;
@@ -755,13 +778,17 @@
   }
   function setTabs(html) { if (html !== lastTabsHtml || !$tabs.firstChild) { $tabs.innerHTML = html; lastTabsHtml = html; } }
   function renderTabs() {
-    var hide = !session || current === 'login' || current === 'log' || current === 'edit' || current === 'sold' || current === 'fbdesc' || current === 'avail' || current === 'details' || !current;
+    var hide = !session || current === 'login' || current === 'log' || current === 'edit' || current === 'sold' || current === 'fbdesc' || current === 'avail' || current === 'details' || current === 'dealsblock' || !current;
     $tabs.hidden = hide;
     if (hide) return;
-    var active = current === 'omsgs' || current === 'ooutreach' || current === 'oship' ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
+    var active = current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'ooutreach' || current === 'oship' ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
     var ready = readyToShip().length;
     function tab(id, label, icon, extra) { return '<button class="tab ' + id + (active === id ? ' on' : '') + '" data-tab="' + id + '">' + icon + (extra || '') + '<span>' + label + '</span></button>'; }
-    if (isVA() && window.VA) { setTabs(window.VA.tabs(tab, ICON)); }
+    if (DEALS_APP) {
+      var nDeals = deals.filter(function (d) { return dealAny(d) && dealFresh(d); }).length;
+      setTabs(tab('odeals', 'Deals', ICON.bolt, nDeals ? '<span class="dot">' + nDeals + '</span>' : '') + tab('obook', 'Book', ICON.plus));
+    }
+    else if (isVA() && window.VA) { setTabs(window.VA.tabs(tab, ICON)); }
     else if (isOwner()) {
       var waiting = allBatches().filter(function (b) { return batchStage(b) === 'waiting'; }).length;
       var newDeals = deals.filter(function (d) { return dealAny(d) && dealFresh(d); }).length;
@@ -778,7 +805,7 @@
 
   // ---------- login ----------
   VIEWS.login = function (msg) {
-    shell('<div class="brand"><img src="' + logoSrc() + '" alt="Cash for Phones ' + esc(cityName()) + '"><h1>Cash for Phones</h1><div class="sub">' + (window.BRAND && window.BRAND.va ? 'VA app' : esc(cityName()) + ' partner app') + '</div></div>' +
+    shell('<div class="brand"><img src="' + logoSrc() + '" alt="Cash for Phones ' + esc(cityName()) + '"><h1>Cash for Phones</h1><div class="sub">' + (DEALS_APP ? 'Deals app' : window.BRAND && window.BRAND.va ? 'VA app' : esc(cityName()) + ' partner app') + '</div></div>' +
       installTip() +
       '<div class="card"><label>Email</label><input id="em" type="email" autocomplete="username" autocapitalize="none" autocorrect="off">' +
       '<label>Password</label><input id="pw" type="password" autocomplete="current-password"><div class="gap"></div><button id="go">Log in</button><div class="err" id="err">' + esc(msg || '') + '</div>' +
@@ -1810,7 +1837,8 @@
         if (fresh) deals.unshift(d); else deals[i] = Object.assign({}, deals[i], d);
         save('deals', deals); renderTabs();
         if (fresh && window.DealsRule && window.DealsRule.isBuzz(d)) toast((window.DealsRule.isConsole(d) ? '🎮 ' : window.DealsRule.isMint(d) ? '💎 ' : '🔧 ') + (d.model || 'New deal') + (d.asking != null ? ' · $' + Math.round(d.asking) : ''));
-        if ((current === 'odeals' || current === 'otoday') && !typingNow()) softRefresh();
+        if ((current === 'odeals' || current === 'otoday' || current === 'dcard') && !typingNow()) softRefresh();
+        updateBadge();
       }).subscribe();
     } catch (e) { dealsChan = null; }
   }
@@ -1836,8 +1864,9 @@
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(window.CONFIG.VAPID_PUBLIC_KEY) });
     var j = sub.toJSON();
     // the phone now belongs to whoever is logged in on it (a plain save is blocked when the phone was last used by another login)
-    var r = await sb.rpc('claim_push_subscription', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
-    if (r.error) r = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_id: session.user.id }, { onConflict: 'endpoint' });
+    var app = DEALS_APP ? 'deals' : 'hq';
+    var r = await sb.rpc('claim_push_subscription', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_app: app });
+    if (r.error) r = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_id: session.user.id, app: app }, { onConflict: 'endpoint' });
     return !r.error;
   }
   // Quietly keeps this phone's saved subscription fresh each time the app opens (only once alerts are on).
@@ -1851,7 +1880,7 @@
     var el = $('pushcard');
     if (!el || !(window.CONFIG && window.CONFIG.VAPID_PUBLIC_KEY)) return;
     if (pushHtml && !el.innerHTML) { el.innerHTML = pushHtml; bindPush(); }
-    var what = isOwner() ? 'when Declan asks for a label or posts a batch, and an hour before each meetup' : isVA() ? 'when a quote is due for a follow-up, when a meetup has no outcome, and when the partner sets their free times' : 'the moment Ethan books a meetup, and another one an hour before';
+    var what = DEALS_APP ? 'for every new deal, one alert per listing, the moment it is found' : isOwner() ? 'when Declan asks for a label or posts a batch, and an hour before each meetup' : isVA() ? 'when a quote is due for a follow-up, when a meetup has no outcome, and when the partner sets their free times' : 'the moment Ethan books a meetup, and another one an hour before';
     if (!pushSupported() || !isStandalone()) { paintPush(el, '<div class="tip"><b>Want alerts?</b> ' + (isAndroidMode() ? 'Install the app first (Chrome ⋮ menu › Install app), open it from its icon, then turn alerts on here.' : 'Add the app to your Home Screen first (Share ⬆︎ → Add to Home Screen), open it from the icon, then turn alerts on here.') + '</div>'); return; }
     if (Notification.permission === 'denied') { paintPush(el, '<div class="tip">Alerts are blocked. ' + (isAndroidMode() ? 'Press and hold the app icon, tap <b>App info</b> › <b>Notifications</b> and turn them on.' : 'Turn them on in <b>Settings › Notifications › Cash for Phones</b>.') + '</div>'); return; }
     var on = false;
@@ -2456,11 +2485,11 @@
     var redraw = function () {
       var el = document.getElementById('dl-' + id);
       if (inPlace && el) { var tmp = document.createElement('div'); tmp.innerHTML = window.DealsUI.card(d, DH, dealHot(d)); var fresh = tmp.firstChild; el.parentNode.replaceChild(fresh, el); bindDealCard(fresh); }
-      else go('odeals', undefined, true);
+      else go(current === 'dcard' ? 'dcard' : 'odeals', undefined, true);
     };
     redraw();
     var r = await sb.from('deals').update(patch).eq('listing_id', id);
-    if (r.error) { Object.keys(old).forEach(function (k) { d[k] = old[k]; }); save('deals', deals); go('odeals', undefined, true); alert('Could not save that. Check your signal and try again.'); }
+    if (r.error) { Object.keys(old).forEach(function (k) { d[k] = old[k]; }); save('deals', deals); go(current === 'dcard' ? 'dcard' : 'odeals', undefined, true); alert('Could not save that. Check your signal and try again.'); }
   }
   // scroll to a deal card and flash it (a notification tap lands on the exact phone)
   // which list holds a given listing right now
@@ -2556,6 +2585,50 @@
       };
     });
   }
+  // ---- one deal on its own screen: what a tapped alert opens, so the exact card is always right there (no hunting through the list) ----
+  var dcardId = null, dcardState = {};
+  function fetchDeal(id) {
+    return sb.from('deals').select('*').eq('listing_id', id).maybeSingle().then(function (r) {
+      if (r && r.error) throw r.error;
+      var row = r && r.data; if (!row) return null;
+      var i = -1; deals.forEach(function (x, k) { if (x.listing_id === id) i = k; });
+      if (i < 0) deals.unshift(row); else deals[i] = Object.assign({}, deals[i], row);
+      save('deals', deals); return row;
+    });
+  }
+  VIEWS.dcard = function (id) {
+    if (id) dcardId = id;
+    var d = deals.filter(function (x) { return x.listing_id === dcardId; })[0];
+    // always ask the database for the freshest copy once per visit (price drops, sold, pending), and for the whole card if the phone has not got it yet
+    if (dcardId && !dcardState[dcardId] && sb && navigator.onLine) {
+      var lid = dcardId; dcardState[lid] = 'loading';
+      fetchDeal(lid).then(function (row) { dcardState[lid] = row ? 'ok' : 'missing'; }, function () { dcardState[lid] = d ? 'ok' : 'error'; }).then(function () { if (current === 'dcard' && dcardId === lid && !typingNow()) softRefresh(); });
+    }
+    var st = dcardState[dcardId], body;
+    if (d) {
+      if (!d.message && d.status === 'new' && dealBroken(d) && window.DealsUI.fallbackMessage) { var fm = window.DealsUI.fallbackMessage(d) || (window.DealsRule.isLocked(d) ? null : window.DealsUI.questionMessage(d)); if (fm) { d.message = fm; d.message_fallback = true; } }
+      body = window.DealsUI.card(d, DH, dealHot(d));
+    }
+    else if (st === 'missing') body = '<div class="empty">That listing is not in your list any more. It may be old, or it was removed.</div>';
+    else if (st === 'error' || !navigator.onLine) body = '<div class="empty">Could not load that listing. Check your signal.</div><div class="gap"></div><button id="dretry">Try again</button>';
+    else body = '<div class="empty">Loading the listing…</div>';
+    shell('<div class="dl-head"><h1>Deal</h1></div><button class="secondary" id="dall">← All deals</button><div class="gap"></div>' + body);
+    bindDealCard(document);
+    $('dall').onclick = function () { dealFilter = 'all'; dealCity = 'all'; go('odeals'); };
+    if ($('dretry')) $('dretry').onclick = function () { delete dcardState[dcardId]; go('dcard', dcardId, true); };
+    if (d && !d.opened_at && current === 'dcard') { /* opening the card is not "opened the listing": that happens when you tap Open on Facebook */ }
+    updateBadge();
+  };
+  VIEWS.dealsblock = function () {
+    shell('<div class="brand"><h1>Deals app</h1><div class="sub">Owner only</div></div><div class="card">This app is for Ethan’s deal alerts. This login is not set up for it.<div class="gap"></div><button id="dout">Log out</button></div>');
+    $('dout').onclick = async function () { try { await sb.auth.signOut(); } catch (e) { /* offline */ } session = null; current = ''; clearCaches(); go('login'); };
+  };
+  // number on the app icon = new alerts you have not opened yet (last 24 hours)
+  function updateBadge() {
+    if (!DEALS_APP || !('setAppBadge' in navigator)) return;
+    var n = deals.filter(function (d) { return d.status === 'new' && !d.opened_at && !d.availability && d.buzzed_at && Date.now() - new Date(d.buzzed_at).getTime() < 86400000; }).length;
+    try { (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {}); } catch (e) { /* not supported */ }
+  }
   VIEWS.odeals = function () {
     deals.forEach(function (d) { if (!d.message && d.status === 'new' && dealBroken(d) && window.DealsUI.fallbackMessage) { var m = window.DealsUI.fallbackMessage(d) || (window.DealsRule.isLocked(d) ? null : window.DealsUI.questionMessage(d)); if (m) { d.message = m; d.message_fallback = true; } } });
     var muted = (ownerData.settings || {}).deals_alerts === 'off';
@@ -2600,7 +2673,7 @@
       '<div class="muted" style="text-align:center">Last 14 days' + (med != null ? ' · you open a listing a median ' + (med < 60 ? med + ' min' : Math.round(med / 60) + ' hr') + ' after its alert' : '') + '</div></div>';
     var chip = function (id, label, n) { return '<button type="button" class="chip' + (dealFilter === id ? ' on' : '') + '" data-df="' + id + '">' + label + (n != null ? ' (' + n + ')' : '') + '</button>'; };
     var empty = deals.length ? 'Nothing in this list.' : 'No deals yet. The Pi sends them here as it finds them.';
-    shell('<div class="dl-head"><h1>Deals</h1><button type="button" class="dl-ref" id="drefresh" aria-label="Refresh">↻</button></div>' +
+    shell('<div class="dl-head"><h1>Deals</h1><button type="button" class="dl-ref" id="drefresh" aria-label="Refresh">↻</button></div>' + (DEALS_APP ? '<div id="pushcard"></div>' : '') +
       '<div class="dl-sticky"><div class="dl-alerts">' + (muted ? '🔕 Alerts are off, listings still arrive silently' : '🔔 Alerts on · Brisbane and Townsville') + '<span id="dhealth"></span> · <button type="button" class="link" id="dmute">' + (muted ? 'Turn on' : 'Turn off') + '</button></div>' +
       '<div class="dc-chips dc-scroll">' + chip('all', 'All', counts.all) + chip('broken', '🔧 Broken', counts.broken) + chip('mint', '💎 Mint', counts.mint) + chip('console', '🎮 Consoles', counts.console) + chip('messaged', 'In progress', counts.messaged) + (counts.pending ? chip('pending', '⏳ Pending', counts.pending) : '') + chip('done', 'Done', counts.done) + (counts.other ? chip('other', 'Other', counts.other) : '') + '</div>' +
       (cities.length > 1 ? '<div class="dc-city">' + ['all'].concat(cities).map(function (c) { return '<button type="button" class="' + (dealCity === c ? 'on' : '') + '" data-dc="' + esc(c) + '">' + (c === 'all' ? 'All cities' : esc(c)) + '</button>'; }).join('') + '</div>' : '') + '</div>' +
@@ -2616,8 +2689,9 @@
           (mine.length ? '<h2>💬 In progress (' + mine.length + ')</h2>' + mine.map(card).join('') : '') +
           (older.length ? '<details class="dl-older"><summary>Older, may be sold (' + older.length + ')</summary>' + older.slice(0, 40).map(card).join('') + '</details>' : '');
       })() +
-      '<div class="gap"></div><button class="secondary" id="back">Back to Today</button>');
+      '<div class="gap"></div>' + (DEALS_APP ? '<div class="row" style="margin-top:6px"><span class="muted">' + esc(profile.name || 'Ethan') + ' · ' + esc(versionText(VERSION)) + '</span><button class="link" id="out" style="text-align:right">Log out</button></div>' : '<button class="secondary" id="back">Back to Today</button>'));
     bindDealCard(document); pushHealth(true);
+    if (DEALS_APP) { $('out').onclick = async function () { try { await sb.auth.signOut(); } catch (e) { /* offline */ } session = null; current = ''; clearCaches(); go('login'); }; renderPushCard(); }
     $('drefresh').onclick = function () { var b = this; b.classList.add('spin'); Promise.resolve(refreshPhones()).then(function () { setTimeout(function () { b.classList.remove('spin'); softRefresh(); }, 1200); }); };
     all('[data-df]').forEach(function (b) { b.onclick = function () { dealFilter = b.getAttribute('data-df'); go('odeals', undefined, true); }; });
     all('[data-dc]').forEach(function (b) { b.onclick = function () { dealCity = b.getAttribute('data-dc'); go('odeals', undefined, true); }; });
@@ -2626,7 +2700,8 @@
       if (r.error) { alert('Could not change that. Check your signal.'); return; }
       ownerData.settings = ownerData.settings || {}; ownerData.settings.deals_alerts = next; save('ownerdata', ownerData); go('odeals', undefined, true);
     };
-    $('back').onclick = function () { go('otoday'); };
+    if ($('back')) $('back').onclick = function () { go('otoday'); };
+    updateBadge();
   };
   VIEWS.otoday = function () {
     var d = todayData();
@@ -2928,8 +3003,22 @@
   // ---------- boot ----------
   // Opens the screen a notification or link points at. qs = the link's query ("?go=deals&l=<listing>", "?go=meetups&m=<id>" ...).
   var pendingDeep = null;
+  // The service worker leaves the tapped alert's link here when it hands it to an app that is already open. If the message to the page was lost (iPhone freezes pages), the app finds the link when it wakes.
+  async function consumeTap() {
+    if (!('caches' in window)) return;
+    try {
+      var c = await caches.open('c4p-tap'), r = await c.match('tap'); if (!r) return;
+      var t = await r.json(); await c.delete('tap');
+      if (!t || !t.url || Date.now() - t.t > 120000) return;
+      var u = new URL(t.url, location.href); if (u.pathname !== location.pathname) return; // it was meant for the other app
+      if (!isOwner() && !DEALS_APP) { pendingDeep = u.searchParams; return; }
+      runDeep(u.searchParams);
+    } catch (e) { /* ignore */ }
+  }
   function runDeep(qs) {
-    var deep = qs.get('go'); if (!deep) return;
+    var deep = qs.get('go');
+    if (!deep && DEALS_APP && (qs.get('l') || qs.get('f'))) deep = 'deals';
+    if (!deep) return;
     if (isVA() && deep === 'followups') go('vafollow');
     if (isVA() && deep === 'meetups') go('vameetups');
     if (deep === 'meetups' && !isOwner() && !isVA()) go('meetups');
@@ -2941,8 +3030,8 @@
     } else if (deep === 'meetups' && qs.get('m')) focusMeetupCard(qs.get('m'));
     if (deep === 'avail' && !isOwner()) go('avail');
     if (deep === 'ship') go(isOwner() ? 'oship' : 'ship');
-    if (deep === 'deals' && isOwner()) { var dl = qs.get('l'); dealFilter = qs.get('f') === 'chase' ? 'messaged' : 'all'; dealCity = 'all';
-      if (dl) { var tapped = deals.filter(function (x) { return x.listing_id === dl; })[0]; if (tapped) dealFilter = filterFor(tapped); } go('odeals'); if (dl) focusDealCard(dl); }
+    if (deep === 'deals' && (isOwner() || DEALS_APP)) { var dl = qs.get('l'); dealFilter = qs.get('f') === 'chase' ? 'messaged' : 'all'; dealCity = 'all';
+      if (dl) { delete dcardState[dl]; go('dcard', dl); } else go('odeals'); }
     if (deep === 'statement' && isOwner()) { var dp = qs.get('p'); if (dp) { viewing = dp; save('viewing', viewing); } stmtK = null; go('ostatement'); }
   }
   async function boot() {
@@ -2952,7 +3041,7 @@
       navigator.serviceWorker.register('sw.js').catch(function () {});
       // a tapped notification while the app is already open: the service worker hands us the link and we open that screen (more reliable on iPhone than reloading the page)
       navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.type === 'resub') { ensurePush(); return; }
-      if (e.data && e.data.type === 'deeplink') { try { runDeep(new URL(e.data.url, location.href).searchParams); } catch (x) { /* ignore a bad link */ } } });
+      if (e.data && e.data.type === 'deeplink') { try { if ('caches' in window) caches.open('c4p-tap').then(function (c) { return c.delete('tap'); }).catch(function () {}); runDeep(new URL(e.data.url, location.href).searchParams); } catch (x) { /* ignore a bad link */ } } });
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (!had) { had = true; return; } // first install, nothing to refresh
         // A new version is ready. Don't reload while Declan is looking at the screen (that's the flash): wait until he leaves the app or goes Home.
@@ -2976,9 +3065,10 @@
     var deepQs = new URLSearchParams(location.search), deep = deepQs.get('go');
     runDeep(deepQs);
     // the saved profile can be missing at the very first moment (new install, cleared storage): a tapped alert must still open its screen once we know it is Ethan
-    if (deep && !isOwner() && ['deals', 'statement', 'meetups'].indexOf(deep) > -1) pendingDeep = deepQs;
+    if (deep && !isOwner() && !DEALS_APP && ['deals', 'statement', 'meetups'].indexOf(deep) > -1) pendingDeep = deepQs;
     if (deep === 'agreement' && !isOwner()) loadProfile().then(function () { if (profile.agreement_version) go('agreement'); });
-    if (deep) history.replaceState(null, '', location.pathname);
+    if (deep || (DEALS_APP && (deepQs.get('l') || deepQs.get('f')))) history.replaceState(null, '', location.pathname);
+    consumeTap();
     loadCatalogue(); loadProfile().then(function () { startDealsLive(); if (pendingDeep) { var q = pendingDeep; pendingDeep = null; if (isOwner()) runDeep(q); else go(homeView()); } }); refreshPhones(); syncQueue(); ensurePush();
     window.addEventListener('online', function () { loadCatalogue(); loadProfile(); syncQueue(); renderBanner(); });
     window.addEventListener('offline', renderBanner);
@@ -2987,7 +3077,7 @@
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { hiddenAt = Date.now(); if (pendingReload && !midForm()) location.reload(); return; }
       var away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
-      resumedAt = Date.now(); syncQueue(); refreshPhones(); ensurePush(); restartDealsLive(); // if iOS dropped the alert registration while the app was closed, put it back the moment the app opens
+      resumedAt = Date.now(); consumeTap(); syncQueue(); refreshPhones(); ensurePush(); restartDealsLive(); // if iOS dropped the alert registration while the app was closed, put it back the moment the app opens
       // Coming back from Facebook / Messenger (the app can be starved of memory while they are open) can leave a blank white page. If the screen is empty a moment after returning, reload it.
       setTimeout(function () { if (!document.hidden && !document.querySelector('#app .view') && session) location.reload(); }, 700);
       // A phone keeps the app frozen in memory, so reopening it shows the OLD version (old tabs, old screens you can tap) until the new one loads: that was the glitch.

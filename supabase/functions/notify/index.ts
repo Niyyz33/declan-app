@@ -30,9 +30,14 @@ Deno.serve(async (req: Request) => {
     const q = db.from('push_subscriptions').select('*');
     const { data: subs } = await (userId ? q.eq('user_id', userId) : q);
     let sent = 0;
-    for (const s of subs ?? []) {
+    // 19 Dec: the Deals app is its own home-screen app. Deal alerts (chase list, daily summary, deal reminders) go only to it once it is installed; every other alert stays in HQ.
+    const isDealMsg = /go=deals/.test(String(message.url ?? ''));
+    const all = subs ?? [], dealApp = all.filter((x: { app?: string }) => x.app === 'deals'), hqApp = all.filter((x: { app?: string }) => x.app !== 'deals');
+    const targets = isDealMsg ? (dealApp.length ? dealApp : hqApp) : hqApp;
+    for (const s of targets) {
+      const body = s.app === 'deals' && isDealMsg ? { ...message, url: String(message.url).replace('./hq.html?go=deals&', './deals.html?').replace('./hq.html?go=deals', './deals.html') } : message;
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(message));
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(body));
         sent++;
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;

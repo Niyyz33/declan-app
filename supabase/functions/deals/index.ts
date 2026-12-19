@@ -47,7 +47,10 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
   const ids = (owners ?? []).map((o: { id: string }) => o.id);
   const { data: subs } = ids.length ? await db.from('push_subscriptions').select('*').in('user_id', ids) : { data: [] };
   let pushed = 0; const codes: string[] = [];
-  if (subs && subs.length) {
+  // 19 Dec: once the Deals app is installed (its phone registers app = 'deals'), deal alerts go ONLY there; until then they keep going to HQ.
+  const dealsSubs = (subs ?? []).filter((s: { app?: string }) => s.app === 'deals');
+  const targets = dealsSubs.length ? dealsSubs : (subs ?? []);
+  if (targets.length) {
     webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT')!, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
     const name = [row.model ?? row.title ?? 'iPhone', row.storage_gb ? row.storage_gb + 'GB' : null].filter(Boolean).join(' ');
     const bits: (string | null)[] = [];
@@ -60,12 +63,19 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
     if (faults.length) bits.push(faults.slice(0, 3).join(', '));
     // when the listing went up and when this buzz left the server, so a late buzz on the phone can be told apart from a late listing
     bits.push((row.listed_text ? String(row.listed_text).replace(/^Listed /i, 'listed ') + ' · ' : '') + 'sent ' + new Date().toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit', hour12: true }).replace(' ', ''));
-    const payload = JSON.stringify({
+    // icon badge on the Deals app = alerts sent in the last day that you have not opened yet
+    let badge = 0;
+    try { const { count } = await db.from('deals').select('listing_id', { count: 'exact', head: true }).eq('status', 'new').is('opened_at', null).is('availability', null).not('buzzed_at', 'is', null).gte('buzzed_at', new Date(Date.now() - 86400000).toISOString()); badge = (count ?? 0) + 1; } catch { badge = 1; }
+    const tag = 'deal-' + id + (event === 'drop' ? '-drop' : event === 'back' ? '-back' : '');
+    const mk = (url: string) => JSON.stringify({
       title: `${event === 'back' ? '🔄' : DealsRule.isMint(row) ? (DealsRule.isConsole(row) ? '🎮' : '💎') : '🔧'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
       body: bits.filter(Boolean).join(' · ') || (DealsRule.isMint(row) ? (DealsRule.isConsole(row) ? 'Console' : 'Mint phone') : 'Broken phone'),
-      url: './hq.html?go=deals&l=' + encodeURIComponent(id), tag: 'deal-' + id + (event === 'drop' ? '-drop' : event === 'back' ? '-back' : ''),
+      url, tag, badge,
     });
-    for (const s of subs) {
+    const hqUrl = './hq.html?go=deals&l=' + encodeURIComponent(id), dealsUrl = './deals.html?l=' + encodeURIComponent(id);
+    const payloads = { hq: mk(hqUrl), deals: mk(dealsUrl) };
+    for (const s of targets) {
+      const payload = s.app === 'deals' ? payloads.deals : payloads.hq;
       // urgency 'high' = delivered straight away even when the phone is saving power (the default can be held back); a deal that is 15 minutes late is not worth buzzing about
       // one quick retry for a network hiccup (a dead subscription, 404/410, is cleaned up straight away)
       for (let attempt = 0; attempt < 2; attempt++) {
