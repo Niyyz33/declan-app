@@ -25,6 +25,8 @@
   var sb = null, session = null;
   var VERSION = (window.CONFIG && window.CONFIG.APP_VERSION) || 'dev';
   var MIN_SHIP = 5;
+  // Each page keeps its own saved login and data (BRAND.prefix). This MUST come before the first load() below: it used to sit further down, so at startup every saved value (your role, partners, phones, meetups) was read from the wrong key and the app opened as an empty partner screen until the network answered (the tab bar flip).
+  var PFX = (window.BRAND && window.BRAND.prefix) || 'declan_', AUTH_KEY = (window.BRAND && window.BRAND.authKey) || 'declan-auth';
   var catalogue = load('catalogue', { models: [], deds: [] });
   var listPrices = load('listprices', []);
   var onb = load('onb', { items: [], progress: [] });
@@ -50,7 +52,6 @@
 
   // ---------- helpers ----------
   // Each app page keeps its own saved login and saved data, so the VA app and a buying app can both stay logged in on one phone (a page sets BRAND.prefix / BRAND.authKey; the others keep the old names)
-  var PFX = (window.BRAND && window.BRAND.prefix) || 'declan_', AUTH_KEY = (window.BRAND && window.BRAND.authKey) || 'declan-auth';
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(PFX + k)); return v === null || v === undefined ? d : v; } catch (e) { return d; } }
   function save(k, v) { try { if (v === null) localStorage.removeItem(PFX + k); else localStorage.setItem(PFX + k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -711,13 +712,15 @@
   // ---------- routing ----------
   var current = '';
   var pendingReload = false, resumedAt = 0;
+  // reload into the new version behind a plain cover, so the old screen never flashes or can be tapped on the way
+  function reloadCovered() { try { var c = document.createElement('div'); c.style.cssText = 'position:fixed;inset:0;z-index:99;background:' + (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#070d1a') + ';'; document.body.appendChild(c); } catch (e) { /* reload anyway */ } location.reload(); }
   // never reload over something half typed in
   function midForm() { return (current === 'log' && !!(draft && draft.model)) || current === 'obook' || current === 'pbook' || current === 'vabook' || typingNow(); }
   var VIEWS = {};
   VIEWS.avail = viewAvail;
   VIEWS.details = viewDetails; VIEWS.agreement = viewAgreement;
   function go(view, arg, keepScroll) {
-    if (pendingReload && (view === 'home' || view === 'otoday')) { location.reload(); return; }
+    if (pendingReload && (view === 'home' || view === 'otoday')) { reloadCovered(); return; }
     if (isVA() && ['home', 'log', 'ship', 'oship', 'phones', 'omeetups', 'obook'].indexOf(view) > -1) view = view === 'obook' ? 'vabook' : view === 'omeetups' ? 'vameetups' : 'vaprice';
     if (isVA() && view === 'meetups') view = 'vameetups';
     if (isOwner() && (view === 'home' || view === 'log')) view = 'otoday';
@@ -2703,8 +2706,8 @@
     return '<div class="pblock" style="margin-top:6px;padding-bottom:6px;border-bottom:1px solid var(--line)"><div class="row between pb-head" hidden><b class="pb-title"></b><button type="button" class="link pb-remove">Remove</button></div>' +
       '<label class="pm-ml">' + (bookKind === 'sell' ? 'What are you selling?' : 'Phone model') + '</label><select class="pm-sel"><option value="">Choose the model…</option>' + '<option value="__other"' + (other ? ' selected' : '') + '>' + (bookKind === 'sell' ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)') + '</option>' + (bookKind === 'sell' ? consoleOptions(current) : '') + catalogue.models.slice().reverse().map(function (c) { return '<option value="' + esc(c.name) + '"' + (f && f.name === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') +
       '</select>' +
-      '<div class="pm-gbwrap"' + (other || isCon ? ' hidden' : '') + '><label>Storage</label><select class="pm-gb">' + storageOptions(f ? f.name : '', f ? f.gb : '') + '</select></div>' +
-      '<div class="pm-otherwrap"' + (other ? '' : ' hidden') + '><label class="pm-ol">' + (bookKind === 'sell' ? 'Type what it is' : 'Type the phone') + '</label><input class="pm-other" autocomplete="off" placeholder="' + (bookKind === 'sell' ? 'e.g. Nintendo Switch OLED' : '') + '" value="' + esc(other ? current : '') + '"></div>' +
+      '<div class="pm-gbwrap"' + (other || isCon || !current ? ' hidden' : '') + '><label>Storage</label><select class="pm-gb">' + storageOptions(f ? f.name : '', f ? f.gb : '') + '</select></div>' +
+      '<div class="pm-otherwrap"' + (other || bookKind === 'sell' ? '' : ' hidden') + '><label class="pm-ol">' + (bookKind === 'sell' ? 'Or type it yourself (anything, e.g. Nintendo Switch OLED)' : 'Type the phone') + '</label><input class="pm-other" autocomplete="off" placeholder="' + (bookKind === 'sell' ? 'e.g. Nintendo Switch OLED' : '') + '" value="' + esc(other ? current : '') + '"></div>' +
       '<label class="pm-il">' + (bookKind === 'sell' ? 'About it (optional)' : 'Issues') + '</label><textarea class="pm-issues" rows="2" placeholder="' + (bookKind === 'sell' ? 'e.g. battery 90%, comes with case.' : 'e.g. cracked screen, battery 82%') + '">' + esc(x && x.issues || '') + '</textarea>' +
       '<label class="pm-ql">' + (bookKind === 'sell' ? 'Price you’re selling it for ($)' : bookVia === 'marketplace' ? 'Price you agreed to pay ($)' : 'Quote for this phone ($)') + '</label><input class="pm-quote" inputmode="text" placeholder="' + (bookKind === 'sell' ? 'e.g. 400' : bookVia === 'marketplace' ? 'e.g. 230' : 'e.g. 230-260') + '" value="' + esc(x && typeof x.quoted_min_cents === 'number' ? quoteText(x.quoted_min_cents, x.quoted_max_cents) : '') + '"></div>';
   }
@@ -2717,7 +2720,7 @@
       q('.pm-sel').onchange = function () {
         var other = this.value === '__other';
         var isC = CONSOLE_NAMES.indexOf(this.value) > -1;
-        q('.pm-otherwrap').hidden = !other; q('.pm-gbwrap').hidden = other || isC;
+        q('.pm-otherwrap').hidden = !other && bookKind !== 'sell'; q('.pm-gbwrap').hidden = other || isC || !this.value;
         if (!other) q('.pm-gb').innerHTML = storageOptions(isC ? '' : this.value, '');
       };
     });
@@ -2725,7 +2728,7 @@
   function readPhoneBlocks() {
     return all('.pblock').map(function (el) {
       var q = function (c) { return el.querySelector(c); }, v = q('.pm-sel').value, quote = parseQuote(q('.pm-quote').value);
-      return { model: v === '__other' ? q('.pm-other').value.trim() : v ? v + (q('.pm-gb').value ? ' ' + storageText(+q('.pm-gb').value) : '') : '', issues: q('.pm-issues').value.trim(), quote: quote };
+      var typed = q('.pm-other').value.trim(); return { model: (v === '__other' || (bookKind === 'sell' && typed)) ? typed : v ? v + (q('.pm-gb').value ? ' ' + storageText(+q('.pm-gb').value) : '') : '', issues: q('.pm-issues').value.trim(), quote: quote };
     });
   }
   // what gets saved: the usual single fields (a summary when there are several) plus the per-phone list
@@ -2786,7 +2789,8 @@
       if ($('hsc')) $('hsc').textContent = sale ? 'The reminder texts are written for a buyer collecting what you’re selling. A meetup can’t be booked without a number.' : 'The partner gets this on their meetup card so they can message the seller. A meetup can’t be booked without it.';
       var mp = !sale && bookVia === 'marketplace';
       all('.pm-ml').forEach(function (l) { l.textContent = sale ? 'What are you selling?' : 'Phone model'; });
-      all('.pm-ol').forEach(function (l) { l.textContent = sale ? 'Type what it is' : 'Type the phone'; });
+      all('.pm-ol').forEach(function (l) { l.textContent = sale ? 'Or type it yourself (anything, e.g. Nintendo Switch OLED)' : 'Type the phone'; });
+      all('.pblock').forEach(function (b) { var sl = b.querySelector('.pm-sel'), ow = b.querySelector('.pm-otherwrap'); if (ow && sl) ow.hidden = !(sale || sl.value === '__other'); });
       all('.pm-other').forEach(function (q) { q.placeholder = sale ? 'e.g. Nintendo Switch OLED' : ''; });
       all('.pm-sel option[value="__other"]').forEach(function (o) { o.textContent = sale ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)'; });
       all('.pm-sel').forEach(function (sel) {
@@ -2920,7 +2924,7 @@
       navigator.serviceWorker.addEventListener('controllerchange', function () {
         if (!had) { had = true; return; } // first install, nothing to refresh
         // A new version is ready. Don't reload while Declan is looking at the screen (that's the flash): wait until he leaves the app or goes Home.
-        if ((document.hidden || Date.now() - resumedAt < 8000) && !midForm()) location.reload(); else pendingReload = true;
+        if ((document.hidden || Date.now() - resumedAt < 8000) && !midForm()) reloadCovered(); else pendingReload = true;
       });
     }
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* not supported */ }
@@ -2947,19 +2951,34 @@
     window.addEventListener('online', function () { loadCatalogue(); loadProfile(); syncQueue(); renderBanner(); });
     window.addEventListener('offline', renderBanner);
     window.addEventListener('pageshow', function (e) { if (e.persisted) setTimeout(function () { if (!document.querySelector('#app .view') && session) location.reload(); }, 500); });
+    var hiddenAt = 0;
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) { if (pendingReload && !midForm()) location.reload(); return; }
+      if (document.hidden) { hiddenAt = Date.now(); if (pendingReload && !midForm()) location.reload(); return; }
+      var away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
       resumedAt = Date.now(); syncQueue(); refreshPhones(); ensurePush(); restartDealsLive(); // if iOS dropped the alert registration while the app was closed, put it back the moment the app opens
       // Coming back from Facebook / Messenger (the app can be starved of memory while they are open) can leave a blank white page. If the screen is empty a moment after returning, reload it.
       setTimeout(function () { if (!document.hidden && !document.querySelector('#app .view') && session) location.reload(); }, 700);
-      // A phone keeps the app frozen in memory, so reopening it shows the OLD version for a moment and then reloads into the new one (the "glitch"). Check for a new version the instant the app comes back, and if there is one cover the old screen and reload straight away.
-      fetch('config.js', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      // A phone keeps the app frozen in memory, so reopening it shows the OLD version (old tabs, old screens you can tap) until the new one loads: that was the glitch.
+      // After a real break, cover the whole screen the instant the app comes back, ask whether there is a newer version, and either reload straight into it or take the cover off. Nothing old can be tapped.
+      var cover = null;
+      if (away > 15000 && !midForm()) {
+        cover = document.createElement('div');
+        cover.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;font:600 16px -apple-system,system-ui,sans-serif;color:#9aa6b8;background:' + (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#070d1a') + ';';
+        document.body.appendChild(cover);
+        setTimeout(function () { if (cover && cover.parentNode && !cover.textContent) cover.textContent = 'Updating…'; }, 700);
+      }
+      var dropCover = function () { if (cover && cover.parentNode) cover.remove(); cover = null; };
+      var giveUp = setTimeout(dropCover, 3000); // slow or no signal: never leave the screen covered
+      var ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null; if (ctl) setTimeout(function () { ctl.abort(); }, 2800);
+      fetch('config.js', { cache: 'no-store', signal: ctl ? ctl.signal : undefined }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+        clearTimeout(giveUp);
         var m = /APP_VERSION\s*:\s*['"]([^'"]+)['"]/.exec(t || '');
-        if (m && m[1] && m[1] !== VERSION && !midForm() && !document.hidden) {
-          var cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;font:600 16px -apple-system,system-ui,sans-serif;color:#9aa6b8;background:' + (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#070d1a') + ';';
-          cover.textContent = 'Updating…'; document.body.appendChild(cover); setTimeout(function () { location.reload(); }, 150); setTimeout(function () { if (cover.parentNode) cover.remove(); }, 5000);
-        }
-      }).catch(function () {});
+        if (m && m[1] && m[1] !== VERSION && !document.hidden) {
+          if (midForm()) { pendingReload = true; dropCover(); return; }
+          if (!cover) { cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;font:600 16px -apple-system,system-ui,sans-serif;color:#9aa6b8;background:' + (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#070d1a') + ';'; document.body.appendChild(cover); }
+          cover.textContent = 'Updating…'; location.reload(); setTimeout(dropCover, 5000);
+        } else dropCover();
+      }).catch(function () { clearTimeout(giveUp); dropCover(); });
       if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update(); }).catch(function () {});
     });
     try { sb.rpc('seen_version', { p_version: VERSION }).then(function () {}, function () {}); } catch (e) { /* offline */ }
