@@ -279,6 +279,13 @@
     }
     return '<div class="card avt"><div class="row between"><b>' + esc(v.name) + '’s times, next 7 days</b><span class="muted">' + free + ' of 7 days free' + (nb ? ' · ' + nb + ' booked' : '') + '</span></div>' + rows + '<div class="muted avt-note">“Open” is free time with no meetup in it (each meetup takes about 10 minutes).</div></div>';
   }
+  // a text to a partner who has not set times for a day: opens Messages with their number and the day already in it (Ethan taps Send; the app cannot send SMS by itself)
+  function askTimesLink(p, key, cls) {
+    if (!p || !p.ship_phone || p.role === 'owner') return '';
+    var first = String(p.name || '').split(' ')[0] || 'there', day = new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' });
+    var txt = 'Hey ' + first + ', a seller has asked to meet on ' + day + '. What times are you free that day? Reply here or put them in the app under When are you free.';
+    return ' <a class="' + (cls || 'maplink') + '" href="' + smsTo(telFor(p.ship_phone), txt) + '">💬 Ask ' + esc(first) + ' for ' + esc(new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long' })) + '</a>';
+  }
   // Ethan's view of the week: ONE list per day. His own meetups and the partner's are mixed in time order (each tagged with who), under the partner's free times, with what is still open.
   function weekCard(v) {
     if (!v) return '';
@@ -299,7 +306,7 @@
       });
       open = open.filter(function (x) { return x[1] - x[0] >= 10; });
       var lab = new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
-      var avl = !a ? '<span class="wk-pill unset">' + esc(first) + ': times not set</span>' : !a.ok ? '<span class="wk-pill off">' + esc(first) + ' is off</span>' : '<span class="wk-pill free">' + esc(first) + ' free ' + esc(winsText(wins)) + '</span>';
+      var avl = !a ? '<span class="wk-pill unset">' + esc(first) + ': times not set</span>' + askTimesLink(v, key, 'maplink') : !a.ok ? '<span class="wk-pill off">' + esc(first) + ' is off</span>' : '<span class="wk-pill free">' + esc(first) + ' free ' + esc(winsText(wins)) + '</span>';
       var meet = list.map(function (m) {
         var mine = me && m.partner_id === me.id, p = tzParts(new Date(m.starts_at).getTime(), tz);
         return '<div class="wk-m" data-wkm="' + m.id + '"><span class="wk-time">' + esc(hmText((+p.hour % 24) * 60 + +p.minute)) + '</span><span class="wk-tag ' + (mine ? 'you' : 'them') + '">' + (mine ? 'You' : esc(first)) + '</span><span class="wk-who">' + esc(m.seller_name || '') + (m.location ? ' · ' + esc(m.location) : '') + '</span></div>';
@@ -2812,7 +2819,7 @@
       if (p.role === 'owner') { $('avh').textContent = ''; return null; } // booking for yourself: no one to check with
       if (!v) { $('avh').textContent = ''; return null; }
       var a = availFor(p, v.slice(0, 10)), mins = inputMin(v.slice(11)), out = false;
-      if (!a) { $('avh').innerHTML = '<span class="muted">' + esc(p.name) + ' hasn’t said when he’s free that day.</span>'; return null; }
+      if (!a) { $('avh').innerHTML = '<span class="muted">' + esc(p.name) + ' hasn’t said when he’s free that day.</span>' + askTimesLink(p, v.slice(0, 10), 'maplink'); return null; }
       out = !a.ok || (mins !== null && !inWins(a, mins));
       var ask = '';
       if (out && p.ship_phone) { var tf = new Date(v).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); ask = ' <a class="maplink" href="' + smsTo(telFor(p.ship_phone), 'Hey ' + String(p.name).split(' ')[0] + ', a seller can only do ' + tf + ' (' + new Date(v.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long' }) + '). Can you make that time?') + '">💬 Text to ask</a>'; }
