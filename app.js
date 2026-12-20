@@ -1617,6 +1617,7 @@
   function buyerCard(b) {
     var closed = b.status === 'sold' || b.status === 'dead';
     var href = telHref(b.phone);
+    var mine = !isOwner() || !b.assigned_to || b.assigned_to === (session && session.user && session.user.id); // a buyer given to a partner is that partner's to text
     var pill = b.status === 'texted' ? ['bought', 'Texted'] : b.status === 'sold' ? ['mint', 'Sold'] : b.status === 'dead' ? ['', 'Not interested'] : ['shipped', 'To text'];
     var o = '<div class="card" data-buyer="' + b.id + '"><div class="row between"><b style="overflow-wrap:anywhere">' + esc(b.name) + '</b><span class="pill ' + pill[0] + ' fixed">' + pill[1] + '</span></div>' +
       '<div style="margin-top:4px;overflow-wrap:anywhere">' + esc(b.wants || 'No preference given') + '</div>' +
@@ -1624,8 +1625,8 @@
       (b.note ? '<div class="muted" style="overflow-wrap:anywhere">' + esc(b.note) + '</div>' : '') +
       '<div style="margin-top:6px;font-weight:700;overflow-wrap:anywhere">' + (b.phone ? esc(b.phone) : '<span class="muted">No number yet' + (isOwner() ? ' (tap Edit to add it)' : ', ask Ethan') + '</span>') + '</div>';
     if (!closed) {
-      o += '<div class="row" style="margin-top:10px">' + (href ? '<a class="btnlink green" href="sms:' + href + '">💬 Text</a><a class="btnlink" href="tel:' + href + '">📞 Call</a>' : '') + '</div>' +
-        '<div class="row" style="margin-top:8px">' + (b.status === 'new' ? '<button class="secondary" data-bst="texted|' + b.id + '">✓ I texted them</button>' : '') + '<button class="secondary" data-bst="sold|' + b.id + '">💰 Sold</button></div>' +
+      o += (mine ? '<div class="row" style="margin-top:10px">' + (href ? '<a class="btnlink green" href="sms:' + href + '">💬 Text</a><a class="btnlink" href="tel:' + href + '">📞 Call</a>' : '') + '</div>' : '<div class="muted" style="margin-top:8px">' + (b.status === 'new' ? esc(buyerWho(b.assigned_to)) + ' will text them.' : esc(buyerWho(b.assigned_to)) + ' has texted them.') + '</div>') +
+        '<div class="row" style="margin-top:8px">' + (mine && b.status === 'new' ? '<button class="secondary" data-bst="texted|' + b.id + '">✓ I texted them</button>' : '') + '<button class="secondary" data-bst="sold|' + b.id + '">💰 Sold</button></div>' +
         '<div class="row" style="margin-top:8px"><button class="secondary" data-bst="dead|' + b.id + '">Not interested</button>' + (isOwner() ? '<button class="secondary" data-bedit="' + b.id + '">✏️ Edit</button>' : '') + '</div>';
     } else {
       o += '<div class="row" style="margin-top:10px"><button class="secondary" data-bst="new|' + b.id + '">Put back to “To text”</button>' + (isOwner() ? '<button class="secondary" data-bdel="' + b.id + '">Delete</button>' : '') + '</div>';
