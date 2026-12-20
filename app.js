@@ -1660,7 +1660,7 @@
       var gaveNew = row.assigned_to && row.assigned_to !== (session && session.user && session.user.id) && (!editing || editing.assigned_to !== row.assigned_to);
       // also tell them when a number is added or changed on a buyer already given to them (the number is what they need to text)
       var gaveNum = !gaveNew && editing && row.assigned_to && row.assigned_to !== (session && session.user && session.user.id) && row.phone && row.phone !== (editing.phone || '');
-      if (gaveNew || gaveNum) { try { await sb.from('owner_reminders').insert({ remind_at: new Date().toISOString(), title: gaveNew ? 'Boss said: new buyer ' + row.name : 'Boss said: number added for ' + row.name, body: (row.wants ? row.name + ' wants ' + row.wants + '. ' : '') + (row.phone ? '' : 'Number to follow. ') + 'Open Buyers on the app to text them.', to_partner: row.assigned_to, url: './' }); } catch (e) { /* the buyer is saved either way */ } }
+      if (gaveNew || gaveNum) { try { await sb.from('owner_reminders').insert({ remind_at: new Date().toISOString(), title: gaveNew ? 'Ethan: new buyer ' + row.name : 'Ethan: number added for ' + row.name, body: (row.wants ? row.name + ' wants ' + row.wants + '. ' : '') + (row.phone ? '' : 'Number to follow. ') + 'Open Buyers on the app to text them.', to_partner: row.assigned_to, url: './' }); } catch (e) { /* the buyer is saved either way */ } }
       buyerAdd = false; buyerEdit = ''; await loadBuyers(); toast(gaveNew || gaveNum ? 'Saved ✓ ' + buyerWho(row.assigned_to) + ' has been told' : 'Saved ✓'); go('buyers', undefined, true);
     };
     all('[data-bst]').forEach(function (b) {
