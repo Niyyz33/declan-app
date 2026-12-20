@@ -79,7 +79,7 @@
   function fmtDate(iso) { var d = new Date(iso); return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); }
   function persistDraft() { save('draft', draft); }
   // On logout, forget the previous person's saved data so the next login on this phone starts clean.
-  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerpages', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'avail', 'sellerticks', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread', 'deals', 'funds'].forEach(function (k) { save(k, null); }); askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerPages = {}; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; deals = []; funds = []; meetups = []; settings = {}; partnersList = []; lastSync = null; }
+  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerpages', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'avail', 'sellerticks', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread', 'deals', 'funds'].forEach(function (k) { save(k, null); }); buyerRows = []; buyersLoaded = false; askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerPages = {}; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; deals = []; funds = []; meetups = []; settings = {}; partnersList = []; lastSync = null; }
   // The version stamp is year.month.day.hhmm (e.g. 2026.11.03.2013) — show it as a plain "Updated 3 Nov, 8:13 pm".
   function versionText(v) {
     var m = /^(\d{4})\.(\d\d)\.(\d\d)\.(\d\d)(\d\d)$/.exec(v || '');
@@ -787,7 +787,7 @@
     var hide = !session || current === 'login' || current === 'log' || current === 'edit' || current === 'sold' || current === 'fbdesc' || current === 'avail' || current === 'details' || current === 'dealsblock' || !current;
     $tabs.hidden = hide;
     if (hide) return;
-    var active = current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'ooutreach' || current === 'oship' ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
+    var active = current === 'buyers' ? (isOwner() ? 'otoday' : 'home') : current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'ooutreach' || current === 'oship' ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
     var ready = readyToShip().length;
     function tab(id, label, icon, extra) { return '<button class="tab ' + id + (active === id ? ' on' : '') + '" data-tab="' + id + '">' + icon + (extra || '') + '<span>' + label + '</span></button>'; }
     if (DEALS_APP) {
@@ -841,7 +841,7 @@
     shell('<div class="greet"><img src="' + logoSrc() + '" alt=""><div><h1>' + name + ' 👋</h1><div id="sentstatus" style="font-weight:600;font-size:14px"></div></div></div>' +
       installTip() +
       (inProgress ? '<div class="card"><b>Phone in progress</b><div class="muted">' + esc(draft.model) + ' — saved, pick up where you left off.</div><div class="row" style="margin-top:12px"><button id="cont">Continue</button><button class="secondary" id="discard">Discard</button></div></div>' : '') +
-      agreementCard() + nextMeetupCard() + '<div id="pushcard"></div>' + testCard() + detailsCard() + availCard() + feeCard() + reviewCard() + onbCard() +
+      agreementCard() + nextMeetupCard() + buyersCardHtml() + '<div id="pushcard"></div>' + testCard() + detailsCard() + availCard() + feeCard() + reviewCard() + onbCard() +
       '<button id="log" style="font-size:18px;padding:18px">＋ Log a phone</button>' +
       '<h2>Ready to ship</h2><div class="card"><div class="row between"><b>' + ready + ' damaged ' + (ready === 1 ? 'phone' : 'phones') + '</b><span class="muted fixed">' + (ready >= MIN_SHIP ? 'Ready to ship!' : (MIN_SHIP - ready) + ' more to go') + '</span></div>' +
       '<div class="bar"><i style="width:' + Math.min(100, Math.round(ready / MIN_SHIP * 100)) + '%"></i></div>' +
@@ -852,6 +852,7 @@
       '<div class="row" style="margin-top:18px"><button class="link" id="help">Rules &amp; help</button><button class="link" id="mydetails">My details</button><button class="link" id="out" style="text-align:right">Log out</button></div>' +
       '<div class="sync" id="syncline">' + syncLine() + '</div>');
     if ($('agreego')) $('agreego').onclick = function () { go('agreement'); };
+    fillBuyersCard();
     if ($('nextm')) $('nextm').onclick = function () { go('meetups'); };
     bindOnb();
     if ($('onbmytoggle')) $('onbmytoggle').onclick = function () { onbMyOpen = !onbMyOpen; save('onbopen', onbMyOpen); go('home', undefined, true); };
@@ -1591,6 +1592,101 @@
     if (!v.ship_street) return '<div class="card"><b>' + esc(v.name) + '’s address</b><div class="muted" style="margin-top:6px">Not added yet. They add it under My details.</div></div>';
     return '<div class="card"><div class="row between"><b>' + esc(v.name) + '’s address for the label</b><button class="secondary small fixed" id="copyship">Copy</button></div><div style="margin-top:8px;white-space:pre-line;overflow-wrap:anywhere">' + esc(shipFromText(v)) + '</div></div>';
   }
+
+  // ---------- buyers: people who ask "do you sell phones?" (saved for Declan or Ethan to text) ----------
+  var buyerRows = [], buyersLoaded = false, buyersErr = '', buyerEdit = '', buyerAdd = false, buyerDoneOpen = false;
+  var BUYER_CITY = { townsville: 'Townsville', brisbane: 'Brisbane', other: 'Other' };
+  function telHref(p) { var d = String(p || '').replace(/[^\d+]/g, ''); return d; }
+  function buyerWho(id) { var x = partnersList.filter(function (q) { return q.id === id; })[0]; return x ? x.name : (id === (session && session.user && session.user.id) ? 'Me' : 'Not given to anyone'); }
+  function buyerAssignees(sel) { return '<option value="">Nobody yet</option>' + partnersList.filter(function (x) { return !x.archived && x.role !== 'off' && x.role !== 'va'; }).map(function (x) { return '<option value="' + x.id + '"' + (sel === x.id ? ' selected' : '') + '>' + esc(x.name) + (x.role === 'owner' ? ' (me)' : '') + '</option>'; }).join(''); }
+  function defaultAssignee(city) { var n = city === 'townsville' ? 'Declan' : ''; var x = partnersList.filter(function (q) { return !q.archived && (n ? q.name === n : q.role === 'owner'); })[0]; return x ? x.id : ''; }
+  async function loadBuyers() {
+    var r = await sb.from('buyer_leads').select('*').order('created_at', { ascending: false }).limit(300);
+    if (r.error) { buyersErr = r.error.message; } else { buyerRows = r.data || []; buyersErr = ''; buyersLoaded = true; }
+  }
+  function buyerForm(b) {
+    var city = b ? b.city : 'townsville';
+    return '<div class="card"><label>Name</label><input id="bn" autocomplete="off" value="' + esc(b ? b.name : '') + '">' +
+      '<label>Phone number</label><input id="bp" type="tel" inputmode="tel" autocomplete="off" placeholder="04…" value="' + esc(b ? b.phone || '' : '') + '">' +
+      '<label>What they want</label><input id="bw" autocomplete="off" placeholder="e.g. iPhone 13, or a 16 or 17 series" value="' + esc(b ? b.wants : '') + '">' +
+      '<label>Where</label><select id="bc"><option value="townsville"' + (city === 'townsville' ? ' selected' : '') + '>Townsville</option><option value="brisbane"' + (city === 'brisbane' ? ' selected' : '') + '>Brisbane</option><option value="other"' + (city === 'other' ? ' selected' : '') + '>Other</option></select>' +
+      '<label>Who texts them</label><select id="ba">' + buyerAssignees(b ? b.assigned_to : defaultAssignee(city)) + '</select>' +
+      '<label>Note (optional)</label><input id="bt" autocomplete="off" placeholder="budget, colour, when they are free" value="' + esc(b ? b.note : '') + '"><div class="gap"></div>' +
+      '<div class="row"><button id="bsave">' + (b ? 'Save changes' : 'Save buyer') + '</button><button class="secondary" id="bcancel">Cancel</button></div><div class="err" id="berr"></div></div>';
+  }
+  function buyerCard(b) {
+    var closed = b.status === 'sold' || b.status === 'dead';
+    var href = telHref(b.phone);
+    var pill = b.status === 'texted' ? ['bought', 'Texted'] : b.status === 'sold' ? ['mint', 'Sold'] : b.status === 'dead' ? ['', 'Not interested'] : ['shipped', 'To text'];
+    var o = '<div class="card" data-buyer="' + b.id + '"><div class="row between"><b style="overflow-wrap:anywhere">' + esc(b.name) + '</b><span class="pill ' + pill[0] + ' fixed">' + pill[1] + '</span></div>' +
+      '<div style="margin-top:4px;overflow-wrap:anywhere">' + esc(b.wants || 'No preference given') + '</div>' +
+      '<div class="muted" style="margin-top:2px">' + esc(BUYER_CITY[b.city] || b.city) + (isOwner() ? ' · ' + esc(buyerWho(b.assigned_to)) : '') + ' · added ' + esc(fmtDate(b.created_at)) + (b.texted_at ? ' · texted ' + esc(fmtDate(b.texted_at)) : '') + '</div>' +
+      (b.note ? '<div class="muted" style="overflow-wrap:anywhere">' + esc(b.note) + '</div>' : '') +
+      '<div style="margin-top:6px;font-weight:700;overflow-wrap:anywhere">' + (b.phone ? esc(b.phone) : '<span class="muted">No number yet' + (isOwner() ? ' (tap Edit to add it)' : ', ask Ethan') + '</span>') + '</div>';
+    if (!closed) {
+      o += '<div class="row" style="margin-top:10px">' + (href ? '<a class="btnlink green" href="sms:' + href + '">💬 Text</a><a class="btnlink" href="tel:' + href + '">📞 Call</a>' : '') + '</div>' +
+        '<div class="row" style="margin-top:8px">' + (b.status === 'new' ? '<button class="secondary" data-bst="texted|' + b.id + '">✓ I texted them</button>' : '') + '<button class="secondary" data-bst="sold|' + b.id + '">💰 Sold</button></div>' +
+        '<div class="row" style="margin-top:8px"><button class="secondary" data-bst="dead|' + b.id + '">Not interested</button>' + (isOwner() ? '<button class="secondary" data-bedit="' + b.id + '">✏️ Edit</button>' : '') + '</div>';
+    } else {
+      o += '<div class="row" style="margin-top:10px"><button class="secondary" data-bst="new|' + b.id + '">Put back to “To text”</button>' + (isOwner() ? '<button class="secondary" data-bdel="' + b.id + '">Delete</button>' : '') + '</div>';
+    }
+    return o + '</div>';
+  }
+  VIEWS.buyers = function () {
+    var rows = buyerRows, open = rows.filter(function (b) { return b.status === 'new'; }), waiting = rows.filter(function (b) { return b.status === 'texted'; }), done = rows.filter(function (b) { return b.status === 'sold' || b.status === 'dead'; });
+    var editing = buyerEdit ? rows.filter(function (b) { return b.id === buyerEdit; })[0] : null;
+    shell('<h1>Buyers</h1><div class="muted" style="margin-bottom:10px">' + (isOwner() ? 'People who asked if you sell phones. Save their number and what they want, and give them to the person who will text them.' : 'People Ethan has passed to you. Text them about the phone they want.') + '</div>' +
+      (isOwner() ? (buyerAdd ? '<h2>New buyer</h2>' + buyerForm(null) : (editing ? '<h2>Edit buyer</h2>' + buyerForm(editing) : '<button id="badd">＋ Add a buyer</button><div class="gap"></div>')) : '') +
+      (buyersErr ? '<div class="err">Couldn’t load: ' + esc(buyersErr) + '</div>' : '') +
+      (!buyersLoaded && !buyersErr ? '<div class="empty">Loading…</div>' : '') +
+      (buyersLoaded ? '<h2>To text (' + open.length + ')</h2>' + (open.length ? open.map(buyerCard).join('') : '<div class="empty">Nobody waiting.</div>') +
+        (waiting.length ? '<h2>Texted, waiting (' + waiting.length + ')</h2>' + waiting.map(buyerCard).join('') : '') +
+        (done.length ? '<h2><button class="link" id="bdone">' + (buyerDoneOpen ? '▾' : '▸') + ' Finished (' + done.length + ')</button></h2>' + (buyerDoneOpen ? done.map(buyerCard).join('') : '') : '') : ''));
+    var back = function () { buyerAdd = false; buyerEdit = ''; go('buyers', undefined, true); };
+    if ($('badd')) $('badd').onclick = function () { buyerAdd = true; go('buyers', undefined, true); window.scrollTo(0, 0); };
+    if ($('bcancel')) $('bcancel').onclick = back;
+    if ($('bc')) $('bc').onchange = function () { if (buyerAdd) { var d = defaultAssignee($('bc').value); if (d) $('ba').value = d; } };
+    if ($('bdone')) $('bdone').onclick = function () { buyerDoneOpen = !buyerDoneOpen; go('buyers', undefined, true); };
+    if ($('bsave')) $('bsave').onclick = async function () {
+      var name = $('bn').value.trim(), err = $('berr');
+      if (!name) { err.textContent = 'Put their name in first.'; return; }
+      if (!navigator.onLine) { err.textContent = 'You need signal to do that.'; return; }
+      var row = { name: name, phone: $('bp').value.trim() || null, wants: $('bw').value.trim(), city: $('bc').value, assigned_to: $('ba').value || null, note: $('bt').value.trim() };
+      var btn = $('bsave'); btn.disabled = true;
+      var r = editing ? await sb.from('buyer_leads').update(row).eq('id', editing.id).select('id') : await sb.from('buyer_leads').insert(row).select('id');
+      if (r.error || !(r.data || []).length) { err.textContent = 'Couldn’t save: ' + (r.error ? r.error.message : 'not allowed'); btn.disabled = false; return; }
+      // a new buyer given to a partner = a push to that partner ("Boss said" is the standing rule for partner alerts)
+      var gaveNew = row.assigned_to && row.assigned_to !== (session && session.user && session.user.id) && (!editing || editing.assigned_to !== row.assigned_to);
+      if (gaveNew) { try { await sb.from('owner_reminders').insert({ remind_at: new Date().toISOString(), title: 'Boss said: new buyer ' + row.name, body: (row.wants ? row.name + ' wants ' + row.wants + '. ' : '') + 'Open Buyers on the app to text them.', to_partner: row.assigned_to, url: './' }); } catch (e) { /* the buyer is saved either way */ } }
+      buyerAdd = false; buyerEdit = ''; await loadBuyers(); toast(gaveNew ? 'Saved ✓ ' + buyerWho(row.assigned_to) + ' has been told' : 'Saved ✓'); go('buyers', undefined, true);
+    };
+    all('[data-bst]').forEach(function (b) {
+      b.onclick = async function () {
+        var x = b.getAttribute('data-bst').split('|'), st = x[0], id = x[1], now = new Date().toISOString();
+        if (!navigator.onLine) { toast('You need signal to do that.'); return; }
+        var patch = { status: st }; if (st === 'texted') patch.texted_at = now; if (st === 'sold' || st === 'dead') patch.closed_at = now; if (st === 'new') { patch.closed_at = null; }
+        b.disabled = true;
+        var r = await sb.from('buyer_leads').update(patch).eq('id', id).select('id');
+        if (r.error || !(r.data || []).length) { toast('Couldn’t save: ' + (r.error ? r.error.message : 'not allowed')); b.disabled = false; return; }
+        await loadBuyers(); toast(st === 'texted' ? 'Marked as texted ✓' : st === 'sold' ? 'Sold 💰' : st === 'dead' ? 'Marked not interested' : 'Back to “To text”'); go('buyers', undefined, true);
+      };
+    });
+    all('[data-bedit]').forEach(function (b) { b.onclick = function () { buyerEdit = b.getAttribute('data-bedit'); go('buyers', undefined, true); window.scrollTo(0, 0); }; });
+    all('[data-bdel]').forEach(function (b) { b.onclick = async function () { if (!confirm('Delete this buyer for good?')) return; var r = await sb.from('buyer_leads').delete().eq('id', b.getAttribute('data-bdel')); if (r.error) { toast('Couldn’t delete: ' + r.error.message); return; } await loadBuyers(); go('buyers', undefined, true); }; });
+    if (!buyersLoaded || !buyerRows.length) loadBuyers().then(function () { if (current === 'buyers' && !typingNow()) go('buyers', undefined, true); });
+  };
+  // a small card on Today (Ethan) and Home (partners): how many buyers are waiting for a text
+  function buyersCardHtml() { return '<div id="buyerscard"></div>'; }
+  async function fillBuyersCard() {
+    var el = $('buyerscard'); if (!el || !sb || !session) return;
+    var r = await sb.from('buyer_leads').select('id,status,assigned_to').in('status', ['new', 'texted']).limit(200);
+    el = $('buyerscard'); if (!el || r.error) return;
+    var rows = r.data || [], n = rows.filter(function (b) { return b.status === 'new'; }).length;
+    if (!isOwner() && !rows.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="card tap" id="buyersgo"><div class="row between"><b>👥 Buyers</b>' + (n ? '<span class="pill shipped fixed">' + n + ' to text</span>' : '<span class="muted fixed">' + (rows.length ? rows.length + ' waiting' : 'none waiting') + '</span>') + '</div></div>';
+    $('buyersgo').onclick = function () { go('buyers'); };
+  }
+
   VIEWS.oship = function () {
     var batches = allBatches();
     shell('<h1>Shipments</h1><div id="pushcard"></div>' + shipFromCard() + (batches.length ? batches.map(function (b) {
@@ -2900,7 +2996,7 @@
     var dis = load('needsDismissed', {}), nowT = Date.now(); Object.keys(dis).forEach(function (k) { if (dis[k] < nowT) delete dis[k]; });
     var todoShown = d.todo.filter(function (t) { return !dis[t.text]; });
     shell('<h1>Today</h1><div id="pushcard"></div>' +
-      dealsCard() + '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="secondary" id="tmsgs">💬 Seller messages</button><button class="secondary" id="toutreach">🤝 Partner outreach</button></div>' +
+      dealsCard() + buyersCardHtml() + '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="secondary" id="tmsgs">💬 Seller messages</button><button class="secondary" id="toutreach">🤝 Partner outreach</button></div>' +
       '<h2>Needs you' + (todoShown.length ? ' (' + todoShown.length + ')' : '') + '</h2>' + (todoShown.length ? todoShown.map(function (t, i) { return '<div class="card tap needs"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span><button type="button" class="needs-x fixed" data-dismiss="' + i + '" aria-label="Done, hide this">✓</button></div></div>'; }).join('') : '<div class="empty">All clear. Nothing waiting on you.</div>') +
       '<h2>Meetups today</h2>' + (d.today.length ? d.today.map(meetRow).join('') : '<div class="empty">None today.</div>') +
       '<h2>Tomorrow</h2>' + (d.tomorrow.length ? d.tomorrow.map(meetRow).join('') : '<div class="empty">None booked yet.</div>') +
@@ -2915,6 +3011,7 @@
     all('[data-openactive]').forEach(function (c) { c.onclick = function (e) { e.stopPropagation(); dealFilter = 'messaged'; dealCity = 'all'; go('odeals'); }; });
     all('[data-opendeal]').forEach(function (c) { c.onclick = function (e) { e.stopPropagation(); var id = c.getAttribute('data-opendeal'); dealFilter = 'all'; dealCity = 'all'; go('odeals'); focusDealCard(id); }; });
     $('tmsgs').onclick = function () { go('omsgs'); };
+    fillBuyersCard();
     $('toutreach').onclick = function () { go('ooutreach'); };
     renderPushCard();
   };
