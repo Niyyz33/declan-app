@@ -125,3 +125,9 @@ button:focus-visible, .chip:focus-visible, a:focus-visible, input:focus-visible,
 .row.between { display:flex; justify-content:space-between; align-items:center; gap:12px; }
 .setup .acts { display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
 .setup .acts .link { padding:10px 0; }
+
+/* Flat pass (21 Dec 2026): no glow, no gradient fills, tighter corners */
+body { background:var(--bg); }
+.hero, .gcard { background:var(--card); border-radius:12px; box-shadow:none; }
+.gnum { background:var(--gold); }
+.gnum.on { background:var(--green); }

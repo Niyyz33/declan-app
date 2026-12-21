@@ -146,8 +146,8 @@
   function agreementCard() {
     if (isOwner() || !profile.agreement_version || !(window.AGREEMENTS || {})[profile.agreement_version]) return '';
     var row = myAgreement();
-    if (row) return '<div class="card"><div class="row between"><b>📝 Your agreement</b><span class="pill sold">Signed</span></div><div class="muted" style="margin:6px 0 10px">Signed ' + esc(fmtStamp(row.signed_at)) + '.</div><button class="secondary small" id="agreego">View it</button></div>';
-    return '<div class="card" style="border-color:var(--amber)"><b>📝 Sign your agreement</b><div class="muted" style="margin:6px 0 12px">Read it, fill in your details and sign here in the app. It takes two minutes.</div><button id="agreego">Read and sign</button></div>';
+    if (row) return '<div class="card"><div class="row between"><b>Your agreement</b><span class="pill sold">Signed</span></div><div class="muted" style="margin:6px 0 10px">Signed ' + esc(fmtStamp(row.signed_at)) + '.</div><button class="secondary small" id="agreego">View it</button></div>';
+    return '<div class="card" style="border-color:var(--amber)"><b>Sign your agreement</b><div class="muted" style="margin:6px 0 12px">Read it, fill in your details and sign here in the app. It takes two minutes.</div><button id="agreego">Read and sign</button></div>';
   }
   function copyDoc(row) {
     var d = row.details || {};
@@ -186,8 +186,8 @@
   function agreementOwnerCard() {
     var v = viewingPartner(); if (!v || !v.agreement_version) return '';
     var row = agreementFor(v.id, v.agreement_version);
-    if (!row) return '<div class="card"><b>📝 ' + esc(v.name) + '’s agreement</b><div class="muted" style="margin-top:4px">Not signed yet. They sign it in their app (a card on Home).</div></div>';
-    return '<div class="card"><div class="row between"><b>📝 ' + esc(v.name) + '’s agreement</b><span class="pill sold">Signed</span></div><div class="muted" style="margin:6px 0 10px">' + esc(row.signed_name) + ' signed ' + esc(fmtStamp(row.signed_at)) + '.' + (row.owner_signed_at ? ' You countersigned ' + esc(fmtStamp(row.owner_signed_at)) + '.' : ' Not countersigned yet.') + '</div><div class="row" style="gap:8px">' + (row.owner_signed_at ? '' : '<button class="small" data-acounter="' + row.id + '">Countersign</button>') + '<button class="secondary small" data-acopy="' + row.id + '">View signed copy</button></div></div>';
+    if (!row) return '<div class="card"><b>' + esc(v.name) + '’s agreement</b><div class="muted" style="margin-top:4px">Not signed yet. They sign it in their app (a card on Home).</div></div>';
+    return '<div class="card"><div class="row between"><b>' + esc(v.name) + '’s agreement</b><span class="pill sold">Signed</span></div><div class="muted" style="margin:6px 0 10px">' + esc(row.signed_name) + ' signed ' + esc(fmtStamp(row.signed_at)) + '.' + (row.owner_signed_at ? ' You countersigned ' + esc(fmtStamp(row.owner_signed_at)) + '.' : ' Not countersigned yet.') + '</div><div class="row" style="gap:8px">' + (row.owner_signed_at ? '' : '<button class="small" data-acounter="' + row.id + '">Countersign</button>') + '<button class="secondary small" data-acopy="' + row.id + '">View signed copy</button></div></div>';
   }
   function bindAgreementsOwner() {
     [].forEach.call(document.querySelectorAll('[data-acopy]'), function (b) { b.onclick = function () { var r = agreementRows.filter(function (x) { return x.id === b.getAttribute('data-acopy'); })[0]; if (r) copyDoc(r); }; });
@@ -286,7 +286,7 @@
     if (!p || !p.ship_phone || p.role === 'owner') return '';
     var first = String(p.name || '').split(' ')[0] || 'there', day = new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' });
     var txt = 'Hey ' + first + ', a seller has asked to meet on ' + day + '. Please put your times for that day in the app (When are you free).';
-    return ' <a class="' + (cls || 'maplink') + '" href="' + smsTo(telFor(p.ship_phone), txt) + '">💬 Ask ' + esc(first) + ' for ' + esc(new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long' })) + '</a>';
+    return ' <a class="' + (cls || 'maplink') + '" href="' + smsTo(telFor(p.ship_phone), txt) + '">Ask ' + esc(first) + ' for ' + esc(new Date(key + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long' })) + '</a>';
   }
   // Ethan's view of the week: ONE list per day. His own meetups and the partner's are mixed in time order (each tagged with who), under the partner's free times, with what is still open.
   function weekCard(v) {
@@ -510,13 +510,13 @@
     var loud = queue.filter(function (i) { return i.kind !== 'onb'; }); // checklist ticks sync quietly, no banner
     var pending = loud.filter(function (i) { return !i.failed; }).length;
     var failed = loud.filter(function (i) { return i.failed; });
-    if (failed.length) { $banner.hidden = false; $banner.className = 'bad'; $banner.textContent = failed.length + (failed.length === 1 ? ' item' : ' items') + ' couldn’t be sent — tap to see why'; $banner.onclick = function () { go('issues'); }; }
-    else if (pending) { $banner.hidden = false; $banner.className = ''; $banner.onclick = null; $banner.textContent = pending + ' waiting to send — sends by itself when you have signal'; }
+    if (failed.length) { $banner.hidden = false; $banner.className = 'bad'; $banner.textContent = failed.length + (failed.length === 1 ? ' item' : ' items') + ' couldn’t be sent, tap to see why'; $banner.onclick = function () { go('issues'); }; }
+    else if (pending) { $banner.hidden = false; $banner.className = ''; $banner.onclick = null; $banner.textContent = pending + ' waiting to send, sends by itself when you have signal'; }
     else { $banner.hidden = true; $banner.onclick = null; }
     var st = $('sentstatus');
     if (st) {
       if (failed.length || pending) { st.textContent = ''; }
-      else if (!navigator.onLine) { st.className = 'muted'; st.textContent = 'Offline — nothing waiting'; }
+      else if (!navigator.onLine) { st.className = 'muted'; st.textContent = 'Offline, nothing waiting'; }
       else { st.className = 'ok'; st.textContent = 'All sent ✓'; }
     }
     renderTabs();
@@ -724,7 +724,7 @@
     return out;
   }
   function batchStage(b) { return b.received_at ? 'received' : b.posted_at ? 'posted' : b.label_sent_at ? 'label' : 'waiting'; }
-  var STAGE_TEXT = { waiting: ['bought', '⏳ Waiting for label'], label: ['shipped', '🏷️ Label ready'], posted: ['shipped', '📦 On its way'], received: ['received', '✓ Received'] };
+  var STAGE_TEXT = { waiting: ['bought', '⏳ Waiting for label'], label: ['shipped', 'Label ready'], posted: ['shipped', 'On its way'], received: ['received', '✓ Received'] };
   function batchTracking(id) { var b = serverBatches.filter(function (x) { return x.id === id; })[0]; if (b) return b.tracking_number; var q = queue.filter(function (i) { return i.kind === 'batch' && i.batch.id === id; })[0]; return q ? q.batch.tracking_number : ''; }
 
   // ---------- routing ----------
@@ -816,7 +816,7 @@
       installTip() +
       '<div class="card"><label>Email</label><input id="em" type="email" autocomplete="username" autocapitalize="none" autocorrect="off">' +
       '<label>Password</label><input id="pw" type="password" autocomplete="current-password"><div class="gap"></div><button id="go">Log in</button><div class="err" id="err">' + esc(msg || '') + '</div>' +
-      '<div class="muted" style="margin-top:12px;text-align:center">Forgot your password? Message Ethan — he can reset it.</div></div>');
+      '<div class="muted" style="margin-top:12px;text-align:center">Forgot your password? Message Ethan, he can reset it.</div></div>');
     $('go').onclick = async function () {
       $('err').textContent = ''; $('go').disabled = true;
       var r = await sb.auth.signInWithPassword({ email: $('em').value.trim(), password: $('pw').value });
@@ -838,17 +838,17 @@
     var inProgress = draft && draft.model;
     var name = profile.name ? 'Hey ' + esc(profile.name) : 'Hey';
     var tel = phoneForLinks();
-    shell('<div class="greet"><img src="' + logoSrc() + '" alt=""><div><h1>' + name + ' 👋</h1><div id="sentstatus" style="font-weight:600;font-size:14px"></div></div></div>' +
+    shell('<div class="greet"><img src="' + logoSrc() + '" alt=""><div><h1>' + name + '</h1><div id="sentstatus" style="font-weight:600;font-size:14px"></div></div></div>' +
       installTip() +
-      (inProgress ? '<div class="card"><b>Phone in progress</b><div class="muted">' + esc(draft.model) + ' — saved, pick up where you left off.</div><div class="row" style="margin-top:12px"><button id="cont">Continue</button><button class="secondary" id="discard">Discard</button></div></div>' : '') +
+      (inProgress ? '<div class="card"><b>Phone in progress</b><div class="muted">' + esc(draft.model) + ', saved, pick up where you left off.</div><div class="row" style="margin-top:12px"><button id="cont">Continue</button><button class="secondary" id="discard">Discard</button></div></div>' : '') +
       agreementCard() + nextMeetupCard() + buyersCardHtml() + '<div id="pushcard"></div>' + testCard() + detailsCard() + availCard() + feeCard() + reviewCard() + onbCard() +
       '<button id="log" style="font-size:18px;padding:18px">＋ Log a phone</button>' +
       '<h2>Ready to ship</h2><div class="card"><div class="row between"><b>' + ready + ' damaged ' + (ready === 1 ? 'phone' : 'phones') + '</b><span class="muted fixed">' + (ready >= MIN_SHIP ? 'Ready to ship!' : (MIN_SHIP - ready) + ' more to go') + '</span></div>' +
       '<div class="bar"><i style="width:' + Math.min(100, Math.round(ready / MIN_SHIP * 100)) + '%"></i></div>' +
       '<div class="muted">Ship when you have ' + MIN_SHIP + ' or more. Mint phones you keep.</div>' +
       (ready ? '<div style="height:12px"></div><button class="' + (ready >= MIN_SHIP ? '' : 'secondary') + '" id="ship">Get a shipping label</button>' : '') + '</div>' +
-      (settings.guides_published ? '<a class="btnlink" href="guides.html" style="margin-bottom:12px">📖 Guides</a>' : '') +
-      (tel ? '<h2>Need Ethan?</h2><div class="row"><a class="btnlink green" href="sms:' + tel + '">💬 Message Ethan</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' : '') +
+      (settings.guides_published ? '<a class="btnlink" href="guides.html" style="margin-bottom:12px">Guides</a>' : '') +
+      (tel ? '<h2>Need Ethan?</h2><div class="row"><a class="btnlink green" href="sms:' + tel + '">Message Ethan</a><a class="btnlink" href="tel:' + tel + '">Call</a></div>' : '') +
       '<div class="row" style="margin-top:18px"><button class="link" id="help">Rules &amp; help</button><button class="link" id="mydetails">My details</button><button class="link" id="out" style="text-align:right">Log out</button></div>' +
       '<div class="sync" id="syncline">' + syncLine() + '</div>');
     if ($('agreego')) $('agreego').onclick = function () { go('agreement'); };
@@ -895,13 +895,13 @@
       if (!askThread.length) h += '<div class="card"><b>Try asking</b><div class="chips" style="margin-top:10px">' + ASK_STARTERS.map(function (s, i) { return '<button class="secondary small" data-st="' + i + '">' + esc(s) + '</button>'; }).join('') + '</div></div>';
       askThread.forEach(function (m, i) {
         if (m.role === 'me') { h += '<div class="bub me">' + nl(esc(m.text)) + '</div>'; return; }
-        h += '<div class="bub ai">' + nl(esc(m.text)) + (m.id && !m.err ? '<div class="rate"><button class="secondary small' + (m.rating === 1 ? ' picked' : '') + '" data-rate="1" data-i="' + i + '">👍 Helpful</button><button class="secondary small' + (m.rating === -1 ? ' picked' : '') + '" data-rate="-1" data-i="' + i + '">👎 Not right</button></div>' : '') + '</div>';
+        h += '<div class="bub ai">' + nl(esc(m.text)) + (m.id && !m.err ? '<div class="rate"><button class="secondary small' + (m.rating === 1 ? ' picked' : '') + '" data-rate="1" data-i="' + i + '">Helpful</button><button class="secondary small' + (m.rating === -1 ? ' picked' : '') + '" data-rate="-1" data-i="' + i + '">Not right</button></div>' : '') + '</div>';
       });
       if (askBusy) h += '<div class="bub ai muted">Thinking…</div>';
       h += '<div class="card" style="margin-top:6px"><textarea id="askq" rows="3" maxlength="600" placeholder="Type your question" enterkeyhint="send" autocomplete="off"></textarea><div class="gap"></div><button id="asksend"' + (askBusy ? ' disabled' : '') + '>Ask</button></div>';
-      if (link) h += '<a class="btnlink green" id="asktext" href="' + link + '">💬 Still not sure? Text Ethan</a>';
+      if (link) h += '<a class="btnlink green" id="asktext" href="' + link + '">Still not sure? Text Ethan</a>';
       if (askThread.length) h += '<div style="text-align:center;margin-top:8px"><button class="link" id="askclear">Clear this chat</button></div>';
-      if (isOwner()) h += '<h2>What partners have asked</h2><div id="asklog" class="muted">Loading…</div>';
+      if (isOwner()) h += '<h2>What partners have asked</h2><div id="asklog"><span class="skel s2"></span></div>';
       shell(h);
       if ($('askq')) $('askq').value = draft;
       if ($('askq')) $('askq').oninput = function () { draft = this.value; };
@@ -947,7 +947,7 @@
         var p = partnerById(q.partner_id);
         return '<div class="card flat"><div class="between row"><b>' + esc(p ? p.name : 'Someone') + '</b><span class="muted fixed">' + esc(fmtDate(q.created_at)) + '</span></div>' +
           '<div style="margin:6px 0">' + nl(esc(q.question)) + '</div><div class="muted">' + nl(esc(q.answer || '')) + '</div>' +
-          '<div style="margin-top:8px">' + (q.status !== 'ok' ? '<span class="chip">' + esc(q.status) + '</span> ' : '') + (q.rating === -1 ? '<span class="chip">👎 not right</span> ' : q.rating === 1 ? '<span class="chip">👍 helpful</span> ' : '') + (q.texted_at ? '<span class="chip">texted you</span>' : '') + '</div></div>';
+          '<div style="margin-top:8px">' + (q.status !== 'ok' ? '<span class="chip">' + esc(q.status) + '</span> ' : '') + (q.rating === -1 ? '<span class="chip">not right</span> ' : q.rating === 1 ? '<span class="chip">helpful</span> ' : '') + (q.texted_at ? '<span class="chip">texted you</span>' : '') + '</div></div>';
       }).join('') : '<div class="empty">No questions yet.</div>';
       el.innerHTML = html;
     }
@@ -958,18 +958,18 @@
     var tel = phoneForLinks();
     shell('<h1>Rules &amp; help</h1>' +
       '<div class="card"><b>The rules</b><ul class="rules">' +
-      '<li>Log each phone <b>after</b> you’ve bought it — not during the sale.</li>' +
+      '<li>Log each phone <b>after</b> you’ve bought it, not during the sale.</li>' +
       '<li>Price paid should stay within <b>the quote minus the deductions</b>. If it goes over, the app still saves it but flags it for Ethan.</li>' +
       '<li>Battery under 85%: $50 off (iPhone 14 and below) or $70 off (15 and above). Always taken under 80%.</li>' +
       '<li>Smashed camera lens: $50 each. If the camera itself is exposed: $50 each.</li>' +
       '<li>A scratched or replaced screen counts as a broken screen.</li>' +
-      '<li>Damaged phones: when you have ' + MIN_SHIP + ' or more (or Ethan says it’s OK to ship fewer), tap <b>Ship › Message Ethan for a label</b>. It opens a text to Ethan, all written out for you. He sends back the label — print it, pack the box and post it, then tap <b>I’ve sent the parcel</b>.</li>' +
+      '<li>Damaged phones: when you have ' + MIN_SHIP + ' or more (or Ethan says it’s OK to ship fewer), tap <b>Ship › Message Ethan for a label</b>. It opens a text to Ethan, all written out for you. He sends back the label, print it, pack the box and post it, then tap <b>I’ve sent the parcel</b>.</li>' +
       '<li>Mint phones you keep.</li></ul></div>' +
       '<div class="card"><b>Using the app</b><ul class="rules"><li>No signal? Keep logging. Phones are saved on your phone and send by themselves.</li>' +
-      '<li>Made a mistake? In <b>Phones</b>, tap <b>Edit</b> or <b>Delete</b> — only until it’s shipped.</li>' +
+      '<li>Made a mistake? In <b>Phones</b>, tap <b>Edit</b> or <b>Delete</b>, only until it’s shipped.</li>' +
       '<li>If the app closes halfway through a phone, it’s saved. Open the app and tap <b>Continue</b>.</li></ul></div>' +
-      (tel ? '<div class="row"><a class="btnlink green" href="sms:' + tel + '">💬 Message Ethan</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' : '') +
-      '<a class="btnlink" href="ship-guide.html" style="margin-top:6px">📦 How to pack &amp; post</a>' +
+      (tel ? '<div class="row"><a class="btnlink green" href="sms:' + tel + '">Message Ethan</a><a class="btnlink" href="tel:' + tel + '">Call</a></div>' : '') +
+      '<a class="btnlink" href="ship-guide.html" style="margin-top:6px">How to pack &amp; post</a>' +
       '<div class="gap"></div><button class="secondary" id="back">Back</button><div class="sync">' + esc(versionText(VERSION)) + '</div>');
     $('back').onclick = function () { go('home'); };
   };
@@ -985,7 +985,7 @@
     $('back').onclick = function () { go('home'); };
   };
   function describe(i) {
-    if (i.kind === 'phone') return i.row.model + (i.row.storage_gb ? ' ' + storageText(i.row.storage_gb) : '') + ' — paid ' + money(i.row.price_paid_cents);
+    if (i.kind === 'phone') return i.row.model + (i.row.storage_gb ? ' ' + storageText(i.row.storage_gb) : '') + ', paid ' + money(i.row.price_paid_cents);
     if (i.kind === 'batch') return 'Label request for ' + i.phoneIds.length + ' phones';
     if (i.kind === 'posted') return 'Marking a shipment as posted';
     if (i.kind === 'edit') return 'A change to a saved phone';
@@ -1144,7 +1144,7 @@
       var s = lineState(l);
       html += '<div class="dedrow"><button type="button" class="tog' + (s.include ? ' on' : '') + '" data-inc="' + l.id + '"' + (l.required ? ' disabled' : '') + '>' + (s.include ? '✓' : '') + '</button><div style="flex:1">' + esc(l.label) +
         (l.required ? '<small style="display:block">Always deducted under 80%</small>' : '') +
-        (!l.priced ? '<small class="err" style="display:block">No set price for this model — ask Ethan, or type an amount</small>' : '') +
+        (!l.priced ? '<small class="err" style="display:block">No set price for this model, ask Ethan, or type an amount</small>' : '') +
         '</div><input class="amt" type="number" inputmode="decimal" data-amt="' + l.id + '" value="' + (s.cents / 100) + '"></div>';
     });
     html += '<div class="row between" style="margin-top:12px"><span><b>Total deductions</b></span><span class="fixed" style="width:120px"><input id="dtotal" type="number" inputmode="decimal" value="' + (t.total / 100) + '" style="font-weight:800;font-size:18px"></span></div>' +
@@ -1152,8 +1152,8 @@
     html += '<div class="card"><label>Type</label><div class="seg" id="typeseg"><button type="button" data-type="damaged" class="' + (draft.type === 'damaged' ? 'on damaged' : '') + '">Damaged</button><button type="button" data-type="mint" class="' + (draft.type === 'mint' ? 'on mint' : '') + '">Mint</button></div>' +
       '<div class="hint">' + (draft.type === 'damaged' || profile.funded ? 'Ships to Ethan.' : 'You keep it.') + ' Suggested: ' + suggestType + (suggestType === 'mint' ? (profile.funded ? ' (no real faults)' : ' (you keep it and sell it yourself)') : ' (a real fault or a very bad battery, so it goes to Ethan)') + '. Not sure? Ask Ethan.</div>' +
       bookingDamageWarn() + '<label>Price paid ($)</label><input id="paid" type="number" inputmode="decimal" value="' + esc(draft.paid) + '"><div id="capwarn"></div><div id="commhint"></div></div>';
-    html += '<div class="card"><b>📷 Photo of the phone</b><div class="muted">Optional, but it makes the phones much easier to tell apart later.</div>' + (draftPhoto ? '<img class="pthumb big" alt="Your photo" src="' + draftPhoto + '">' : '') +
-      '<div style="margin-top:10px"><button type="button" class="secondary small" id="takephoto">' + (draftPhoto ? 'Retake photo' : '📷 Take a photo') + '</button>' + (draftPhoto ? ' <button type="button" class="link" id="dropphoto">Remove</button>' : '') + '</div></div>';
+    html += '<div class="card"><b>Photo of the phone</b><div class="muted">Optional, but it makes the phones much easier to tell apart later.</div>' + (draftPhoto ? '<img class="pthumb big" alt="Your photo" src="' + draftPhoto + '">' : '') +
+      '<div style="margin-top:10px"><button type="button" class="secondary small" id="takephoto">' + (draftPhoto ? 'Retake photo' : 'Take a photo') + '</button>' + (draftPhoto ? ' <button type="button" class="link" id="dropphoto">Remove</button>' : '') + '</div></div>';
     $('sum').innerHTML = html;
     $('takephoto').onclick = function () { pickPhoto(function (du) { draftPhoto = du; renderSummary(); }); };
     if ($('dropphoto')) $('dropphoto').onclick = function () { draftPhoto = null; renderSummary(); };
@@ -1175,7 +1175,7 @@
     var cap = maxPay(q, t.total), paid = dollarsToCents(draft.paid);
     refreshCommission(t);
     var warn = $('capwarn');
-    if (warn) warn.innerHTML = (cap !== null && paid !== null && paid > cap) ? '<div class="err">This is ' + money(paid - cap) + ' over the top of the quote (' + money(cap) + '). You can still save it — Ethan will see it flagged.</div>' : '';
+    if (warn) warn.innerHTML = (cap !== null && paid !== null && paid > cap) ? '<div class="err">This is ' + money(paid - cap) + ' over the top of the quote (' + money(cap) + '). You can still save it, Ethan will see it flagged.</div>' : '';
   }
 
   // For a mint phone: show Declan the commission this phone adds to his statement, worked out by the database (he never sees the price sheet)
@@ -1232,8 +1232,8 @@
     setQueue(queue); draft = null; persistDraft(); saving = false; syncQueue();
     current = 'saved'; $actions.innerHTML = ''; renderTabs();
     shell('<div class="brand"><h1 class="ok">Saved ✓</h1></div><div class="card"><b>' + esc(row.model) + (row.storage_gb ? ' ' + storageText(row.storage_gb) : '') + '</b><div class="muted">' + esc(row.colour || '') + '</div><div style="margin-top:8px">Paid ' + money(row.price_paid_cents) + ' · <span class="pill ' + row.type + '">' + row.type + '</span></div></div>' +
-      (navigator.onLine ? '' : '<p class="muted">No signal — it’s saved on your phone and will send by itself.</p>') +
-      (ships(row) && readyToShip().length >= MIN_SHIP ? '<div class="tip"><b>You have ' + readyToShip().length + ' damaged phones — time to ship a batch!</b></div>' : '') +
+      (navigator.onLine ? '' : '<p class="muted">No signal, it’s saved on your phone and will send by itself.</p>') +
+      (ships(row) && readyToShip().length >= MIN_SHIP ? '<div class="tip"><b>You have ' + readyToShip().length + ' damaged phones, time to ship a batch!</b></div>' : '') +
       '<button id="again">Log another</button><div class="gap"></div><button class="secondary" id="home">Home</button>');
     $app.className = '';
     $('again').onclick = function () { go('log'); }; $('home').onclick = function () { go('home'); };
@@ -1268,7 +1268,7 @@
     var has = !!p.photo_path || photoPending(p.id), mine = !isOwner() && !p._failed;
     if (!has && !mine) return '';
     return '<div class="photorow">' + (has ? '<img class="pthumb" alt="Photo of the phone" data-photo="' + esc(p.photo_path || '') + '" data-pid="' + esc(p.id) + '">' : '') +
-      (mine ? '<button class="secondary small" type="button" data-photoadd="' + esc(p.id) + '">📷 ' + (has ? 'Change photo' : 'Add a photo') + '</button>' : '') + '</div>';
+      (mine ? '<button class="secondary small" type="button" data-photoadd="' + esc(p.id) + '">' + (has ? 'Change photo' : 'Add a photo') + '</button>' : '') + '</div>';
   }
   function showBigPhoto(src) {
     var d = document.createElement('div'); d.id = 'photoview'; d.innerHTML = '<img src="' + esc(src) + '" alt="Photo of the phone"><div>Tap to close</div>';
@@ -1318,7 +1318,7 @@
   function statusLabel(p) {
     if (p.type === 'mint' && p.status === 'bought' && !funded(p)) return p.sold_price_cents != null ? ['received', '✓ Sold'] : ['kept', isStaff() ? 'With ' + String((partnerById(p.partner_id) || { name: 'partner' }).name).split(' ')[0] : 'With you'];
     if (p.batch_id && p.status === 'bought') { var b = allBatches().filter(function (x) { return x.id === p.batch_id; })[0]; if (b) return STAGE_TEXT[batchStage(b)]; }
-    return { bought: ['bought', 'Bought'], shipped: ['shipped', '📦 Shipped'], received: ['received', '✓ Received'] }[p.status] || ['bought', p.status];
+    return { bought: ['bought', 'Bought'], shipped: ['shipped', 'Shipped'], received: ['received', '✓ Received'] }[p.status] || ['bought', p.status];
   }
   VIEWS.phones = function () {
     var phones = allPhones();
@@ -1342,7 +1342,7 @@
           damageLine(p) + bookedLine(p) +
           '<div style="margin-top:10px"><span class="pill ' + st[0] + '">' + st[1] + '</span>' + (overLimit(p) ? ' <span class="pill damaged">⚠ Over limit</span>' : '') + (p._failed ? ' <span class="err">couldn’t send</span>' : p._pending ? ' <span class="muted">waiting to send</span>' : '') + (track ? ' <span class="muted">· Tracking ' + esc(track) + '</span>' : '') + '</div>' +
           (p.type === 'mint' && p.sold_price_cents != null ? '<div style="margin-top:8px"><b>Sold for ' + money(p.sold_price_cents) + '</b> <span class="muted">· ' + (p.sold_price_cents - p.price_paid_cents >= 0 ? '+' : '') + money(p.sold_price_cents - p.price_paid_cents) + ' on what you paid</span>' + (priceFor(p) ? '<div class="muted">Recommended list was ' + money(priceFor(p).list_cents) + ' · ' + (p.sold_price_cents - priceFor(p).list_cents >= 0 ? '+' : '') + money(p.sold_price_cents - priceFor(p).list_cents) + '</div>' : '') + '</div>' : '') +
-          (!isOwner() && p.type === 'mint' && !funded(p) && !p._failed ? '<div class="acts"><button class="small" data-sold="' + p.id + '">' + (p.sold_price_cents != null ? 'Change sale price' : '💰 Mark sold') + '</button>' + (p.sold_price_cents == null ? '<button class="secondary small" data-fb="' + p.id + '">📋 Facebook description</button>' : '') + (canEdit && p.sold_price_cents == null ? '<button class="secondary small" data-edit="' + p.id + '">Edit</button><button class="secondary small" data-del="' + p.id + '" style="color:var(--red)">Delete</button>' : '') + '</div>'
+          (!isOwner() && p.type === 'mint' && !funded(p) && !p._failed ? '<div class="acts"><button class="small" data-sold="' + p.id + '">' + (p.sold_price_cents != null ? 'Change sale price' : 'Mark sold') + '</button>' + (p.sold_price_cents == null ? '<button class="secondary small" data-fb="' + p.id + '">Facebook description</button>' : '') + (canEdit && p.sold_price_cents == null ? '<button class="secondary small" data-edit="' + p.id + '">Edit</button><button class="secondary small" data-del="' + p.id + '" style="color:var(--red)">Delete</button>' : '') + '</div>'
             : canEdit ? '<div class="acts"><button class="secondary small" data-edit="' + p.id + '">' + (isOwner() ? 'Fix details' : 'Edit') + '</button>' + (isOwner() ? '' : '<button class="secondary small" data-del="' + p.id + '" style="color:var(--red)">Delete</button>') + '</div>' : '') + photoRow(p) + '</div>';
       }).join('') : '<div class="empty">' + (phones.length && !window.__recvd.length ? 'Nothing matches that.' : phones.length ? 'Nothing in hand. Everything has been received.' : 'No phones yet. Log your first one!') + '</div>') +
       (window.__recvd.length ? '<details class="fold"><summary>✓ Received by Ethan <b>' + window.__recvd.length + '</b></summary>' + window.__recvd.map(function (p) { return '<div class="card phonecard"><div class="top"><div><div class="name">' + esc(p.model) + (p.storage_gb ? ' ' + storageText(p.storage_gb) : '') + '</div><div class="meta">' + esc(p.colour || '') + (p.colour ? ' · ' : '') + fmtDate(p.bought_at) + ' · paid ' + money(p.price_paid_cents) + '</div></div><span class="pill ' + p.type + '">' + p.type + '</span></div>' + (isOwner() ? '<div class="acts"><button class="secondary small" data-edit="' + p.id + '">Fix details</button></div>' : '') + '</div>'; }).join('') + '</details>' : ''));
@@ -1384,7 +1384,7 @@
       var list = function (label, arr) { return arr.length ? '<div style="margin-top:6px"><b>' + label + ' (' + arr.length + ')</b><div class="muted">' + arr.map(function (p) { return esc(phoneName(p)) + ' · ' + money(p.price_paid_cents); }).join('<br>') + '</div></div>' : ''; };
       return '<div style="padding:10px 0;border-top:1px solid var(--line)"><b>' + esc(pt.name) + '</b>' + list('Mint, not sold yet', mint) + list('Damaged, not with you yet', dmg) + '</div>';
     }).join('');
-    return '<details class="card" style="margin-bottom:14px"><summary><b>📦 What all partners are holding</b></summary>' + (rows || '<div class="muted" style="margin-top:8px">Nothing at the moment.</div>') + '</details>';
+    return '<details class="card" style="margin-bottom:14px"><summary><b>What all partners are holding</b></summary>' + (rows || '<div class="muted" style="margin-top:8px">Nothing at the moment.</div>') + '</details>';
   }
   // ---- Ethan: tick the damaged phones you are physically holding; they then appear in the Cash4Phones app and the week's statement
   function toReceive() { return allPhones().filter(function (p) { return ships(p) && p.status === 'bought' && !p.batch_id && !p._pending; }); }
@@ -1551,10 +1551,10 @@
       }).join('') + '</div><div class="card"><div class="bar"><i style="width:' + Math.min(100, Math.round(n / MIN_SHIP * 100)) + '%"></i></div><div class="muted">Ask for a label when you have ' + MIN_SHIP + ' or more. Ethan will send it to you.</div>' +
         (n > 0 && n < MIN_SHIP ? '<div style="margin-top:10px"><button type="button" class="chip' + (window._few ? ' on' : '') + '" id="few">Ethan said it’s OK to ship fewer than ' + MIN_SHIP + '</button></div>' : '') + '</div>' +
         (asked ? '<div class="card"><b>Did you send the message to Ethan?</b><div class="muted">Messages should have opened with everything written out. The message is also copied, so you can paste it if it didn’t.</div><div class="gap"></div><button id="sent">Yes, I sent it</button><div class="gap"></div><button class="secondary" id="again">Copy the message again</button><div class="gap"></div><button class="link" id="notyet">Not yet</button></div>'
-          : n === 0 ? '<button disabled>Message Ethan for a label</button>' : '<a class="btnlink green" id="go" href="' + smsHref(labelMessage(chosen())) + '">💬 Message Ethan for a label</a>') + '<div class="err" id="err"></div>' : '<div class="empty">No damaged phones waiting to ship.</div>';
+          : n === 0 ? '<button disabled>Message Ethan for a label</button>' : '<a class="btnlink green" id="go" href="' + smsHref(labelMessage(chosen())) + '">Message Ethan for a label</a>') + '<div class="err" id="err"></div>' : '<div class="empty">No damaged phones waiting to ship.</div>';
       var mine = batches.length ? '<h2>Your shipments</h2>' + batches.map(function (b) {
         var st = batchStage(b), ph = batchPhones(b.id), t = STAGE_TEXT[st];
-        var sentBtn = function (cls) { return '<div class="gap"></div><button class="' + cls + '" data-posted="' + b.id + '">📦 I’ve sent the parcel</button>'; };
+        var sentBtn = function (cls) { return '<div class="gap"></div><button class="' + cls + '" data-posted="' + b.id + '">I’ve sent the parcel</button>'; };
         var body = st === 'waiting' ? '<div class="muted">Ethan will text you the label. Once you’ve dropped the box at the Post Office, tap the button.</div>' + sentBtn('secondary')
           : st === 'label' ? '<div style="margin-top:8px"><b>Tracking ' + esc(b.tracking_number || '') + '</b></div><div class="muted">Print the label, pack the box and post it. Then tap the button.</div>' + sentBtn('')
           : st === 'posted' ? '<div class="muted" style="margin-top:6px">' + (b.tracking_number ? 'Tracking ' + esc(b.tracking_number) + ' · ' : '') + 'sent ' + fmtDate(b.posted_at) + (profile.funded ? '' : profile.pay_on_arrival ? '. Ethan pays you in one amount when it arrives.' : '. Ethan has been told to pay you the first half.') + '</div>'
@@ -1562,7 +1562,7 @@
         return '<div class="card"><div class="row between"><b>' + ph.length + (ph.length === 1 ? ' phone' : ' phones') + '</b><span class="pill ' + t[0] + ' fixed">' + t[1] + '</span></div>' + body + (b._pending ? '<div class="muted">waiting to send</div>' : '') + '</div>';
       }).join('') : '';
       var payTip = profile.funded ? '' : profile.pay_on_arrival ? '<div class="tip"><b>You’re paid in one amount when the parcel arrives.</b> The sooner you ship, the sooner it gets to Ethan.</div>' : '<div class="tip"><b>You get half when you post it</b> and the other half when it arrives. The sooner you ship, the sooner you’re paid.</div>';
-      shell('<h1>Ship</h1>' + payTip + '<a class="btnlink" href="ship-guide.html" style="margin-bottom:14px">📦 How to pack &amp; post</a>' + req + mine);
+      shell('<h1>Ship</h1>' + payTip + '<a class="btnlink" href="ship-guide.html" style="margin-bottom:14px">How to pack &amp; post</a>' + req + mine);
       all('[data-p]').forEach(function (b) { b.onclick = function () { sel[b.getAttribute('data-p')] = !sel[b.getAttribute('data-p')]; render(); }; });
       if ($('few')) $('few').onclick = function () { window._few = !window._few; render(); };
       all('[data-posted]').forEach(function (b) { b.onclick = function () { if (!confirm('Have you dropped the box at the Post Office? Ethan is told straight away.')) return; queue.push({ kind: 'posted', id: b.getAttribute('data-posted'), at: new Date().toISOString() }); setQueue(queue); syncQueue(); go('ship', undefined, true); }; });
@@ -1625,9 +1625,9 @@
       (b.note ? '<div class="muted" style="overflow-wrap:anywhere">' + esc(b.note) + '</div>' : '') +
       '<div style="margin-top:6px;font-weight:700;overflow-wrap:anywhere">' + (b.phone ? esc(b.phone) : '<span class="muted">No number yet' + (isOwner() ? ' (tap Edit to add it)' : ', ask Ethan') + '</span>') + '</div>';
     if (!closed) {
-      o += (mine ? '<div class="row" style="margin-top:10px">' + (href ? '<a class="btnlink green" href="sms:' + href + '">💬 Text</a><a class="btnlink" href="tel:' + href + '">📞 Call</a>' : '') + '</div>' : '<div class="muted" style="margin-top:8px">' + (b.status === 'new' ? esc(buyerWho(b.assigned_to)) + ' will text them.' : esc(buyerWho(b.assigned_to)) + ' has texted them.') + '</div>') +
-        '<div class="row" style="margin-top:8px">' + (mine && b.status === 'new' ? '<button class="secondary" data-bst="texted|' + b.id + '">✓ I texted them</button>' : '') + '<button class="secondary" data-bst="sold|' + b.id + '">💰 Sold</button></div>' +
-        '<div class="row" style="margin-top:8px"><button class="secondary" data-bst="dead|' + b.id + '">Not interested</button>' + (isOwner() ? '<button class="secondary" data-bedit="' + b.id + '">✏️ Edit</button>' : '') + '</div>';
+      o += (mine ? '<div class="row" style="margin-top:10px">' + (href ? '<a class="btnlink green" href="sms:' + href + '">Text</a><a class="btnlink" href="tel:' + href + '">Call</a>' : '') + '</div>' : '<div class="muted" style="margin-top:8px">' + (b.status === 'new' ? esc(buyerWho(b.assigned_to)) + ' will text them.' : esc(buyerWho(b.assigned_to)) + ' has texted them.') + '</div>') +
+        '<div class="row" style="margin-top:8px">' + (mine && b.status === 'new' ? '<button class="secondary" data-bst="texted|' + b.id + '">✓ I texted them</button>' : '') + '<button class="secondary" data-bst="sold|' + b.id + '">Sold</button></div>' +
+        '<div class="row" style="margin-top:8px"><button class="secondary" data-bst="dead|' + b.id + '">Not interested</button>' + (isOwner() ? '<button class="secondary" data-bedit="' + b.id + '">Edit</button>' : '') + '</div>';
     } else {
       o += '<div class="row" style="margin-top:10px"><button class="secondary" data-bst="new|' + b.id + '">Put back to “To text”</button>' + (isOwner() ? '<button class="secondary" data-bdel="' + b.id + '">Delete</button>' : '') + '</div>';
     }
@@ -1639,7 +1639,7 @@
     shell('<h1>Buyers</h1><div class="muted" style="margin-bottom:10px">' + (isOwner() ? 'People who asked if you sell phones. Save their number and what they want, and give them to the person who will text them.' : 'People Ethan has passed to you. Text them about the phone they want.') + '</div>' +
       (isOwner() ? (buyerAdd ? '<h2>New buyer</h2>' + buyerForm(null) : (editing ? '<h2>Edit buyer</h2>' + buyerForm(editing) : '<button id="badd">＋ Add a buyer</button><div class="gap"></div>')) : '') +
       (buyersErr ? '<div class="err">Couldn’t load: ' + esc(buyersErr) + '</div>' : '') +
-      (!buyersLoaded && !buyersErr ? '<div class="empty">Loading…</div>' : '') +
+      (!buyersLoaded && !buyersErr ? '<span class="skel"></span><span class="skel"></span><span class="skel s2"></span>' : '') +
       (buyersLoaded ? '<h2>To text (' + open.length + ')</h2>' + (open.length ? open.map(buyerCard).join('') : '<div class="empty">Nobody waiting.</div>') +
         (waiting.length ? '<h2>Texted, waiting (' + waiting.length + ')</h2>' + waiting.map(buyerCard).join('') : '') +
         (done.length ? '<h2><button class="link" id="bdone">' + (buyerDoneOpen ? '▾' : '▸') + ' Finished (' + done.length + ')</button></h2>' + (buyerDoneOpen ? done.map(buyerCard).join('') : '') : '') : ''));
@@ -1671,7 +1671,7 @@
         b.disabled = true;
         var r = await sb.from('buyer_leads').update(patch).eq('id', id).select('id');
         if (r.error || !(r.data || []).length) { toast('Couldn’t save: ' + (r.error ? r.error.message : 'not allowed')); b.disabled = false; return; }
-        await loadBuyers(); toast(st === 'texted' ? 'Marked as texted ✓' : st === 'sold' ? 'Sold 💰' : st === 'dead' ? 'Marked not interested' : 'Back to “To text”'); go('buyers', undefined, true);
+        await loadBuyers(); toast(st === 'texted' ? 'Marked as texted ✓' : st === 'sold' ? 'Sold' : st === 'dead' ? 'Marked not interested' : 'Back to “To text”'); go('buyers', undefined, true);
       };
     });
     all('[data-bedit]').forEach(function (b) { b.onclick = function () { buyerEdit = b.getAttribute('data-bedit'); go('buyers', undefined, true); window.scrollTo(0, 0); }; });
@@ -1686,7 +1686,7 @@
     el = $('buyerscard'); if (!el || r.error) return;
     var rows = r.data || [], n = rows.filter(function (b) { return b.status === 'new'; }).length;
     if (!isOwner() && !rows.length) { el.innerHTML = ''; return; }
-    el.innerHTML = '<div class="card tap" id="buyersgo"><div class="row between"><b>👥 Buyers</b>' + (n ? '<span class="pill shipped fixed">' + n + ' to text</span>' : '<span class="muted fixed">' + (rows.length ? rows.length + ' waiting' : 'none waiting') + '</span>') + '</div></div>';
+    el.innerHTML = '<div class="card tap" id="buyersgo"><div class="row between"><b>Buyers</b>' + (n ? '<span class="pill shipped fixed">' + n + ' to text</span>' : '<span class="muted fixed">' + (rows.length ? rows.length + ' waiting' : 'none waiting') + '</span>') + '</div></div>';
     $('buyersgo').onclick = function () { go('buyers'); };
   }
 
@@ -1842,10 +1842,10 @@
     var netHtml = st.net > 0 ? '<div class="big" style="color:#8ff0ab">You pay ' + esc(pn()) + ' ' + money(st.net) + '</div>' : st.net < 0 ? '<div class="big" style="color:#ffd27a">' + esc(pn()) + ' pays you ' + money(-st.net) + '</div>' : '<div class="big">Even</div>';
     shell('<h1>Statement</h1><div class="row between" style="margin-bottom:12px"><button class="secondary small fixed" id="prevk">‹</button><b style="text-align:center">' + fmtPeriod(st.period) + '</b><button class="secondary small fixed" id="nextk">›</button></div>' +
       (noData ? '<div class="tip">The price table hasn’t loaded yet. Open this once with signal.</div>' : '') + stepUpNote() +
-      '<div class="card" style="text-align:center"><div class="muted">Still to settle</div>' + netHtml + (st.missing ? '<div style="color:var(--amber);margin-top:6px">⚠ ' + st.missing + (st.missing === 1 ? ' phone needs' : ' phones need') + ' a price from you — see below</div>' : '') + '</div>' +
+      '<div class="card" style="text-align:center"><div class="muted">Still to settle</div>' + netHtml + (st.missing ? '<div style="color:var(--amber);margin-top:6px">⚠ ' + st.missing + (st.missing === 1 ? ' phone needs' : ' phones need') + ' a price from you, see below</div>' : '') + '</div>' +
       (st.posted.length ? '<h2>' + (st.posted[0].oneAmount ? 'Parcel posted · you pay when it arrives' : 'Parcel posted · pay half now') + '</h2>' + st.posted.map(function (x) {
         return '<div class="card"><b>' + x.count + (x.count === 1 ? ' phone' : ' phones') + '</b><div class="row between" style="margin-top:8px"><span>Cost plus fees</span><b class="fixed">' + money(x.owed) + '</b></div>' + (x.takenOff ? '<div class="row between"><span>Less commission</span><b class="fixed">−' + money(x.takenOff) + '</b></div>' : '') +
-          (x.oneAmount ? '<div class="muted" style="margin-top:6px">' + esc(pn().split(' ')[0]) + ' is paid in one amount when this arrives. Nothing is due yet.</div>' : '<div class="row between"><b>First half</b><b class="fixed">' + money(x.half) + '</b></div><div class="muted" style="margin-top:6px">' + (x.due ? 'The other half is due when it arrives.' : 'First half paid ✓ The rest is due when it arrives.') + '</div>') + '<a class="btnlink" style="margin-top:10px" href="' + parcelMailto(st, x) + '">✉️ Email ' + esc(pn().split(' ')[0]) + ' the breakdown</a></div>';
+          (x.oneAmount ? '<div class="muted" style="margin-top:6px">' + esc(pn().split(' ')[0]) + ' is paid in one amount when this arrives. Nothing is due yet.</div>' : '<div class="row between"><b>First half</b><b class="fixed">' + money(x.half) + '</b></div><div class="muted" style="margin-top:6px">' + (x.due ? 'The other half is due when it arrives.' : 'First half paid ✓ The rest is due when it arrives.') + '</div>') + '<a class="btnlink" style="margin-top:10px" href="' + parcelMailto(st, x) + '">Email ' + esc(pn().split(' ')[0]) + ' the breakdown</a></div>';
       }).join('') : '') +
       '<h2>You owe ' + esc(pn()) + ' · damaged phones</h2>' + (st.damaged.length ? st.damaged.map(function (d) {
         return '<div class="card"><div class="row between"><b>' + d.lines.length + ' phones</b><span class="muted fixed">received ' + fmtDate(d.batch.received_at) + '</span></div>' + d.lines.map(function (l) {
@@ -1864,7 +1864,7 @@
           (l.needsPrice || (valuationMap()[ph.id] || {}).sheet_price_cents != null ? priceInput('sheet', ph.id, (valuationMap()[ph.id] || {}).sheet_price_cents) : '') + '</div>';
       }).join('') + '<div class="row between" style="margin-top:10px"><b>Commission owed</b><b class="fixed">' + money(st.declanOwes) + '</b></div></div>' : '<div class="empty">No commission waiting.</div>') + paidMintHtml(st) +
       (st.posted.length && !st.ethanOwes ? (st.net && !st.posted[0].oneAmount ? '<div class="gap"></div><button id="payhalf">✓ I’ve paid the first half</button><div class="err" id="halferr"></div>' : '') :
-      st.net || st.declanOwes || st.ethanOwes ? '<div class="gap"></div><button id="settle">✓ Done — we’ve settled this up</button><div class="muted" style="margin-top:4px">Tap after the money has been sent. It marks everything above as paid.</div><div class="err" id="settleerr"></div>' : '') +
+      st.net || st.declanOwes || st.ethanOwes ? '<div class="gap"></div><button id="settle">✓ Done, we’ve settled this up</button><div class="muted" style="margin-top:4px">Tap after the money has been sent. It marks everything above as paid.</div><div class="err" id="settleerr"></div>' : '') +
       '<div class="gap"></div><button id="copy" class="secondary">Copy statement</button><div class="gap"></div><button class="secondary" id="rates">Change rates</button>');
     $('prevk').onclick = function () { stmtK--; go('ostatement', undefined, true); };
     $('nextk').onclick = function () { stmtK++; go('ostatement', undefined, true); };
@@ -1907,9 +1907,9 @@
   };
   VIEWS.orates = function () {
     var os = ownerSettings(), bands = (ownerData.bands || []).slice().sort(function (a, b) { return a.band_no - b.band_no; });
-    shell('<h1>Rates</h1><div class="card"><b>Damaged phones — fee to Declan</b><div class="muted">You pay back what he paid, plus a fee for each phone.</div><label>Fee per phone ($)</label><input id="rflat" type="number" inputmode="decimal" value="' + os.flat_cents / 100 + '">' +
+    shell('<h1>Rates</h1><div class="card"><b>Damaged phones: fee to Declan</b><div class="muted">You pay back what he paid, plus a fee for each phone.</div><label>Fee per phone ($)</label><input id="rflat" type="number" inputmode="decimal" value="' + os.flat_cents / 100 + '">' +
       '<div class="row"><div><label>After this many damaged phones in a month</label><input id="rafter" type="number" inputmode="numeric" value="' + (os.bonus_after || '') + '" placeholder="e.g. 35"></div><div><label>…the rest of the month pays ($)</label><input id="rbonus" type="number" inputmode="decimal" value="' + (os.bonus_cents ? os.bonus_cents / 100 : '') + '" placeholder="e.g. 35"></div></div><div class="hint">Leave both empty for one flat fee all month.</div></div>' +
-      '<div class="card"><b>Mint phones — commission by spread</b><div class="muted">Spread = price-sheet value minus what Declan paid.</div>' + bands.map(function (b) {
+      '<div class="card"><b>Mint phones: commission by spread</b><div class="muted">Spread = price-sheet value minus what Declan paid.</div>' + bands.map(function (b) {
         return '<div class="row" style="margin-top:10px"><div>' + (b.min_spread_cents == null ? '<label>Under the next band</label><input disabled value="from $0 (or less)">' : '<label>Spread from ($)</label><input type="number" inputmode="decimal" data-bmin="' + b.band_no + '" value="' + b.min_spread_cents / 100 + '">') + '</div><div><label>Commission ($)</label><input type="number" inputmode="decimal" data-bfee="' + b.band_no + '" value="' + b.fee_cents / 100 + '"></div></div>';
       }).join('') + '</div><div class="err" id="err"></div><button id="save">Save rates</button><div class="gap"></div><button class="secondary" id="back">Back</button>');
     $('back').onclick = function () { go('ostatement'); };
@@ -1942,7 +1942,7 @@
         var fresh = i < 0;
         if (fresh) deals.unshift(d); else deals[i] = Object.assign({}, deals[i], d);
         save('deals', deals); renderTabs();
-        if (fresh && window.DealsRule && window.DealsRule.isBuzz(d)) toast((window.DealsRule.isConsole(d) ? '🎮 ' : window.DealsRule.isMint(d) ? '💎 ' : '🔧 ') + (d.model || 'New deal') + (d.asking != null ? ' · $' + Math.round(d.asking) : ''));
+        if (fresh && window.DealsRule && window.DealsRule.isBuzz(d)) toast((window.DealsRule.isConsole(d) ? '' : window.DealsRule.isMint(d) ? '' : '') + (d.model || 'New deal') + (d.asking != null ? ' · $' + Math.round(d.asking) : ''));
         if ((current === 'odeals' || current === 'otoday' || isDealView(current)) && !typingNow()) softRefresh();
         updateBadge();
       }).subscribe();
@@ -1991,8 +1991,8 @@
     if (Notification.permission === 'denied') { paintPush(el, '<div class="tip">Alerts are blocked. ' + (isAndroidMode() ? 'Press and hold the app icon, tap <b>App info</b> › <b>Notifications</b> and turn them on.' : 'Turn them on in <b>Settings › Notifications › Cash for Phones</b>.') + '</div>'); return; }
     var on = false;
     try { var reg = await navigator.serviceWorker.ready; on = Notification.permission === 'granted' && !!(await reg.pushManager.getSubscription()); } catch (e) { /* ignore */ }
-    if (on) { paintPush(el, '<div class="muted" style="margin:0 2px 12px">🔔 Alerts are on — you’ll get one ' + what + '.</div>'); return; }
-    paintPush(el, '<div class="card"><b>🔔 Alerts</b><div class="muted">Get a notification ' + what + '.</div><div class="gap"></div><button id="pushon">Turn on alerts</button><div class="err" id="pusherr"></div></div>');
+    if (on) { paintPush(el, '<div class="muted" style="margin:0 2px 12px">Alerts are on, you’ll get one ' + what + '.</div>'); return; }
+    paintPush(el, '<div class="card"><b>Alerts</b><div class="muted">Get a notification ' + what + '.</div><div class="gap"></div><button id="pushon">Turn on alerts</button><div class="err" id="pusherr"></div></div>');
   }
   function bindPush() {
     var btn = $('pushon'); if (!btn) return;
@@ -2015,9 +2015,9 @@
     var url = window.CONFIG.SUPABASE_URL.replace(/^https?:\/\//, 'webcal://') + '/functions/v1/calendar?token=' + tok;
     if (isAndroidMode()) {
       var https = window.CONFIG.SUPABASE_URL + '/functions/v1/calendar?token=' + tok;
-      return '<div class="card"><b>📅 Google Calendar (optional)</b><div class="muted">Your meetups can show up in Google Calendar too. On a computer, open calendar.google.com, click <b>+</b> next to <b>Other calendars</b>, choose <b>From URL</b>, paste the link below and click <b>Add calendar</b>. It then appears in the Google Calendar app on your phone. Google can take a few hours to show changes, so rely on the alerts and the list below for anything last-minute. Reminders come from the Google Calendar settings for this calendar.</div><div class="gap"></div><button class="small" data-calcopy="' + esc(https) + '">Copy calendar link</button></div>';
+      return '<div class="card"><b>Google Calendar (optional)</b><div class="muted">Your meetups can show up in Google Calendar too. On a computer, open calendar.google.com, click <b>+</b> next to <b>Other calendars</b>, choose <b>From URL</b>, paste the link below and click <b>Add calendar</b>. It then appears in the Google Calendar app on your phone. Google can take a few hours to show changes, so rely on the alerts and the list below for anything last-minute. Reminders come from the Google Calendar settings for this calendar.</div><div class="gap"></div><button class="small" data-calcopy="' + esc(https) + '">Copy calendar link</button></div>';
     }
-    return '<div class="card"><b>📅 Apple Calendar</b><div class="muted">Add this once. Every meetup Ethan books then appears in your calendar by itself, with a reminder. Changes can take a little while to show up, so check this list for anything last-minute.</div><div class="gap"></div><a class="btnlink green" href="' + url + '">Add to Apple Calendar</a></div>';
+    return '<div class="card"><b>Apple Calendar</b><div class="muted">Add this once. Every meetup Ethan books then appears in your calendar by itself, with a reminder. Changes can take a little while to show up, so check this list for anything last-minute.</div><div class="gap"></div><a class="btnlink green" href="' + url + '">Add to Apple Calendar</a></div>';
   }
   function nextMeetupCard() {
     var now = new Date(), mine = sortedMeetups().filter(function (m) { return m.status === 'booked'; });
@@ -2025,14 +2025,14 @@
     var overdue = mine.filter(function (m) { return new Date(m.starts_at) < now; }).length;
     var html = '';
     if (overdue) html += '<div class="tip" id="nextm"><b>' + overdue + (overdue === 1 ? ' meetup needs' : ' meetups need') + ' an answer.</b> Log the phone you bought, or mark it No sale / No show. Tap here.</div>';
-    if (next) html += '<div class="card" id="nextm" style="cursor:pointer"><div class="muted" style="font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:12px">Next meetup</div><div class="name" style="font-size:18px;font-weight:800;margin-top:4px">' + fmtWhen(next.starts_at, next.partner_id) + '</div><div>' + esc(next.seller_name) + ' · ' + esc(next.model) + '</div>' + (next.location ? '<div class="muted">📍 ' + esc(next.location) + '</div>' : '') + '</div>';
+    if (next) html += '<div class="card" id="nextm" style="cursor:pointer"><div class="muted" style="font-weight:700;text-transform:uppercase;letter-spacing:.08em;font-size:12px">Next meetup</div><div class="name" style="font-size:18px;font-weight:800;margin-top:4px">' + fmtWhen(next.starts_at, next.partner_id) + '</div><div>' + esc(next.seller_name) + ' · ' + esc(next.model) + '</div>' + (next.location ? '<div class="muted">' + esc(next.location) + '</div>' : '') + '</div>';
     return html;
   }
   // Google review link (Ethan sets it in app_settings). Partners ask every seller once they've been paid.
   function reviewUrl() { return String((cityName() === 'Perth' ? settings.review_url_perth : settings.review_url) || '').trim(); } // Perth has no Google listing yet, so never send its sellers to the Townsville one
   function reviewCard() {
     if (isOwner() || !reviewUrl()) return '';
-    return '<div class="card"><b>⭐ Google review link</b><div class="muted" style="margin-top:2px">Ask every seller once they’ve been paid. Show them this, or send it to them.</div><div class="row" style="margin-top:10px;gap:8px"><button class="small" data-review="share">Share link</button><button class="secondary small" data-review="copy">Copy link</button></div></div>';
+    return '<div class="card"><b>Google review link</b><div class="muted" style="margin-top:2px">Ask every seller once they’ve been paid. Show them this, or send it to them.</div><div class="row" style="margin-top:10px;gap:8px"><button class="small" data-review="share">Share link</button><button class="secondary small" data-review="copy">Copy link</button></div></div>';
   }
   document.addEventListener('click', function (e) {
     var cb = e.target && e.target.closest ? e.target.closest('[data-calcopy]') : null;
@@ -2084,8 +2084,8 @@
     var staff = isStaff(), pt = staff ? partnerById(m.partner_id) : null;
     var tel = telFor(m.seller_contact), me = staff ? String(pt && pt.name || 'Cash for Phones').split(' ')[0] : (profile.name || 'Declan'), first = String(m.seller_name || '').split(' ')[0] || 'there';
     var phoneLine = '<div class="muted" style="margin-top:4px">' + esc(m.seller_contact) + '</div>';
-    if (!staff && m.status !== 'booked') return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
-    if (m.status !== 'booked' || (forOwnerMeetup(m) && new Date(m.starts_at).getTime() < Date.now() - 3600000)) { var ns = staff && m.status === 'no_show'; return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + (ns ? '<a class="btnlink green" href="' + smsTo(tel, rescheduleTxt(m, 'noshow')) + '">🔁 Reschedule message</a>' : '') + '<a class="btnlink' + (ns ? '' : ' green') + '" href="sms:' + tel + '">💬 Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a>' + (ns && isOwner() ? '<button class="secondary small" data-mrebook="' + m.id + '">📅 Rebook</button>' : '') + '</div>' + phoneLine; }
+    if (!staff && m.status !== 'booked') return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="tel:' + tel + '">Call</a></div>' + phoneLine;
+    if (m.status !== 'booked' || (forOwnerMeetup(m) && new Date(m.starts_at).getTime() < Date.now() - 3600000)) { var ns = staff && m.status === 'no_show'; return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + (ns ? '<a class="btnlink green" href="' + smsTo(tel, rescheduleTxt(m, 'noshow')) + '">Reschedule message</a>' : '') + '<a class="btnlink' + (ns ? '' : ' green') + '" href="sms:' + tel + '">Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">Call</a>' + (ns && isOwner() ? '<button class="secondary small" data-mrebook="' + m.id + '">Rebook</button>' : '') + '</div>' + phoneLine; }
     var tz = pt && pt.timezone || undefined, d = new Date(m.starts_at), clock = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }),
       isToday = d.toLocaleDateString('en-CA', { timeZone: tz }) === new Date().toLocaleDateString('en-CA', { timeZone: tz }),
       day = isToday ? 'today' : 'on ' + d.toLocaleDateString('en-AU', { weekday: 'long', timeZone: tz });
@@ -2111,8 +2111,8 @@
     }
     var sentAt = function (iso) { return iso ? ' ✓' : ''; };
     var msgBtn = function (kind, txt, label, at) { return '<a class="btnlink ' + (at ? '' : 'green') + '" data-msent="' + kind + '" data-mid="' + m.id + '" href="' + smsTo(tel, txt) + '">' + label + sentAt(at) + '</a>'; };
-    return (m.reschedule_requested_at ? '' : '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + msgBtn('morning', morningTxt, '☀️ Morning message', m.morning_sent_at) + msgBtn('hour', hourTxt, '⏰ 1-hour message', m.hour_sent_at) + '</div>') +
-      '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="' + smsTo(tel, arriveTxt) + '">📍 I’ve arrived</a><a class="btnlink" href="tel:' + tel + '">📞 Call</a></div>' + phoneLine;
+    return (m.reschedule_requested_at ? '' : '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + msgBtn('morning', morningTxt, 'Morning message', m.morning_sent_at) + msgBtn('hour', hourTxt, '⏰ 1-hour message', m.hour_sent_at) + '</div>') +
+      '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="' + smsTo(tel, arriveTxt) + '">I’ve arrived</a><a class="btnlink" href="tel:' + tel + '">Call</a></div>' + phoneLine;
   }
   // tapping a drafted-message button records that it was sent (so the card shows a tick and Ethan can see who is being reminded)
   document.addEventListener('click', function (e) {
@@ -2140,7 +2140,7 @@
     var p = partnerById(m.partner_id), tz = p && p.timezone || 'Australia/Brisbane', first = p ? String(p.name).split(' ')[0] : 'there';
     var clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
     var txt = 'Hey ' + first + ', how did the ' + clock + ' meetup with ' + m.seller_name + ' go? Log the phone, or tap No sale / No show in the app.';
-    return p && p.ship_phone ? '<a class="btnlink green small" href="' + smsTo(telFor(p.ship_phone), txt) + '">💬 Text ' + esc(first) + '</a>' : '';
+    return p && p.ship_phone ? '<a class="btnlink green small" href="' + smsTo(telFor(p.ship_phone), txt) + '">Text ' + esc(first) + '</a>' : '';
   }
   // each phone on its own line with its own quote; the partner logs them one at a time
   function meetupPhones(m) {
@@ -2172,7 +2172,7 @@
   function sellerRow(m) {
     if (!needsSeller(m)) return '';
     var got = sellerTicks.indexOf(m.id) > -1;
-    return '<div class="row between" style="margin-top:8px;gap:8px"><span class="muted">🧾 ' + (got ? '<b style="color:var(--green)">✓ Seller details received</b>' : 'Seller details not received yet') + '</span><button type="button" class="small" data-sd="' + esc(m.id) + '">' + (got && isOwner() ? 'View' : 'Show QR') + '</button></div>';
+    return '<div class="row between" style="margin-top:8px;gap:8px"><span class="muted">' + (got ? '<b style="color:var(--green)">✓ Seller details received</b>' : 'Seller details not received yet') + '</span><button type="button" class="small" data-sd="' + esc(m.id) + '">' + (got && isOwner() ? 'View' : 'Show QR') + '</button></div>';
   }
   function loadQrLib() {
     return new Promise(function (res, rej) {
@@ -2234,7 +2234,7 @@
   }
   // Ethan's records panel: the wallet-card QR (asks which phone), loose entries to link to a meetup, and the accountant's CSV
   function sellerPanel() {
-    return '<div class="card" style="margin-top:12px"><b>🧾 Seller records (GST)</b><div class="muted" style="margin-top:4px">Name and address for every phone. Only you can see the addresses.</div>' +
+    return '<div class="card" style="margin-top:12px"><b>Seller records (GST)</b><div class="muted" style="margin-top:4px">Name and address for every phone. Only you can see the addresses.</div>' +
       '<div class="acts" style="margin-top:8px"><button type="button" class="small" id="sdcard">Wallet-card QR</button><button type="button" class="small secondary" id="sdcsv">Download CSV</button></div><div id="sdloose"></div></div>';
   }
   function csvCell(v) { var t = String(v == null ? '' : v); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
@@ -2285,13 +2285,13 @@
     if (isSale(m) && m.status === 'bought') st = ['received', '✓ Sold'];
     if (booked && outcomeMissing(m)) st = ['shipped', 'Outcome missing'];
     var sale = isSale(m), acts = '';
-    if (owner && booked) acts = '<div class="acts">' + (forOwnerMeetup(m) ? '<button class="small" data-mans="bought" data-id="' + m.id + '">' + (sale ? '✓ Sold' : '✓ Bought') + '</button><button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' : chaseButton(m) + (new Date(m.starts_at) < new Date() ? '<button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' : '') + (m.reschedule_requested_at ? '' : '<button class="secondary small" data-resched="' + m.id + '">' + (sale ? '🔁 Buyer wants to reschedule' : '🔁 Seller wants to reschedule') + '</button>')) + '<button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">' + (sale ? 'Cancel sale' : 'Cancel meetup') + '</button></div>';
-    if (!owner && booked) acts = '<div class="acts">' + (sale ? '<button class="small" data-mans="bought" data-id="' + m.id + '">✓ Sold</button>' : many ? '' : '<button class="small" data-mlog="' + m.id + '">Log this phone</button>') + '<button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' + (reviewUrl() ? '<button class="secondary small" data-review="share">⭐ Review link</button>' : '') + '</div>' + (m.reschedule_requested_at ? '' : '<div class="acts" style="margin-top:8px"><button class="secondary small" data-resched="' + m.id + '">' + (sale ? '🔁 Buyer wants to reschedule' : '🔁 Seller wants to reschedule') + '</button></div>') + (sale ? '<div class="acts" style="margin-top:8px"><button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">Cancel sale</button></div>' : '');
+    if (owner && booked) acts = '<div class="acts">' + (forOwnerMeetup(m) ? '<button class="small" data-mans="bought" data-id="' + m.id + '">' + (sale ? '✓ Sold' : '✓ Bought') + '</button><button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' : chaseButton(m) + (new Date(m.starts_at) < new Date() ? '<button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' : '') + (m.reschedule_requested_at ? '' : '<button class="secondary small" data-resched="' + m.id + '">' + (sale ? 'Buyer wants to reschedule' : 'Seller wants to reschedule') + '</button>')) + '<button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">' + (sale ? 'Cancel sale' : 'Cancel meetup') + '</button></div>';
+    if (!owner && booked) acts = '<div class="acts">' + (sale ? '<button class="small" data-mans="bought" data-id="' + m.id + '">✓ Sold</button>' : many ? '' : '<button class="small" data-mlog="' + m.id + '">Log this phone</button>') + '<button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' + (reviewUrl() ? '<button class="secondary small" data-review="share">Review link</button>' : '') + '</div>' + (m.reschedule_requested_at ? '' : '<div class="acts" style="margin-top:8px"><button class="secondary small" data-resched="' + m.id + '">' + (sale ? 'Buyer wants to reschedule' : 'Seller wants to reschedule') + '</button></div>') + (sale ? '<div class="acts" style="margin-top:8px"><button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">Cancel sale</button></div>' : '');
     return '<div class="card phonecard" id="mu-' + m.id + '"><div class="top"><div><div class="name">' + fmtWhen(m.starts_at, m.partner_id) + '</div><div class="meta">' + (late ? '<span style="color:var(--amber)">Did this happen? </span>' : '') + (many ? many.length + ' phones' : esc(m.model)) + '</div></div><span class="pill ' + st[0] + '">' + st[1] + '</span></div>' +
       '<div style="margin-top:8px">' + (sale ? '<span style="color:var(--green)">Selling · </span>' : m.via === 'marketplace' ? '<span style="color:var(--amber)">Marketplace · </span>' : '') + (forOwnerMeetup(m) ? '<span style="color:var(--amber)">' + (isOwner() ? 'Your meetup' : 'For Ethan') + ' · </span>' : '') + '<b>' + esc(m.seller_name) + '</b>' + (many ? '' : (sale ? ' · Selling for ' : ' · Quote ') + quoteRange(m)) + '</div>' +
       (many ? meetupPhones(m) : m.issues ? '<div class="muted">' + esc(m.issues) + '</div>' : '') +
       (m.seller_contact ? sellerButtons(m) : '') +
-      (m.location ? '<div style="margin-top:6px"><a class="maplink" href="' + ((function () { var pp = partnerById(m.partner_id), mu = mapUrlFor(m, isStaff() ? pp : { meet_location: profile.meet, meet_map_url: profile.mapurl }); return mu || mapsLink(m.location); })()) + '">📍 ' + esc(m.location) + '</a></div>' : '') +
+      (m.location ? '<div style="margin-top:6px"><a class="maplink" href="' + ((function () { var pp = partnerById(m.partner_id), mu = mapUrlFor(m, isStaff() ? pp : { meet_location: profile.meet, meet_map_url: profile.mapurl }); return mu || mapsLink(m.location); })()) + '">' + esc(m.location) + '</a></div>' : '') +
       (m.notes ? '<div class="muted" style="margin-top:4px">' + esc(m.notes) + '</div>' : '') +
       (m._pending ? '<div class="muted" style="margin-top:6px">waiting to send</div>' : '') + (sale && m.status === 'bought' && forOwnerMeetup(m) ? '<div class="muted" style="margin-top:6px">' + (m.stock_synced_at ? (m.stock_note ? '⚠️ ' + esc(m.stock_note) : '✓ Recorded in your app as sold') : m.stock_item_id ? 'Recording it in your app…' : 'Not linked to your stock: record the sale in your own app') + '</div>' : '') + reschedBox(m) + sellerRow(m) + acts + reviewBox(m) + '</div>';
   }
@@ -2299,19 +2299,19 @@
   function reschedBox(m) {
     if (m.status !== 'booked' || !m.reschedule_requested_at) return '';
     var first = String(m.seller_name || '').split(' ')[0] || 'them', note = m.reschedule_note ? ' They said: “' + esc(m.reschedule_note) + '”.' : '';
-    if (isStaff()) return '<div class="tip" style="margin-top:10px;border-color:var(--amber)"><b style="color:var(--amber)">🔁 ' + esc(first) + ' asked to reschedule.</b>' + note + '<div class="muted" style="margin-top:4px">Agree a new time with them, then move the meetup. ' + esc((partnerById(m.partner_id) || { name: 'The partner' }).name.split(' ')[0]) + ' gets an alert when you do.</div><div class="acts" style="margin-top:8px">' + (m.seller_contact ? '<a class="btnlink green" href="' + smsTo(telFor(m.seller_contact), rescheduleTxt(m, 'resched')) + '">💬 Send new times</a>' : '') + '<button class="small" data-medit="' + m.id + '">Move it to the new time</button></div></div>';
+    if (isStaff()) return '<div class="tip" style="margin-top:10px;border-color:var(--amber)"><b style="color:var(--amber)">' + esc(first) + ' asked to reschedule.</b>' + note + '<div class="muted" style="margin-top:4px">Agree a new time with them, then move the meetup. ' + esc((partnerById(m.partner_id) || { name: 'The partner' }).name.split(' ')[0]) + ' gets an alert when you do.</div><div class="acts" style="margin-top:8px">' + (m.seller_contact ? '<a class="btnlink green" href="' + smsTo(telFor(m.seller_contact), rescheduleTxt(m, 'resched')) + '">Send new times</a>' : '') + '<button class="small" data-medit="' + m.id + '">Move it to the new time</button></div></div>';
     var tel = telFor(m.seller_contact), txt = 'Hey ' + first + ', no worries! Let me check my diary and I’ll confirm a new time shortly.';
-    return '<div class="tip" style="margin-top:10px;border-color:var(--amber)"><b style="color:var(--amber)">🔁 Reschedule requested.</b>' + note + '<div class="muted" style="margin-top:4px">This only sends an alert. The booking doesn’t move until Ethan or Aston changes it in the VA app, and you’ll get an alert with the new time. Keep this booking until then.</div>' +
-      '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + (m.seller_contact ? '<a class="btnlink" href="' + smsTo(tel, txt) + '">💬 Tell ' + esc(first) + ' you’re sorting it</a>' : '') + '<button class="secondary small" data-reschedclear="' + m.id + '">Cancel request</button></div></div>';
+    return '<div class="tip" style="margin-top:10px;border-color:var(--amber)"><b style="color:var(--amber)">Reschedule requested.</b>' + note + '<div class="muted" style="margin-top:4px">This only sends an alert. The booking doesn’t move until Ethan or Aston changes it in the VA app, and you’ll get an alert with the new time. Keep this booking until then.</div>' +
+      '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + (m.seller_contact ? '<a class="btnlink" href="' + smsTo(tel, txt) + '">Tell ' + esc(first) + ' you’re sorting it</a>' : '') + '<button class="secondary small" data-reschedclear="' + m.id + '">Cancel request</button></div></div>';
   }
   // ---- after a phone is bought: "did you ask for a Google review?" (one tap to say yes, or a drafted text with the link)
   function reviewBox(m) {
     if (m.status !== 'bought' || forOwnerMeetup(m)) return '';
-    if (m.review_sent_at) return '<div class="muted" style="margin-top:8px">⭐ Review ' + (m.review_how === 'texted' ? 'link texted' : 'asked') + ' ✓</div>';
-    if (isStaff()) return '<div class="muted" style="margin-top:8px">⭐ No review asked yet</div>';
+    if (m.review_sent_at) return '<div class="muted" style="margin-top:8px">Review ' + (m.review_how === 'texted' ? 'link texted' : 'asked') + ' ✓</div>';
+    if (isStaff()) return '<div class="muted" style="margin-top:8px">No review asked yet</div>';
     if (!reviewUrl()) return '';
     var first = String(m.seller_name || '').split(' ')[0] || 'there';
-    return '<div class="tip" style="margin-top:10px"><b>⭐ Did you ask ' + esc(first) + ' for a Google review?</b><div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="small" data-revdone="' + m.id + '">Yes, I asked ✓</button><button class="secondary small" data-revtext="' + m.id + '">' + (m.seller_contact ? 'No, text them the link' : 'No, share the link') + '</button></div></div>';
+    return '<div class="tip" style="margin-top:10px"><b>Did you ask ' + esc(first) + ' for a Google review?</b><div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="small" data-revdone="' + m.id + '">Yes, I asked ✓</button><button class="secondary small" data-revtext="' + m.id + '">' + (m.seller_contact ? 'No, text them the link' : 'No, share the link') + '</button></div></div>';
   }
   function reviewText(m) {
     var me = profile.name || 'Declan', first = String(m.seller_name || '').split(' ')[0] || 'there';
@@ -2577,8 +2577,8 @@
     var last = deals.filter(dealAny).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); })[0];
     var rows = fresh.slice(0, 3).map(function (d) { return window.DealsUI.row(d, DH); }).join('');
     var active = deals.filter(function (d) { return dealAny(d) && dealActive(d) && !d.availability && Date.now() - new Date(d.found_at).getTime() < 7 * 86400000; });
-    var activeLine = active.length ? '<div class="dl-active" data-openactive="1">💬 <b>' + active.length + ' in progress:</b> ' + esc(active.slice(0, 3).map(function (d) { return (d.seller_name || 'Seller').split(' ')[0] + ' (' + String(d.model || 'iPhone').replace('iPhone ', '') + ')'; }).join(', ')) + (active.length > 3 ? ' + ' + (active.length - 3) + ' more' : '') + ' ›</div>' : '';
-    return '<div class="card dl" data-opendeals="1"><div class="row between"><b style="font-size:18px">⚡ Deals</b><span class="pill ' + (fresh.length ? 'bought' : 'kept') + ' fixed">' + (fresh.length ? fresh.length + ' new' : 'none right now') + '</span></div>' + (fresh.length ? '<div class="muted" style="margin-top:4px">' + [nB ? '🔧 ' + nB : '', nM ? '💎 ' + nM : '', nC ? '🎮 ' + nC : ''].filter(Boolean).join(' · ') + '</div>' : '') +
+    var activeLine = active.length ? '<div class="dl-active" data-openactive="1"><b>' + active.length + ' in progress:</b> ' + esc(active.slice(0, 3).map(function (d) { return (d.seller_name || 'Seller').split(' ')[0] + ' (' + String(d.model || 'iPhone').replace('iPhone ', '') + ')'; }).join(', ')) + (active.length > 3 ? ' + ' + (active.length - 3) + ' more' : '') + ' ›</div>' : '';
+    return '<div class="card dl" data-opendeals="1"><div class="row between"><b style="font-size:18px">Deals</b><span class="pill ' + (fresh.length ? 'bought' : 'kept') + ' fixed">' + (fresh.length ? fresh.length + ' new' : 'none right now') + '</span></div>' + (fresh.length ? '<div class="muted" style="margin-top:4px">' + [nB ? '' + nB : '', nM ? '' + nM : '', nC ? '' + nC : ''].filter(Boolean).join(' · ') + '</div>' : '') +
       (rows || '<div class="muted" style="margin-top:8px">Nothing new in the last day.' + (last ? ' Last one ' + esc(dealAgo(last.found_at)) + '.' : '') + '</div>') +
       (fresh.length > 3 ? '<div class="muted" style="margin-top:6px">+ ' + (fresh.length - 3) + ' more</div>' : '') + activeLine + '<div class="muted" style="margin-top:8px">Tap to see them all ›</div></div>';
   }
@@ -2715,7 +2715,7 @@
     alertStrip(); updateBadge();
   }
   async function alertProblem() {
-    if (mutedNow()) return { msg: '🔕 Deal alerts are switched off. Listings still arrive silently.', more: 'Turn on' };
+    if (mutedNow()) return { msg: 'Deal alerts are switched off. Listings still arrive silently.', more: 'Turn on' };
     if (!pushSupported()) return { msg: '⚠ Open this from its Home Screen icon to get alerts.' };
     if (Notification.permission !== 'granted') return { msg: '⚠ Alerts are off on this phone.', more: 'Fix' };
     try {
@@ -2796,9 +2796,9 @@
     var card = function (d) { return window.DealsUI.card(d, DH, false); }, cap = shownMore.new || 25;
     var empty = !dealsLoaded && !deals.length ? 'Loading your deals…' : deals.length ? 'Nothing in this list. New alerts land here the moment they are found.' : 'No deals yet. The Pi sends them here as it finds them.';
     shell(dealsHead('New', sub) +
-      seg([['all', 'All', counts.all], ['broken', 'Broken', counts.broken, '🔧 '], ['mint', 'Mint', counts.mint, '💎 '], ['console', 'Consoles', counts.console, '🎮 ']].concat(counts.other ? [['other', 'Other', counts.other]] : []), cat, 'data-df') +
+      seg([['all', 'All', counts.all], ['broken', 'Broken', counts.broken, ''], ['mint', 'Mint', counts.mint, ''], ['console', 'Consoles', counts.console, '']].concat(counts.other ? [['other', 'Other', counts.other]] : []), cat, 'data-df') +
       (cities.length > 1 ? '<div class="dc-city">' + ['all'].concat(cities).map(function (c) { return '<button type="button" class="' + (dealCity === c ? 'on' : '') + '" data-dc="' + esc(c) + '">' + (c === 'all' ? 'All cities' : esc(c)) + '</button>'; }).join('') + '</div>' : '') +
-      (list.length ? list.slice(0, cap).map(card).join('') + moreBtn('new', list.length, 25) : '<div class="empty">' + empty + '</div>') +
+      (list.length ? list.slice(0, cap).map(card).join('') + moreBtn('new', list.length, 25) : (!dealsLoaded && !deals.length ? '<span class="skel"></span><span class="skel"></span><span class="skel s2"></span>' : '<div class="empty">' + empty + '</div>')) +
       (pending.length ? '<details class="dl-older"><summary>⏳ Marked pending on Facebook (' + pending.length + ')</summary>' + pending.slice(0, 20).map(card).join('') + '</details>' : '') +
       (older.length ? '<details class="dl-older"><summary>Older, may be sold (' + older.length + ')</summary>' + older.slice(0, 40).map(card).join('') + '</details>' : ''));
     bindDealCard(document); bindDealsHead(); bindMore();
@@ -2812,10 +2812,10 @@
     var recent = act.filter(function (d) { return Date.now() - new Date(d.found_at).getTime() < 10 * 86400000; }), old = act.filter(function (d) { return recent.indexOf(d) < 0; });
     var byTouch = function (a, b) { return lastTouch(b) - lastTouch(a); };
     var groups = [
-      ['👀 Opened, not marked as sent', function (d) { return d.status === 'new'; }],
-      ['💬 They replied', function (d) { return d.status === 'replied'; }],
+      ['Opened, not marked as sent', function (d) { return d.status === 'new'; }],
+      ['They replied', function (d) { return d.status === 'replied'; }],
       ['⏰ Time to chase', function (d) { return d.status === 'messaged' && Date.now() - lastTouch(d) > CHASE_AFTER; }],
-      ['📅 Meetup booked', function (d) { return d.status === 'booked'; }],
+      ['Meetup booked', function (d) { return d.status === 'booked'; }],
       ['⏳ Waiting for a reply', function (d) { return d.status === 'messaged' && Date.now() - lastTouch(d) <= CHASE_AFTER; }]
     ];
     var card = function (d) { return window.DealsUI.card(d, DH, false); }, html = '', used = [];
@@ -2834,7 +2834,7 @@
     if (!sets[histFilter]) histFilter = 'bought';
     var chip = function (id, label) { return '<button type="button" class="chip' + (histFilter === id ? ' on' : '') + '" data-hf="' + id + '">' + label + ' (' + sets[id].length + ')</button>'; };
     var l = sets[histFilter], cap = shownMore.hist || 30, card = function (d) { return window.DealsUI.card(d, DH, false); };
-    shell(dealsHead('History', '') + funnelHtml() + seg([['bought', 'Bought', sets.bought.length, '✅ '], ['skipped', 'Skipped', sets.skipped.length], ['gone', 'Gone', sets.gone.length]], histFilter, 'data-hf') + (l.length ? searchBox() : '') +
+    shell(dealsHead('History', '') + funnelHtml() + seg([['bought', 'Bought', sets.bought.length, ''], ['skipped', 'Skipped', sets.skipped.length], ['gone', 'Gone', sets.gone.length]], histFilter, 'data-hf') + (l.length ? searchBox() : '') +
       (l.length ? l.slice(0, cap).map(card).join('') + moreBtn('hist', l.length, 30) : '<div class="empty">Nothing here yet.</div>'));
     bindDealCard(document); bindDealsHead(); bindMore(); bindSearch();
     all('[data-hf]').forEach(function (b) { b.onclick = function () { histFilter = b.getAttribute('data-hf'); shownMore = {}; go('dhist', undefined, true); }; });
@@ -2892,7 +2892,7 @@
     }
     else if (st === 'missing') body = '<div class="empty">That listing is not in your list any more. It may be old, or it was removed.</div>';
     else if (st === 'error' || !navigator.onLine) body = '<div class="empty">Could not load that listing. Check your signal.</div><div class="gap"></div><button id="dretry">Try again</button>';
-    else body = '<div class="empty">Loading the listing…</div>';
+    else body = '<span class="skel"></span><span class="skel"></span><span class="skel s2"></span>';
     shell('<div class="dl-head"><h1>Deal</h1></div><button class="secondary" id="dall">← Back to the list</button><div class="gap"></div>' + body);
     bindDealCard(document);
     $('dall').onclick = function () { dealFilter = 'all'; dealCity = 'all'; go(DEALS_APP ? dealTab(d || {}) : 'odeals'); };
@@ -2955,8 +2955,8 @@
     var chip = function (id, label, n) { return '<button type="button" class="chip' + (dealFilter === id ? ' on' : '') + '" data-df="' + id + '">' + label + (n != null ? ' (' + n + ')' : '') + '</button>'; };
     var empty = deals.length ? 'Nothing in this list.' : 'No deals yet. The Pi sends them here as it finds them.';
     shell('<div class="dl-head"><h1>Deals</h1><button type="button" class="dl-ref" id="drefresh" aria-label="Refresh">↻</button></div>' + (DEALS_APP ? '<div id="pushcard"></div>' : '') +
-      '<div class="dl-sticky"><div class="dl-alerts">' + (muted ? '🔕 Alerts are off, listings still arrive silently' : '🔔 Alerts on · Brisbane and Townsville') + '<span id="dhealth"></span> · <button type="button" class="link" id="dmute">' + (muted ? 'Turn on' : 'Turn off') + '</button></div>' +
-      '<div class="dc-chips dc-scroll dc-one">' + chip('all', 'All', counts.all) + chip('broken', '🔧 Broken', counts.broken) + chip('mint', '💎 Mint', counts.mint) + chip('console', '🎮 Consoles', counts.console) + chip('messaged', 'In progress', counts.messaged) + (counts.pending ? chip('pending', '⏳ Pending', counts.pending) : '') + chip('done', 'Done', counts.done) + (counts.other ? chip('other', 'Other', counts.other) : '') + '</div>' +
+      '<div class="dl-sticky"><div class="dl-alerts">' + (muted ? 'Alerts are off, listings still arrive silently' : 'Alerts on · Brisbane and Townsville') + '<span id="dhealth"></span> · <button type="button" class="link" id="dmute">' + (muted ? 'Turn on' : 'Turn off') + '</button></div>' +
+      '<div class="dc-chips dc-scroll dc-one">' + chip('all', 'All', counts.all) + chip('broken', 'Broken', counts.broken) + chip('mint', 'Mint', counts.mint) + chip('console', 'Consoles', counts.console) + chip('messaged', 'In progress', counts.messaged) + (counts.pending ? chip('pending', '⏳ Pending', counts.pending) : '') + chip('done', 'Done', counts.done) + (counts.other ? chip('other', 'Other', counts.other) : '') + '</div>' +
       (cities.length > 1 ? '<div class="dc-city">' + ['all'].concat(cities).map(function (c) { return '<button type="button" class="' + (dealCity === c ? 'on' : '') + '" data-dc="' + esc(c) + '">' + (c === 'all' ? 'All cities' : esc(c)) + '</button>'; }).join('') + '</div>' : '') + '</div>' +
       (function () {
         var card = function (d) { return window.DealsUI.card(d, DH, false); };
@@ -2967,7 +2967,7 @@
         var inCat = function (d) { return dealFilter === 'broken' ? dealBroken(d) : dealFilter === 'mint' ? dealMint(d) : dealFilter === 'console' ? dealConsole(d) : dealAny(d); };
         var older = deals.filter(function (d) { return inCat(d) && d.status === 'new' && dealStale(d) && (dealCity === 'all' || d.city === dealCity); }).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); });
         return (fresh.length ? fresh.map(card).join('') : '<div class="empty">' + (mine.length ? 'Nothing new. You are chasing ' + mine.length + ' below.' : 'Nothing new. Buzzes land here the moment they arrive.') + '</div>') +
-          (mine.length ? '<h2>💬 In progress (' + mine.length + ')</h2>' + mine.map(card).join('') : '') +
+          (mine.length ? '<h2>In progress (' + mine.length + ')</h2>' + mine.map(card).join('') : '') +
           (older.length ? '<details class="dl-older"><summary>Older, may be sold (' + older.length + ')</summary>' + older.slice(0, 40).map(card).join('') + '</details>' : '');
       })() +
       '<div class="gap"></div>' + (DEALS_APP ? '<div class="row" style="margin-top:6px"><span class="muted">' + esc(profile.name || 'Ethan') + ' · ' + esc(versionText(VERSION)) + '</span><button class="link" id="out" style="text-align:right">Log out</button></div>' : '<button class="secondary" id="back">Back to Today</button>'));
@@ -2999,11 +2999,11 @@
     var dis = load('needsDismissed', {}), nowT = Date.now(); Object.keys(dis).forEach(function (k) { if (dis[k] < nowT) delete dis[k]; });
     var todoShown = d.todo.filter(function (t) { return !dis[t.text]; });
     shell('<h1>Today</h1><div id="pushcard"></div>' +
-      dealsCard() + buyersCardHtml() + '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="secondary" id="tmsgs">💬 Seller messages</button><button class="secondary" id="toutreach">🤝 Partner outreach</button></div>' +
+      dealsCard() + buyersCardHtml() + '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="secondary" id="tmsgs">Seller messages</button><button class="secondary" id="toutreach">Partner outreach</button></div>' +
       '<h2>Needs you' + (todoShown.length ? ' (' + todoShown.length + ')' : '') + '</h2>' + (todoShown.length ? todoShown.map(function (t, i) { return '<div class="card tap needs"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span><button type="button" class="needs-x fixed" data-dismiss="' + i + '" aria-label="Done, hide this">✓</button></div></div>'; }).join('') : '<div class="empty">All clear. Nothing waiting on you.</div>') +
       '<h2>Meetups today</h2>' + (d.today.length ? d.today.map(meetRow).join('') : '<div class="empty">None today.</div>') +
       '<h2>Tomorrow</h2>' + (d.tomorrow.length ? d.tomorrow.map(meetRow).join('') : '<div class="empty">None booked yet.</div>') +
-      '<div class="gap"></div><button id="tbook">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tship">📦 Parcels from partners</button><div class="gap"></div><button class="secondary" id="task">AI helper and partner questions</button>');
+      '<div class="gap"></div><button id="tbook">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tship">Parcels from partners</button><div class="gap"></div><button class="secondary" id="task">AI helper and partner questions</button>');
     bindMeetupActions();
     all('[data-dismiss]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var t = todoShown[+b.getAttribute('data-dismiss')]; if (!t) return; var dd = load('needsDismissed', {}); dd[t.text] = Date.now() + 3 * 86400000; save('needsDismissed', dd); var card = b.closest('.card'); if (card) { card.classList.add('leaving'); setTimeout(function () { go('otoday', undefined, true); }, 220); } else go('otoday', undefined, true); toast('Hidden for 3 days'); }; });
     all('[data-gop]').forEach(function (c) { c.onclick = function () { var x = c.getAttribute('data-gop').split('|'); viewing = x[0]; save('viewing', viewing); go(x[1]); }; });
@@ -3024,14 +3024,14 @@
     return meetups.map(function (m) { return patches[m.id] ? Object.assign({}, m, patches[m.id], { _pending: true }) : m; }).filter(forOwnerMeetup).sort(function (a, b) { return new Date(a.starts_at) - new Date(b.starts_at); });
   }
   VIEWS.omine = function () {
-    shell('<h1>My meetups</h1><div id="pushcard"></div><button id="book">＋ Book a meetup</button>' + meetupSections({ list: ownerMeetups(), mine: true }) + '<div class="gap"></div><button class="secondary" id="toship">📦 Parcels from partners</button>');
+    shell('<h1>My meetups</h1><div id="pushcard"></div><button id="book">＋ Book a meetup</button>' + meetupSections({ list: ownerMeetups(), mine: true }) + '<div class="gap"></div><button class="secondary" id="toship">Parcels from partners</button>');
     $('book').onclick = function () { window.__bookFor = 'me'; go('obook'); };
     $('toship').onclick = function () { go('oship'); };
     renderPushCard();
     bindMeetupActions();
   };
   VIEWS.omeetups = function () {
-    shell('<h1>' + pn() + '’s meetups</h1><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tstmt">💷 What I owe ' + esc(pn().split(' ')[0]) + '</button>' + meetupSections() + sellerPanel() +
+    shell('<h1>' + pn() + '’s meetups</h1><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tstmt">What I owe ' + esc(pn().split(' ')[0]) + '</button>' + meetupSections() + sellerPanel() +
       '<div class="row" style="margin-top:18px"><span class="muted">' + esc(profile.name || 'Ethan') + ' · owner · ' + esc(versionText(VERSION)) + '</span><button class="link" id="out" style="text-align:right">Log out</button></div>');
     $('book').onclick = function () { go('obook'); };
     $('tstmt').onclick = function () { go('ostatement'); };
@@ -3079,7 +3079,7 @@
     if (series === 'Consoles') names = CONSOLE_NAMES.slice();
     else if (series) { var g = seriesGroups().groups[series]; names = g ? g.items.slice().reverse().map(function (c) { return c.name; }) : []; }
     var f = splitModel(current), cur = f ? f.name : current;
-    return '<option value="">Choose the model…</option>' + names.map(function (n) { return '<option value="' + esc(n) + '"' + (cur === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '<option value="__other"' + (current && !f && CONSOLE_NAMES.indexOf(current) < 0 ? ' selected' : '') + '>' + (sale ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)') + '</option>';
+    return '<option value="">Choose the model…</option>' + names.map(function (n) { return '<option value="' + esc(n) + '"' + (cur === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '<option value="__other"' + (current && !f && CONSOLE_NAMES.indexOf(current) < 0 ? ' selected' : '') + '>' + (sale ? 'Not a phone: Switch, console, other (type it)' : 'Other (type it)') + '</option>';
   }
   // Pick a model (or console) in a booking block from code: sets the series, then the model. Returns false if the name isn't in the lists.
   function setBlockModel(blk, name) {
@@ -3180,7 +3180,7 @@
       all('.pm-ol').forEach(function (l) { l.textContent = sale ? 'Or type it yourself (anything, e.g. Nintendo Switch OLED)' : 'Type the phone'; });
       all('.pblock').forEach(function (b) { var sl = b.querySelector('.pm-sel'), ow = b.querySelector('.pm-otherwrap'); if (ow && sl) ow.hidden = !(sale || sl.value === '__other'); });
       all('.pm-other').forEach(function (q) { q.placeholder = sale ? 'e.g. Nintendo Switch OLED' : ''; });
-      all('.pm-sel option[value="__other"]').forEach(function (o) { o.textContent = sale ? '➕ Not a phone: Switch, console, other (type it)' : 'Other (type it)'; });
+      all('.pm-sel option[value="__other"]').forEach(function (o) { o.textContent = sale ? 'Not a phone: Switch, console, other (type it)' : 'Other (type it)'; });
       all('.pblock').forEach(function (b) {
         var ser = b.querySelector('.pm-ser'), ms = b.querySelector('.pm-sel'); if (!ser || !ms) return;
         var cur = ser.value, hasC = Array.prototype.some.call(ser.options, function (o) { return o.value === 'Consoles'; });
@@ -3227,7 +3227,7 @@
       if (!a) { $('avh').innerHTML = '<span class="muted">' + esc(p.name) + ' hasn’t said when he’s free that day.</span>' + askTimesLink(p, v.slice(0, 10), 'maplink'); return null; }
       out = !a.ok || (mins !== null && !inWins(a, mins));
       var ask = '';
-      if (out && p.ship_phone) { var tf = new Date(v).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); ask = ' <a class="maplink" href="' + smsTo(telFor(p.ship_phone), 'Hey ' + String(p.name).split(' ')[0] + ', a seller can only do ' + tf + ' (' + new Date(v.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long' }) + '). Can you make that time?') + '">💬 Text to ask</a>'; }
+      if (out && p.ship_phone) { var tf = new Date(v).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); ask = ' <a class="maplink" href="' + smsTo(telFor(p.ship_phone), 'Hey ' + String(p.name).split(' ')[0] + ', a seller can only do ' + tf + ' (' + new Date(v.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-AU', { timeZone: 'UTC', weekday: 'long' }) + '). Can you make that time?') + '">Text to ask</a>'; }
       $('avh').innerHTML = (out ? '<span style="color:var(--amber)">⚠ ' : '<span style="color:var(--green)">✓ ') + esc(p.name) + ': ' + esc(a.text) + '</span>' + ask;
       return out ? a : null;
     }
