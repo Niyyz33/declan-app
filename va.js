@@ -58,7 +58,7 @@
   // ---------- tabs ----------
   function tabs(tab, ICON) {
     var due = dueLeads().length;
-    return tab('vaprice', 'Price', ICON.list) + tab('vamsgs', 'Messages', ICON.doc) + tab('vabook', 'Book', ICON.plus) + tab('vafollow', 'Follow-ups', ICON.home, due ? '<span class="dot">' + due + '</span>' : '') + tab('vameetups', 'Meetups', ICON.cal) + (window.CONSOLES && window.CONSOLES.enabled() ? tab('consoles', 'Consoles', ICON.box, window.CONSOLES.pickups() ? '<span class="dot">' + window.CONSOLES.pickups() + '</span>' : '') : '');
+    return tab('vaprice', 'Price', ICON.list) + tab('vamsgs', 'Messages', ICON.doc) + tab('vabook', 'Book', ICON.plus) + tab('vafollow', 'Follow-ups', ICON.home, due ? '<span class="dot">' + due + '</span>' : '') + tab('vameetups', 'Meetups', ICON.cal);
   }
   function dueLeads() { var now = Date.now(); return leads.filter(function (l) { return l.status === 'quoted' && new Date(l.follow_up_due_at).getTime() <= now; }); }
 
@@ -163,7 +163,7 @@
     return h;
   }
   VIEWS.vaprice = function () {
-    var m = curModel(), html = hero() + (window.CONSOLES ? window.CONSOLES.card() : '') + setupCard() + head('Price a phone');
+    var m = curModel(), html = hero() + setupCard() + head('Price a phone');
     html += '<div class="vagrid"><div class="card"><label>Phone model</label>' + (models.length ? modelChips(P.model, 'model') : '<div class="muted">Loading the price list…</div>');
     if (m) {
       html += '<label>Storage</label><div class="chips">' + m.storage_gb.map(function (g) { return '<button type="button" class="chip' + (g === curStorage(m) ? ' on' : '') + '" data-st="' + g + '">' + storageText(g) + '</button>'; }).join('') + '</div>';

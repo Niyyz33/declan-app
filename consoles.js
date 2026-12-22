@@ -1,5 +1,5 @@
 // Aston's consoles: pickups Ethan books, what was paid, selling them, and the loan tally.
-// Loaded by va.html (Aston) and hq.html / deals.html (Ethan). The database works out commission and permissions (change-79.sql).
+// Loaded by consoles.html (Aston's own app) and hq.html / deals.html (Ethan). The database works out commission and permissions (change-79.sql).
 (function () {
   'use strict';
   // ---------- money (also run by consoles.test.js) ----------
@@ -93,9 +93,9 @@
         changed = JSON.stringify(next) !== JSON.stringify(D); D = next; A.save('consoles', D);
       }
     } catch (e) { /* offline: keep what we have */ }
-    busy = false;
+    busy = false; var firstLoad = !loaded; loaded = true;
     var v = A.current();
-    if (changed && !A.typingNow() && ['consoles', 'otoday', 'vaprice'].indexOf(v) > -1) go(v, undefined, true);
+    if ((changed || (firstLoad && !enabled())) && !A.typingNow() && ['consoles', 'cpick', 'csell', 'cmoney', 'otoday'].indexOf(v) > -1) go(v, undefined, true);
     return changed;
   }
 
@@ -156,35 +156,73 @@
         : '<div class="row"><button type="button" data-copen="sold|' + r.id + '">Sold it</button>' + (isOwner() ? '<button type="button" class="secondary" data-copen="fix|' + r.id + '">Fix price paid</button>' : '') + '</div>') +
       (open[r.id] === 'fix' ? amountBox(r.id, 'fix', 'Price actually paid ($)', r.paid_cents / 100) : '') + '</div>';
   }
-  VIEWS.consoles = function () {
-    COPY = [];
-    var p = partner();
-    if (!enabled() || !p) { shell('<h1>Consoles</h1><div class="empty">Nothing here yet.</div>'); refresh(); return; }
-    var t = totals(p), picks = rowsFor(p, 'booked').sort(function (a, b) { return new Date(a.pickup_at || 0) - new Date(b.pickup_at || 0); }), held = rowsFor(p, 'bought'), sold = rowsFor(p, 'sold');
-    var events = history(rowsFor(p), D.loans.filter(function (l) { return l.partner_id === p.id; })).slice(0, 40);
-    var line = function (label, v) { return '<div class="row between"><span class="muted">' + esc(label) + '</span><span class="fixed">' + v + '</span></div>'; };
-    var date = function (iso) { return iso ? new Date(iso).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short' }) : ''; };
-    var keep = '<div class="tip" style="margin:10px 0"><div class="row between"><b>' + (isOwner() ? 'He should have in cash' : 'Keep this in cash') + '</b><b class="fixed">' + money(Math.max(t.cash, 0)) + '</b></div>' +
+  var CONSOLE_APP = !!(window.BRAND && window.BRAND.consoles), loaded = false;
+  var SCREENS = ['consoles', 'cpick', 'csell', 'cmoney'];
+  function line(label, v) { return '<div class="row between"><span class="muted">' + esc(label) + '</span><span class="fixed">' + v + '</span></div>'; }
+  function keepBox(p, t) {
+    return '<div class="tip" style="margin:10px 0"><div class="row between"><b>' + (isOwner() ? 'He should have in cash' : 'Keep this in cash') + '</b><b class="fixed">' + money(Math.max(t.cash, 0)) + '</b></div>' +
       '<div style="margin-top:4px">' + (isOwner() ? 'Your money that isn’t in a console.' : 'This is Ethan’s money. Only spend it on consoles he books, never on yourself.') + '</div></div>';
-    shell('<h1>' + esc(isOwner() ? first(p) + '’s consoles' : 'Consoles') + '</h1>' + (isOwner() ? '' : '<div id="pushcard"></div>') +
-      '<div class="card"><div style="font-size:22px;font-weight:700">' + esc(owedLine(p, t)) + '</div>' + (t.lent || t.owed ? keep : '<div style="height:8px"></div>') +
+  }
+  function moneyCard(p) {
+    var t = totals(p), events = history(rowsFor(p), D.loans.filter(function (l) { return l.partner_id === p.id; })).slice(0, 40);
+    var date = function (iso) { return iso ? new Date(iso).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short' }) : ''; };
+    return '<div class="card"><div style="font-size:22px;font-weight:700">' + esc(owedLine(p, t)) + '</div>' + (t.lent || t.owed ? keepBox(p, t) : '<div style="height:8px"></div>') +
       line('In consoles not sold yet', money(t.held)) + line('Money sent', money(t.lent)) + line('Commission from sales', money(t.commission)) + line('Paid back', money(t.repaid)) +
       (t.toCome ? line('Commission to come when they sell', money(t.toCome)) : '') + line(isOwner() ? first(p) + '’s profit so far' : 'Your profit so far', money(t.profit)) +
       (events.length ? '<details style="margin-top:8px"><summary class="muted">Why: every change</summary>' + events.map(function (e) {
         return '<div style="padding:8px 0;border-top:1px solid var(--line)"><div style="overflow-wrap:anywhere">' + esc(date(e.at) + ' · ' + e.text) + '</div><div class="row between"><span class="muted">' + (e.change ? (e.change > 0 ? '+' : '') + money(e.change) : 'No change') + ' · owes ' + money(e.total) + '</span>' +
           (isOwner() && e.id ? '<button type="button" class="link fixed" data-cundo="' + e.id + '">Remove</button>' : '') + '</div></div>'; }).join('') + '</details>' : '') +
-      (isOwner() ? (open.loan ? amountBox('loan', open.loan, open.loan === 'lent' ? 'How much did you send? ($)' : 'How much was paid back? ($)', null) : '<div class="row" style="margin-top:12px"><button type="button" class="secondary" data-copen="lent|loan">Sent money</button><button type="button" class="secondary" data-copen="repaid|loan">Paid me back</button></div>') : '') + '</div>' +
-      (isOwner() ? '<button type="button" id="cnew">＋ Book a console pickup</button>' : '') +
-      '<h2>To pick up</h2>' + (picks.length ? picks.map(pickupCard).join('') : '<div class="empty">No pickups booked.</div>') +
-      '<h2>To sell</h2>' + (held.length ? held.map(heldCard).join('') : '<div class="empty">None waiting to sell.</div>') +
-      (sold.length ? '<h2>Sold</h2>' + sold.map(function (r) { var left = r.sold_cents - r.paid_cents - r.commission_cents; return '<div class="card"><div class="row between"><b>' + esc(r.model) + '</b><span class="fixed">' + money(r.sold_cents) + '</span></div><div class="muted">Paid ' + money(r.paid_cents) + ' · commission ' + money(r.commission_cents) + ' · ' + esc(first(p)) + ' keeps ' + money(left) + '</div></div>'; }).join('') : ''));
+      (isOwner() ? (open.loan ? amountBox('loan', open.loan, open.loan === 'lent' ? 'How much did you send? ($)' : 'How much was paid back? ($)', null) : '<div class="row" style="margin-top:12px"><button type="button" class="secondary" data-copen="lent|loan">Sent money</button><button type="button" class="secondary" data-copen="repaid|loan">Paid me back</button></div>') : '') + '</div>';
+  }
+  function picksHtml(p, empty) {
+    var picks = rowsFor(p, 'booked').sort(function (a, b) { return new Date(a.pickup_at || 0) - new Date(b.pickup_at || 0); });
+    return picks.length ? picks.map(pickupCard).join('') : '<div class="empty">' + esc(empty) + '</div>';
+  }
+  function heldHtml(p) { var held = rowsFor(p, 'bought'); return held.length ? held.map(heldCard).join('') : '<div class="empty">Nothing waiting to sell.</div>'; }
+  function soldHtml(p) {
+    var sold = rowsFor(p, 'sold'); if (!sold.length) return '';
+    return '<h2>Sold</h2>' + sold.map(function (r) { var left = r.sold_cents - r.paid_cents - r.commission_cents; return '<div class="card"><div class="row between"><b>' + esc(r.model) + '</b><span class="fixed">' + money(r.sold_cents) + '</span></div><div class="muted">Paid ' + money(r.paid_cents) + ' · commission ' + money(r.commission_cents) + ' · ' + esc(isOwner() ? first(p) + ' keeps' : 'you keep') + ' ' + money(left) + '</div></div>'; }).join('');
+  }
+  // draws a screen (title + body), or says why there is nothing to draw yet
+  function page(title, body) {
+    COPY = [];
+    var p = partner();
+    if (!enabled() || !p) {
+      shell('<h1>' + esc(title) + '</h1>' + (!loaded && navigator.onLine ? '<div class="skel"></div><div class="skel s2"></div>' : '<div class="empty">' + (CONSOLE_APP ? 'This app is for console pickups. Ask Ethan to switch your account on.' : 'Nothing here yet.') + '</div>') + (CONSOLE_APP ? '<button type="button" class="link" id="cout">Log out</button>' : ''));
+      bindOut(); refresh(); return;
+    }
+    shell('<h1>' + esc(title) + '</h1>' + body(p));
     bind();
     A.renderPushCard && A.renderPushCard();
     // a tapped alert lands on its own pickup
     var f = window.__consoleFocus && document.getElementById('con-' + window.__consoleFocus);
     if (f) { window.__consoleFocus = null; setTimeout(function () { f.scrollIntoView({ block: 'start' }); }, 50); }
+  }
+  // Ethan, inside HQ: everything on one screen
+  VIEWS.consoles = function () {
+    var p0 = partner();
+    page(isOwner() ? first(p0) + '’s consoles' : 'Consoles', function (p) {
+      return (isOwner() ? '' : '<div id="pushcard"></div>') + moneyCard(p) + (isOwner() ? '<button type="button" id="cnew">＋ Book a console pickup</button>' : '') +
+        '<h2>To pick up</h2>' + picksHtml(p, 'No pickups booked.') + '<h2>To sell</h2>' + heldHtml(p) + soldHtml(p);
+    });
   };
-  function redraw() { go('consoles', undefined, true); }
+  // Aston's own app: three screens
+  VIEWS.cpick = function () { page('Pick up', function (p) { var t = totals(p); return '<div id="pushcard"></div>' + (t.cash > 0 ? keepBox(p, t) : '') + picksHtml(p, 'Nothing to pick up. You’ll get an alert when Ethan books one.'); }); };
+  VIEWS.csell = function () { page('Sell', function (p) { return heldHtml(p) + soldHtml(p); }); };
+  VIEWS.cmoney = function () {
+    page('Money', function (p) {
+      var n = String((A.settings() || {}).ethan_phone || '').replace(/[^\d+]/g, ''), tel = n ? A.telFor(n) : '';
+      return moneyCard(p) + (tel ? '<div class="row"><a class="btnlink green" href="sms:' + tel + '">Message Ethan</a><a class="btnlink" href="tel:' + tel + '">Call</a></div>' : '') + '<div style="margin-top:14px"><button type="button" class="link" id="cout">Log out</button></div>';
+    });
+  };
+  function bindOut() {
+    if ($('cout')) $('cout').onclick = async function () {
+      if (!confirm('Log out?')) return;
+      try { await A.sb().auth.signOut(); } catch (e) { /* offline */ }
+      A.save('consoles', null); A.save('profile', null); location.reload();
+    };
+  }
+  function redraw() { go(A.current(), undefined, true); }
   async function save(fn, errEl) {
     if (!navigator.onLine) { if (errEl) errEl.textContent = 'No signal. Try again when you’re online.'; return false; }
     var r = await fn(A.sb());
@@ -193,6 +231,7 @@
   }
   function bind() {
     var p = partner();
+    bindOut();
     all('[data-copen]').forEach(function (b) { b.onclick = function () { var x = b.getAttribute('data-copen').split('|'); open[x[1]] = x[0]; redraw(); }; });
     all('[data-cclose]').forEach(function (b) { b.onclick = function () { delete open[b.getAttribute('data-cclose')]; redraw(); }; });
     all('[data-csave]').forEach(function (b) {
@@ -292,7 +331,11 @@
     go('cbook'); return true;
   }
 
-  window.CONSOLES = { card: card, enabled: enabled, refresh: refresh, bookFromDeal: bookFromDeal, pickups: function () { return enabled() ? rowsFor(partner(), 'booked').length : 0; } };
-  var tries = 0, timer = setInterval(function () { if (me() && A.sb() && A.profile().role) { clearInterval(timer); refresh(); if (window.__wantConsoles) { window.__wantConsoles = false; go('consoles'); } } else if (++tries > 60) clearInterval(timer); }, 500);
+  function tabs(set, tab, ICON) {
+    var picks = enabled() ? rowsFor(partner(), 'booked').length : 0;
+    set(tab('cpick', 'Pick up', ICON.cal, picks ? '<span class="dot">' + picks + '</span>' : '') + tab('csell', 'Sell', ICON.box) + tab('cmoney', 'Money', ICON.list));
+  }
+  window.CONSOLES = { tabs: tabs, card: card, enabled: enabled, refresh: refresh, bookFromDeal: bookFromDeal, pickups: function () { return enabled() ? rowsFor(partner(), 'booked').length : 0; } };
+  var tries = 0, timer = setInterval(function () { if (me() && A.sb() && A.profile().role) { clearInterval(timer); refresh(); if (window.__wantConsoles) { window.__wantConsoles = false; go(CONSOLE_APP ? 'cpick' : 'consoles'); } } else if (++tries > 60) clearInterval(timer); }, 500);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
 })();

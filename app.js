@@ -90,7 +90,8 @@
   function isOwner() { return profile.role === 'owner'; }
   function isVA() { return profile.role === 'va'; }
   function isStaff() { return profile.role === 'owner' || profile.role === 'va'; } // Ethan or the VA: sees every meetup for the partners in scope
-  function homeView() { return DEALS_APP ? 'dnew' : isOwner() ? 'otoday' : isVA() ? 'vaprice' : 'home'; }
+  var CONSOLE_APP = !!(window.BRAND && window.BRAND.consoles); // consoles.html = Cash for Consoles: Aston's own app, console screens only
+  function homeView() { return CONSOLE_APP ? 'cpick' : DEALS_APP ? 'dnew' : isOwner() ? 'otoday' : isVA() ? 'vaprice' : 'home'; }
   // ---- what a damaged phone pays, and how close to the step-up ($30 -> $35) ----
   function feeCard() {
     if (isOwner() || !session) return '';
@@ -442,7 +443,7 @@
   // ---- more than one partner (Declan in Townsville, Quinn in Melbourne, Harry in Sydney) ----
   var LOGOS = { Townsville: 'icons/logo.png', Melbourne: 'icons/logo-melbourne.png', Sydney: 'icons/logo-sydney.png', Perth: 'icons/logo-perth.png', Australia: 'icons/logo-parent.png' };
   function cityName() { if (window.BRAND && window.BRAND.va) return 'Australia'; return profile.city_name || (window.BRAND && window.BRAND.city) || 'Townsville'; } // the VA page is never branded as a city, whatever an old login left in the browser
-  function logoSrc() { return LOGOS[cityName()] || 'icons/logo.png'; }
+  function logoSrc() { if (window.BRAND && window.BRAND.consoles) return 'icons/consoles-512.png'; return LOGOS[cityName()] || 'icons/logo.png'; }
   // Each partner lives in their own city's version (own icon, name and logo): Declan on the main address, Quinn on melbourne.html.
   // If someone opens the wrong one, send them to theirs. Ethan (owner) can use either.
   function cityRedirect(path, city) {
@@ -738,7 +739,7 @@
   VIEWS.avail = viewAvail;
   VIEWS.details = viewDetails; VIEWS.agreement = viewAgreement;
   function go(view, arg, keepScroll) {
-    if (pendingReload && (view === 'home' || view === 'otoday' || (DEALS_APP && view === 'odeals'))) { reloadCovered(); return; }
+    if (pendingReload && (view === 'home' || view === 'otoday' || (CONSOLE_APP && view === 'cpick') || (DEALS_APP && view === 'odeals'))) { reloadCovered(); return; }
     if (isVA() && ['home', 'log', 'ship', 'oship', 'phones', 'omeetups', 'obook'].indexOf(view) > -1) view = view === 'obook' ? 'vabook' : view === 'omeetups' ? 'vameetups' : 'vaprice';
     if (isVA() && view === 'meetups') view = 'vameetups';
     if (isOwner() && (view === 'home' || view === 'log')) view = 'otoday';
@@ -751,6 +752,7 @@
       else if (['dnew', 'dchase', 'dhist', 'dmore', 'dcard', 'obook', 'dealsblock', 'consoles', 'cbook'].indexOf(view) < 0) view = 'dnew';
     }
     if (view === 'dcard' && !isOwner() && !DEALS_APP) view = 'home';
+    if (CONSOLE_APP && view !== 'login' && ['cpick', 'csell', 'cmoney'].indexOf(view) < 0) view = 'cpick';
     current = view;
     if (!keepScroll) window.scrollTo(0, 0);
     var scroll = window.scrollY;
@@ -790,7 +792,8 @@
     var active = current === 'buyers' ? (isOwner() ? 'otoday' : 'home') : current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'ooutreach' || current === 'oship' || (isOwner() && (current === 'consoles' || current === 'cbook')) ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
     var ready = readyToShip().length;
     function tab(id, label, icon, extra) { return '<button class="tab ' + id + (active === id ? ' on' : '') + '" data-tab="' + id + '">' + icon + (extra || '') + '<span>' + label + '</span></button>'; }
-    if (DEALS_APP) {
+    if (CONSOLE_APP) { if (window.CONSOLES) window.CONSOLES.tabs(setTabs, tab, ICON); }
+    else if (DEALS_APP) {
       var nNew = deals.filter(function (d) { return dealAny(d) && dealFresh(d) && !dealActive(d); }).length, nChase = chaseCount();
       active = current === 'dcard' ? dealTab(deals.filter(function (x) { return x.listing_id === dcardId; })[0] || {}) : active;
       setTabs(tab('dnew', 'New', ICON.bolt, nNew ? '<span class="dot">' + nNew + '</span>' : '') + tab('dchase', 'Chasing', ICON.chat, nChase ? '<span class="dot">' + nChase + '</span>' : '') + tab('obook', 'Book', ICON.plus) + tab('dhist', 'History', ICON.doc) + tab('dmore', 'More', ICON.me, alertBad ? '<span class="dot">!</span>' : ''));
@@ -812,7 +815,7 @@
 
   // ---------- login ----------
   VIEWS.login = function (msg) {
-    shell('<div class="brand"><img src="' + logoSrc() + '" alt="Cash for Phones ' + esc(cityName()) + '"><h1>Cash for Phones</h1><div class="sub">' + (DEALS_APP ? 'Deals app' : window.BRAND && window.BRAND.va ? 'VA app' : esc(cityName()) + ' partner app') + '</div></div>' +
+    shell('<div class="brand"><img src="' + logoSrc() + '" alt="' + (CONSOLE_APP ? 'Cash for Consoles' : 'Cash for Phones ' + esc(cityName())) + '"><h1>' + (CONSOLE_APP ? 'Cash for Consoles' : 'Cash for Phones') + '</h1><div class="sub">' + (CONSOLE_APP ? 'Townsville' : DEALS_APP ? 'Deals app' : window.BRAND && window.BRAND.va ? 'VA app' : esc(cityName()) + ' partner app') + '</div></div>' +
       installTip() +
       '<div class="card"><label>Email</label><input id="em" type="email" autocomplete="username" autocapitalize="none" autocorrect="off">' +
       '<label>Password</label><input id="pw" type="password" autocomplete="current-password"><div class="gap"></div><button id="go">Log in</button><div class="err" id="err">' + esc(msg || '') + '</div>' +
@@ -828,7 +831,7 @@
   async function afterLogin() { await Promise.all([loadCatalogue(), loadProfile()]); await refreshPhones(); await syncQueue(); go(homeView()); }
   function installTip() {
     if (isStandalone() || load('hideinstall', false)) return '';
-    if (isAndroidMode()) return '<div class="tip"><b>Do this first:</b> open this page in <b>Chrome</b> (not inside WhatsApp, Messenger or another app). Tap the <b>⋮</b> menu at the top right, then <b>Install app</b> (or <b>Add to Home screen</b>, then <b>Install</b>). Then open the app from its icon and log in there. That way it keeps you logged in and never loses a phone you logged.' + (installPrompt ? '<div style="margin-top:8px"><button class="small" id="doinstall" type="button">Install the app</button></div>' : '') + '<div style="margin-top:8px"><button class="link" id="hideinstall" type="button" onclick="localStorage.setItem(\'' + PFX + 'hideinstall\',\'true\');this.closest(\'.tip\').remove()">Already done</button></div></div>';
+    if (isAndroidMode()) return '<div class="tip"><b>Do this first:</b> open this page in <b>Chrome</b> (not inside WhatsApp, Messenger or another app). Tap the <b>⋮</b> menu at the top right, then <b>Install app</b> (or <b>Add to Home screen</b>, then <b>Install</b>). Then open the app from its icon and log in there. That way it keeps you logged in ' + (CONSOLE_APP ? 'and your alerts work.' : 'and never loses a phone you logged.') + '' + (installPrompt ? '<div style="margin-top:8px"><button class="small" id="doinstall" type="button">Install the app</button></div>' : '') + '<div style="margin-top:8px"><button class="link" id="hideinstall" type="button" onclick="localStorage.setItem(\'' + PFX + 'hideinstall\',\'true\');this.closest(\'.tip\').remove()">Already done</button></div></div>';
     return '<div class="tip"><b>Do this first:</b> tap the Share button <b>⬆︎</b> in Safari, choose <b>Add to Home Screen</b>, then open the app from your Home Screen and log in there. That way it keeps you logged in and never loses a phone you logged.<div style="margin-top:8px"><button class="link" id="hideinstall" type="button" onclick="localStorage.setItem(\'' + PFX + 'hideinstall\',\'true\');this.closest(\'.tip\').remove()">Already done</button></div></div>';
   }
 
@@ -1970,7 +1973,7 @@
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(window.CONFIG.VAPID_PUBLIC_KEY) });
     var j = sub.toJSON();
     // the phone now belongs to whoever is logged in on it (a plain save is blocked when the phone was last used by another login)
-    var app = DEALS_APP ? 'deals' : 'hq';
+    var app = DEALS_APP ? 'deals' : CONSOLE_APP ? 'consoles' : 'hq';
     var r = await sb.rpc('claim_push_subscription', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_app: app });
     if (r.error) r = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_id: session.user.id, app: app }, { onConflict: 'endpoint' });
     return !r.error;
@@ -1986,7 +1989,7 @@
     var el = $('pushcard');
     if (!el || !(window.CONFIG && window.CONFIG.VAPID_PUBLIC_KEY)) return;
     if (pushHtml && !el.innerHTML) { el.innerHTML = pushHtml; bindPush(); }
-    var what = DEALS_APP ? 'for every new deal, one alert per listing, the moment it is found' : isOwner() ? 'when Declan asks for a label or posts a batch, and an hour before each meetup' : isVA() ? 'when a quote is due for a follow-up, when a meetup has no outcome, and when the partner sets their free times' : 'the moment Ethan books a meetup, and another one an hour before';
+    var what = CONSOLE_APP ? 'when Ethan books a pickup, and an hour before it to send the seller your message' : DEALS_APP ? 'for every new deal, one alert per listing, the moment it is found' : isOwner() ? 'when Declan asks for a label or posts a batch, and an hour before each meetup' : isVA() ? 'when a quote is due for a follow-up, when a meetup has no outcome, and when the partner sets their free times' : 'the moment Ethan books a meetup, and another one an hour before';
     if (!pushSupported() || !isStandalone()) { paintPush(el, '<div class="tip"><b>Want alerts?</b> ' + (isAndroidMode() ? 'Install the app first (Chrome ⋮ menu › Install app), open it from its icon, then turn alerts on here.' : 'Add the app to your Home Screen first (Share ⬆︎ → Add to Home Screen), open it from the icon, then turn alerts on here.') + '</div>'); return; }
     if (Notification.permission === 'denied') { paintPush(el, '<div class="tip">Alerts are blocked. ' + (isAndroidMode() ? 'Press and hold the app icon, tap <b>App info</b> › <b>Notifications</b> and turn them on.' : 'Turn them on in <b>Settings › Notifications › Cash for Phones</b>.') + '</div>'); return; }
     var on = false;
@@ -3304,7 +3307,7 @@
     var deep = qs.get('go');
     if (!deep && DEALS_APP && (qs.get('l') || qs.get('f'))) deep = 'deals';
     if (!deep) return;
-    if (deep === 'consoles') { window.__consoleFocus = qs.get('c'); if (VIEWS.consoles) go('consoles'); else window.__wantConsoles = true; return; }
+    if (deep === 'consoles') { window.__consoleFocus = qs.get('c'); if (VIEWS.consoles) go(CONSOLE_APP ? 'cpick' : 'consoles'); else window.__wantConsoles = true; return; }
     if (isVA() && deep === 'followups') go('vafollow');
     if (isVA() && deep === 'meetups') go('vameetups');
     if (deep === 'meetups' && !isOwner() && !isVA()) go('meetups');
@@ -3321,6 +3324,7 @@
     if (deep === 'statement' && isOwner()) { var dp = qs.get('p'); if (dp) { viewing = dp; save('viewing', viewing); } stmtK = null; go('ostatement'); }
   }
   async function boot() {
+    if (CONSOLE_APP && !window.CONSOLES) await new Promise(function (r) { var t = setInterval(function () { if (window.CONSOLES) { clearInterval(t); r(); } }, 20); }); // consoles.js loads after this file
     if (window.BRAND && window.BRAND.va && !window.VA) await new Promise(function (r) { var t = setInterval(function () { if (window.VA) { clearInterval(t); r(); } }, 20); }); // the VA page loads va.js after this file
     if ('serviceWorker' in navigator) {
       var had = !!navigator.serviceWorker.controller;
@@ -3345,7 +3349,7 @@
     renderBanner();
     if (!session) return go('login');
     // a VA login left in this browser (the VA app and the partner apps share one address) must not open a partner page: it has no VA screens and used to leave a blank page
-    if (isVA() && !(window.BRAND && window.BRAND.va)) { try { await sb.auth.signOut(); } catch (e) { /* offline */ } session = null; clearCaches(); renderBanner(); return go('login', 'This browser was logged in as the VA. Log in below with your buying login. (The VA app on its own Home Screen icon keeps its own login.)'); }
+    if (isVA() && !(window.BRAND && window.BRAND.va) && !CONSOLE_APP) { try { await sb.auth.signOut(); } catch (e) { /* offline */ } session = null; clearCaches(); renderBanner(); return go('login', 'This browser was logged in as the VA. Log in below with your buying login. (The VA app on its own Home Screen icon keeps its own login.)'); }
     routeToMyCity();
     go(homeView());
     var deepQs = new URLSearchParams(location.search), deep = deepQs.get('go');

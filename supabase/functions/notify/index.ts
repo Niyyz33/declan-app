@@ -32,7 +32,7 @@ Deno.serve(async (req: Request) => {
     let sent = 0;
     // 19 Dec: the Deals app is its own home-screen app. Deal alerts (chase list, daily summary, deal reminders) go only to it once it is installed; every other alert stays in HQ.
     const isDealMsg = /go=deals/.test(String(message.url ?? ''));
-    const all = subs ?? [], dealApp = all.filter((x: { app?: string }) => x.app === 'deals'), hqApp = all.filter((x: { app?: string }) => x.app !== 'deals');
+    const all = subs ?? [], dealApp = all.filter((x: { app?: string }) => x.app === 'deals'), hqApp = all.filter((x: { app?: string }) => x.app !== 'deals' && x.app !== 'consoles'); // Cash for Consoles gets console alerts only
     const targets = isDealMsg ? (dealApp.length ? dealApp : hqApp) : hqApp;
     for (const s of targets) {
       const body = s.app === 'deals' && isDealMsg ? { ...message, url: String(message.url).replace('./hq.html?go=deals&', './deals.html?').replace('./hq.html?go=deals', './deals.html') } : message;
@@ -250,7 +250,11 @@ Deno.serve(async (req: Request) => {
       // their newest phone sign-up, so an old sign-up can't make it arrive twice. Over a day late = not sent.
       const { data: claimed, error } = await db.from('owner_reminders').update({ sent_at: new Date().toISOString() }).eq('id', r.id).is('sent_at', null).select('id');
       if (error || !claimed?.length || now - new Date(r.remind_at).getTime() > 86400000) continue;
-      const { data: newest } = await db.from('push_subscriptions').select('*').eq('user_id', r.to_partner).order('created_at', { ascending: false }).limit(1);
+      const { data: theirs } = await db.from('push_subscriptions').select('*').eq('user_id', r.to_partner).order('created_at', { ascending: false });
+      // console alerts go to Cash for Consoles, everything else to their other app (falls back to whatever they have)
+      const wants = /consoles\.html/.test(String(r.url ?? ''));
+      const fits = (theirs ?? []).filter((x: { app?: string }) => (x.app === 'consoles') === wants);
+      const newest = (fits.length ? fits : theirs ?? []).slice(0, 1);
       for (const s of newest ?? []) {
         try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title: r.title, body: r.body, url: r.url || './', tag: 'rem-' + r.id })); reminders++; }
         catch (e) { console.error('partner reminder failed', r.id, (e as { statusCode?: number }).statusCode); }

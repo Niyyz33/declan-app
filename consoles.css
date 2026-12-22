@@ -1,0 +1,16 @@
+/* Cash for Consoles: its own look, charcoal with one solid orange. */
+:root { --bg:#0f0f11; --bg2:#0f0f11; --card:#19191c; --card2:#232327; --line:#35353b; --text:#f5f4f2; --muted:#aaa7a1; --blue:#6b4a14; --blue2:#ffab47; --green:#f0921e; --green2:#f0921e; }
+html, body { background:var(--bg); }
+button, .btnlink.green { color:#1a1105; }
+button.secondary { color:var(--text); }
+button.link { color:var(--blue2); }
+button.danger { color:#fff; }
+input, select, textarea { background:#111114; }
+input:focus, select:focus, textarea:focus { box-shadow:0 0 0 2px rgba(240,146,30,.3); }
+.chip { color:var(--text); }
+.chip.on { background:#4a3010; border-color:var(--blue2); color:#fff; }
+.tip { background:#241a0b; border-color:#6b4a14; }
+.pill.bought { background:#3d2a0c; color:#ffc57a; }
+.toast { background:#2b2b31; }
+#tabs { background:var(--bg); }
+.brand img { width:120px; height:120px; border-radius:26px; }
