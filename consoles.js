@@ -3,11 +3,31 @@
 (function () {
   'use strict';
   // ---------- money (also run by consoles.test.js) ----------
+  // Ethan's budget: Aston owes back every dollar sent, plus commission on consoles that have sold.
+  // "cash" is what should still be in Aston's account: that total, less what is sitting in unsold consoles.
   function tally(rows, loans) {
-    var lent = 0, repaid = 0, commission = 0;
-    (loans || []).forEach(function (l) { if (l.kind === 'lent') lent += l.cents; else repaid += l.cents; });
-    (rows || []).forEach(function (r) { if (r.status === 'bought' || r.status === 'sold') commission += r.commission_cents || 0; });
-    return { lent: lent, commission: commission, repaid: repaid, owed: lent + commission - repaid };
+    var t = { lent: 0, repaid: 0, commission: 0, toCome: 0, held: 0, profit: 0 };
+    (loans || []).forEach(function (l) { if (l.kind === 'lent') t.lent += l.cents; else t.repaid += l.cents; });
+    (rows || []).forEach(function (r) {
+      if (r.status === 'bought') { t.held += r.paid_cents || 0; t.toCome += r.commission_cents || 0; }
+      if (r.status === 'sold') { t.commission += r.commission_cents || 0; t.profit += (r.sold_cents || 0) - (r.paid_cents || 0) - (r.commission_cents || 0); }
+    });
+    t.owed = t.lent + t.commission - t.repaid;
+    t.cash = t.owed - t.held;
+    return t;
+  }
+  // Every change to what is owed, newest first, with the total after it.
+  function history(rows, loans) {
+    var d = function (c) { return '$' + (c / 100).toLocaleString('en-AU', { maximumFractionDigits: 2 }); }, ev = [], total = 0;
+    (loans || []).forEach(function (l) { ev.push({ id: l.id, at: l.at, text: l.kind === 'lent' ? 'Money sent' : 'Paid back', change: l.kind === 'lent' ? l.cents : -l.cents }); });
+    (rows || []).forEach(function (r) {
+      if (r.status !== 'bought' && r.status !== 'sold') return;
+      ev.push({ at: r.bought_at, text: 'Bought ' + r.model + ' for ' + d(r.paid_cents) + '. Money moved into the console, total unchanged', change: 0 });
+      if (r.status === 'sold') ev.push({ at: r.sold_at, text: 'Sold ' + r.model + ' for ' + d(r.sold_cents) + '. Commission added', change: r.commission_cents || 0 });
+    });
+    ev.sort(function (a, b) { return new Date(a.at || 0) - new Date(b.at || 0); });
+    ev.forEach(function (e) { total += e.change; e.total = total; });
+    return ev.reverse();
   }
   function modelFromText(t) {
     var s = String(t || '').toLowerCase(), digital = /digital/.test(s);
@@ -43,7 +63,7 @@
     var who = String(r.seller_name || '').trim().split(/\s+/)[0];
     return 'Hi ' + (who || 'there') + ', just confirming I’m still good to pick up the ' + r.model + when + (r.location ? ' at ' + r.location : '') + '. Does that still work for you?\n\nIf it could be charged or plugged in, and you’re ready to sign out and factory reset it with me, that’d be great.\n\nCash for Phones Townsville';
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { tally: tally, modelFromText: modelFromText, listingText: listingText, confirmText: confirmText }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { history: history, tally: tally, modelFromText: modelFromText, listingText: listingText, confirmText: confirmText }; return; }
 
   // ---------- data ----------
   var A = window.APP, esc = A.esc, $ = A.$, all = A.all, VIEWS = A.VIEWS, go = A.go, shell = A.shell, money = A.money;
@@ -126,7 +146,7 @@
   function heldCard(r) {
     var p = price(r.model), o = opts[r.id] || { pads: 1, cables: true, dock: isSwitch(r.model), box: false, games: '' }, ask = p ? p.open_cents + 15000 : 0, sw = isSwitch(r.model);
     return '<div class="card"><div class="row between"><b>' + esc(r.model) + '</b><span class="pill received fixed">Paid ' + money(r.paid_cents) + '</span></div>' +
-      '<div style="margin-top:6px">List it around <b>' + money(ask) + '</b></div><div class="muted">Ethan’s commission ' + money(r.commission_cents) + '</div>' +
+      '<div style="margin-top:6px">List it around <b>' + money(ask) + '</b></div><div class="muted">Ethan’s commission ' + money(r.commission_cents) + ', owed once it sells</div>' +
       '<label>What comes with it?</label><div class="chips">' + chip(r.id, 'pads', 1, sw ? 'Joy-Cons' : '1 controller', o.pads === 1) + chip(r.id, 'pads', 2, sw ? 'Extra controller' : '2 controllers', o.pads === 2) +
       chip(r.id, 'cables', 1, sw ? 'Charger' : 'Cables', o.cables) + (sw && r.model !== 'Switch Lite' ? chip(r.id, 'dock', 1, 'Dock', o.dock) : '') + chip(r.id, 'box', 1, 'Box', o.box) + '</div>' +
       '<label>Games (optional)</label><input data-cgames="' + r.id + '" autocomplete="off" value="' + esc(o.games) + '" placeholder="e.g. Mario Kart, Zelda">' +
@@ -141,12 +161,19 @@
     var p = partner();
     if (!enabled() || !p) { shell('<h1>Consoles</h1><div class="empty">Nothing here yet.</div>'); refresh(); return; }
     var t = totals(p), picks = rowsFor(p, 'booked').sort(function (a, b) { return new Date(a.pickup_at || 0) - new Date(b.pickup_at || 0); }), held = rowsFor(p, 'bought'), sold = rowsFor(p, 'sold');
-    var loans = D.loans.filter(function (l) { return l.partner_id === p.id; }).slice(0, 8);
+    var events = history(rowsFor(p), D.loans.filter(function (l) { return l.partner_id === p.id; })).slice(0, 40);
     var line = function (label, v) { return '<div class="row between"><span class="muted">' + esc(label) + '</span><span class="fixed">' + v + '</span></div>'; };
+    var date = function (iso) { return iso ? new Date(iso).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short' }) : ''; };
+    var keep = '<div class="tip" style="margin:10px 0"><div class="row between"><b>' + (isOwner() ? 'He should have in cash' : 'Keep this in cash') + '</b><b class="fixed">' + money(Math.max(t.cash, 0)) + '</b></div>' +
+      '<div style="margin-top:4px">' + (isOwner() ? 'Your money that isn’t in a console.' : 'This is Ethan’s money. Only spend it on consoles he books, never on yourself.') + '</div></div>';
     shell('<h1>' + esc(isOwner() ? first(p) + '’s consoles' : 'Consoles') + '</h1>' + (isOwner() ? '' : '<div id="pushcard"></div>') +
-      '<div class="card"><div style="font-size:22px;font-weight:700;margin-bottom:8px">' + esc(owedLine(p, t)) + '</div>' + line('Lent', money(t.lent)) + line('Commission', money(t.commission)) + line('Paid back', money(t.repaid)) +
-      (loans.length ? '<details style="margin-top:8px"><summary class="muted">Money in and out</summary>' + loans.map(function (l) { return line(new Date(l.at).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short' }) + (l.kind === 'lent' ? ' lent' : ' paid back'), money(l.cents) + (isOwner() ? ' <button type="button" class="link" data-cundo="' + l.id + '">Remove</button>' : '')); }).join('') + '</details>' : '') +
-      (isOwner() ? (open.loan ? amountBox('loan', open.loan, open.loan === 'lent' ? 'How much did you lend? ($)' : 'How much was paid back? ($)', null) : '<div class="row" style="margin-top:12px"><button type="button" class="secondary" data-copen="lent|loan">I lent money</button><button type="button" class="secondary" data-copen="repaid|loan">Paid me back</button></div>') : '') + '</div>' +
+      '<div class="card"><div style="font-size:22px;font-weight:700">' + esc(owedLine(p, t)) + '</div>' + (t.lent || t.owed ? keep : '<div style="height:8px"></div>') +
+      line('In consoles not sold yet', money(t.held)) + line('Money sent', money(t.lent)) + line('Commission from sales', money(t.commission)) + line('Paid back', money(t.repaid)) +
+      (t.toCome ? line('Commission to come when they sell', money(t.toCome)) : '') + line(isOwner() ? first(p) + '’s profit so far' : 'Your profit so far', money(t.profit)) +
+      (events.length ? '<details style="margin-top:8px"><summary class="muted">Why: every change</summary>' + events.map(function (e) {
+        return '<div style="padding:8px 0;border-top:1px solid var(--line)"><div style="overflow-wrap:anywhere">' + esc(date(e.at) + ' · ' + e.text) + '</div><div class="row between"><span class="muted">' + (e.change ? (e.change > 0 ? '+' : '') + money(e.change) : 'No change') + ' · owes ' + money(e.total) + '</span>' +
+          (isOwner() && e.id ? '<button type="button" class="link fixed" data-cundo="' + e.id + '">Remove</button>' : '') + '</div></div>'; }).join('') + '</details>' : '') +
+      (isOwner() ? (open.loan ? amountBox('loan', open.loan, open.loan === 'lent' ? 'How much did you send? ($)' : 'How much was paid back? ($)', null) : '<div class="row" style="margin-top:12px"><button type="button" class="secondary" data-copen="lent|loan">Sent money</button><button type="button" class="secondary" data-copen="repaid|loan">Paid me back</button></div>') : '') + '</div>' +
       (isOwner() ? '<button type="button" id="cnew">＋ Book a console pickup</button>' : '') +
       '<h2>To pick up</h2>' + (picks.length ? picks.map(pickupCard).join('') : '<div class="empty">No pickups booked.</div>') +
       '<h2>To sell</h2>' + (held.length ? held.map(heldCard).join('') : '<div class="empty">None waiting to sell.</div>') +
@@ -236,10 +263,11 @@
       '<button type="button" id="csv">Book it</button><div class="gap"></div><button type="button" class="secondary" id="ccx">Cancel</button>');
     function hint(fill) {
       var x = price($('cm').value); if (!x) { $('cah').textContent = ''; return; }
-      $('cah').textContent = 'Open at ' + money(x.open_cents) + ', walk away above ' + money(x.open_cents + 5000) + '.';
       if (fill) $('ca').value = (x.open_cents + 5000) / 100;
+      var left = Math.max(totals(p).cash, 0), most = Number($('ca').value) * 100;
+      $('cah').textContent = 'Open at ' + money(x.open_cents) + ', walk away above ' + money(x.open_cents + 5000) + '.' + (most > left ? ' ' + first(p) + ' only has ' + money(left) + ' of your money in cash.' : '');
     }
-    hint(!f.agreed); $('cm').onchange = function () { hint(true); };
+    hint(!f.agreed); $('cm').onchange = function () { hint(true); }; $('ca').oninput = function () { hint(false); };
     $('ccx').onclick = function () { go('consoles'); };
     $('csv').onclick = async function () {
       var m = $('cm').value, a = Number(String($('ca').value).replace(/[$,\s]/g, ''));
