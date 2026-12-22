@@ -131,3 +131,6 @@ body { background:var(--bg); }
 .hero, .gcard { background:var(--card); border-radius:12px; box-shadow:none; }
 .gnum { background:var(--gold); }
 .gnum.on { background:var(--green); }
+
+/* six tabs (with Consoles) on a small phone: keep every label whole */
+@media (max-width: 374px) { #tabs .tab { font-size: 9.5px; letter-spacing: -.03em; padding-left: 0; padding-right: 0; } }

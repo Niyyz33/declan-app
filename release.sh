@@ -6,9 +6,10 @@ cd "$(dirname "$0")"
 node deductions.test.js
 node va-core.test.js
 node statement.test.js
+node consoles.test.js
 node deals-rule.test.js
 node deals-ui.test.js
-node --check app.js && node --check sw.js && node --check va.js && node --check deals-ui.js
+node --check app.js && node --check sw.js && node --check va.js && node --check deals-ui.js && node --check consoles.js
 bash supabase/functions/notify/build-lib.sh
 bash supabase/functions/deals/build-lib.sh
 cp supabase/functions/deals/drive.ts supabase/functions/drive/drive.ts

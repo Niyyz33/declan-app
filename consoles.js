@@ -1,0 +1,245 @@
+// Aston's consoles: pickups Ethan books, what was paid, selling them, and the loan tally.
+// Loaded by va.html (Aston) and hq.html / deals.html (Ethan). The database works out commission and permissions (change-79.sql).
+(function () {
+  'use strict';
+  // ---------- money (also run by consoles.test.js) ----------
+  function tally(rows, loans) {
+    var lent = 0, repaid = 0, commission = 0;
+    (loans || []).forEach(function (l) { if (l.kind === 'lent') lent += l.cents; else repaid += l.cents; });
+    (rows || []).forEach(function (r) { if (r.status === 'bought' || r.status === 'sold') commission += r.commission_cents || 0; });
+    return { lent: lent, commission: commission, repaid: repaid, owed: lent + commission - repaid };
+  }
+  function modelFromText(t) {
+    var s = String(t || '').toLowerCase(), digital = /digital/.test(s);
+    if (/switch/.test(s)) return /switch\s*2/.test(s) ? 'Switch 2' : /oled/.test(s) ? 'Switch OLED' : /lite/.test(s) ? 'Switch Lite' : 'Switch';
+    if (/xbox|series\s*[sx]\b/.test(s)) {
+      if (/series\s*s\b/.test(s)) return /1\s*tb/.test(s) ? 'Xbox Series S 1TB' : 'Xbox Series S 512GB';
+      return /series\s*x\b/.test(s) ? (digital ? 'Xbox Series X Digital' : 'Xbox Series X') : '';
+    }
+    if (/ps\s*5|playstation\s*5/.test(s)) return /\bpro\b/.test(s) ? 'PS5 Pro' : /slim/.test(s) ? (digital ? 'PS5 Slim Digital' : 'PS5 Slim Disc') : digital ? 'PS5 Digital' : 'PS5 Disc';
+    return '';
+  }
+  function isSwitch(m) { return /^Switch/.test(m); }
+  function listingText(model, x) {
+    var name = isSwitch(model) ? 'Nintendo ' + model : model, inc = [];
+    if (x.pads === 2) inc.push(isSwitch(model) ? 'an extra controller' : '2 controllers');
+    else if (x.pads === 1) inc.push(isSwitch(model) ? 'the Joy-Cons' : '1 controller');
+    if (x.dock && model !== 'Switch Lite') inc.push('the dock');
+    if (x.cables) inc.push(isSwitch(model) ? 'the charger' : 'all cables');
+    if (x.box) inc.push('the original box');
+    var games = String(x.games || '').trim();
+    if (games) inc.push('games: ' + games);
+    var list = inc.length > 1 ? inc.slice(0, -1).join(', ') + ' and ' + inc[inc.length - 1] : inc[0];
+    return name + ' for sale.\n\nWorks properly, factory reset and ready to set up.' + (list ? '\nComes with ' + list + '.' : '') + '\n\nPick up in Townsville. Cash or bank transfer.';
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { tally: tally, modelFromText: modelFromText, listingText: listingText }; return; }
+
+  // ---------- data ----------
+  var A = window.APP, esc = A.esc, $ = A.$, all = A.all, VIEWS = A.VIEWS, go = A.go, shell = A.shell, money = A.money;
+  var D = A.load('consoles', null) || { partners: [], prices: [], rows: [], loans: [] };
+  var opts = A.load('consoleopts', {}), open = {}, COPY = [], prefill = null, busy = false, chosen = null;
+  function me() { var s = A.session(); return s && s.user ? s.user.id : null; }
+  function isOwner() { return A.profile().role === 'owner'; }
+  function mine() { var id = me(); return D.partners.filter(function (p) { return p.id === id; })[0] || null; }
+  function partner() { if (!isOwner()) return mine(); return D.partners.filter(function (p) { return p.id === chosen; })[0] || D.partners[0] || null; }
+  function enabled() { return D.partners.length > 0 && (isOwner() || !!mine()); }
+  function price(m) { return D.prices.filter(function (p) { return p.model === m; })[0] || null; }
+  function rowsFor(p, status) { return D.rows.filter(function (r) { return p && r.partner_id === p.id && (!status || r.status === status); }); }
+  function totals(p) { return tally(rowsFor(p), D.loans.filter(function (l) { return p && l.partner_id === p.id; })); }
+  function first(p) { return String((p && p.name) || 'Aston').split(' ')[0]; }
+
+  async function refresh() {
+    var sb = A.sb(); if (!sb || !me() || !navigator.onLine || busy) return false; busy = true;
+    var changed = false;
+    try {
+      var p = await sb.from('partners').select('id,name').eq('consoles', true);
+      if (!p.error) {
+        var next = { partners: p.data || [], prices: D.prices, rows: D.rows, loans: D.loans };
+        if (next.partners.length) {
+          var r = await Promise.all([sb.from('console_prices').select('*').order('sort'), sb.from('partner_consoles').select('*').order('created_at', { ascending: false }).limit(300), sb.from('loan_entries').select('*').order('at', { ascending: false }).limit(500)]);
+          if (!r[0].error) next.prices = r[0].data; if (!r[1].error) next.rows = r[1].data; if (!r[2].error) next.loans = r[2].data;
+        } else { next.rows = []; next.loans = []; }
+        changed = JSON.stringify(next) !== JSON.stringify(D); D = next; A.save('consoles', D);
+      }
+    } catch (e) { /* offline: keep what we have */ }
+    busy = false;
+    var v = A.current();
+    if (changed && !A.typingNow() && ['consoles', 'otoday', 'vaprice'].indexOf(v) > -1) go(v, undefined, true);
+    return changed;
+  }
+
+  // ---------- small card for the home screens ----------
+  function card() {
+    if (!enabled()) return '';
+    var p = partner(), t = totals(p), pick = rowsFor(p, 'booked').length, held = rowsFor(p, 'bought').length;
+    return '<div class="card tap" data-consoles="1"><div class="row between"><b>' + esc(isOwner() ? first(p) + '’s consoles' : 'Consoles') + '</b><span class="muted fixed">' + pick + ' to pick up · ' + held + ' to sell</span></div>' +
+      '<div class="muted" style="margin-top:4px">' + esc(owedLine(p, t)) + '</div></div>';
+  }
+  function owedLine(p, t) {
+    if (t.owed === 0) return 'Nothing owing';
+    if (t.owed < 0) return (isOwner() ? 'You owe ' + first(p) + ' ' : 'Ethan owes you ') + money(-t.owed);
+    return (isOwner() ? first(p) + ' owes you ' : 'You owe Ethan ') + money(t.owed);
+  }
+  document.addEventListener('click', function (e) { var c = e.target && e.target.closest ? e.target.closest('[data-consoles]') : null; if (c) go('consoles'); });
+
+  // ---------- the screen ----------
+  function when(iso) { return iso ? new Date(iso).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Time to be confirmed'; }
+  function copyBtn(text, label) { COPY.push(text); return '<button type="button" class="small secondary" data-ccopy="' + (COPY.length - 1) + '">' + esc(label) + '</button>'; }
+  function checks(m) {
+    var out = ['Seller signs out of their account and factory resets it in front of you. If they won’t, walk away.'];
+    out.push(isSwitch(m) ? 'Turn it on.' : 'Turn it on. You can only skip this if the listing has the seller’s own photo of it running and they are clearly genuine.');
+    return '<div class="tip"><b>Before you pay</b><ul style="margin:6px 0 0;padding-left:18px">' + out.map(function (c) { return '<li style="margin-bottom:4px">' + esc(c) + '</li>'; }).join('') + '</ul></div>';
+  }
+  function amountBox(id, kind, label, value) {
+    return '<label>' + esc(label) + '</label><input data-camt="' + id + '" inputmode="decimal" autocomplete="off" value="' + (value == null ? '' : value) + '">' +
+      '<div class="row" style="margin-top:10px"><button type="button" data-csave="' + kind + '|' + id + '">Save</button><button type="button" class="secondary" data-cclose="' + id + '">Cancel</button></div><div class="err" data-cerr="' + id + '"></div>';
+  }
+  function pickupCard(r) {
+    var tel = r.seller_contact ? A.telFor(r.seller_contact) : '';
+    var text = 'Hi ' + (r.seller_name || 'there') + ', just confirming I’m picking up the ' + r.model + (r.pickup_at ? ' ' + when(r.pickup_at) : '') + '. Could you have it charged or plugged in so I can see it on, and ready to sign out and reset?';
+    return '<div class="card"><div class="row between"><b>' + esc(r.model) + '</b><span class="pill bought fixed">' + (r.agreed_cents != null ? 'Pay up to ' + money(r.agreed_cents) : 'To pick up') + '</span></div>' +
+      '<div style="margin-top:6px;overflow-wrap:anywhere">' + esc(when(r.pickup_at)) + '</div>' +
+      '<div class="muted" style="overflow-wrap:anywhere">' + esc([r.seller_name, r.location].filter(Boolean).join(' · ')) + '</div>' +
+      (r.note ? '<div class="muted" style="overflow-wrap:anywhere">' + esc(r.note) + '</div>' : '') +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px">' + (tel ? '<a class="btnlink" href="' + A.smsTo(tel, text) + '">Text seller</a><a class="btnlink" href="tel:' + tel + '">Call</a>' : '') +
+      (r.location ? '<a class="btnlink" href="' + esc(A.mapsLink(r.location)) + '" target="_blank" rel="noopener">Map</a>' : '') +
+      (/^https:\/\//.test(r.listing_url) ? '<a class="btnlink" href="' + esc(r.listing_url) + '" target="_blank" rel="noopener">Listing</a>' : '') + '</div>' +
+      '<div style="height:10px"></div>' + checks(r.model) +
+      (open[r.id] === 'bought' ? amountBox(r.id, 'bought', 'What was paid? ($)', r.agreed_cents != null ? r.agreed_cents / 100 : null)
+        : '<div class="row"><button type="button" data-copen="bought|' + r.id + '">Bought it</button><button type="button" class="secondary" data-cset="' + (isOwner() ? 'cancelled' : 'nosale') + '|' + r.id + '">' + (isOwner() ? 'Cancel pickup' : 'Didn’t buy') + '</button></div>') + '</div>';
+  }
+  function chip(id, key, val, label, on) { return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-copt="' + id + '|' + key + '|' + val + '">' + esc(label) + '</button>'; }
+  function heldCard(r) {
+    var p = price(r.model), o = opts[r.id] || { pads: 1, cables: true, dock: isSwitch(r.model), box: false, games: '' }, ask = p ? p.open_cents + 15000 : 0, sw = isSwitch(r.model);
+    return '<div class="card"><div class="row between"><b>' + esc(r.model) + '</b><span class="pill received fixed">Paid ' + money(r.paid_cents) + '</span></div>' +
+      '<div style="margin-top:6px">List it around <b>' + money(ask) + '</b></div><div class="muted">Ethan’s commission ' + money(r.commission_cents) + '</div>' +
+      '<label>What comes with it?</label><div class="chips">' + chip(r.id, 'pads', 1, sw ? 'Joy-Cons' : '1 controller', o.pads === 1) + chip(r.id, 'pads', 2, sw ? 'Extra controller' : '2 controllers', o.pads === 2) +
+      chip(r.id, 'cables', 1, sw ? 'Charger' : 'Cables', o.cables) + (sw && r.model !== 'Switch Lite' ? chip(r.id, 'dock', 1, 'Dock', o.dock) : '') + chip(r.id, 'box', 1, 'Box', o.box) + '</div>' +
+      '<label>Games (optional)</label><input data-cgames="' + r.id + '" autocomplete="off" value="' + esc(o.games) + '" placeholder="e.g. Mario Kart, Zelda">' +
+      (sw ? '<div class="hint">Put 2 games at most with it. Sell any others on their own, about $40 to $50 each with the case.</div>' : '') +
+      '<div style="height:10px"></div>' + copyBtn(listingText(r.model, o), 'Copy listing description') +
+      '<div style="height:10px"></div>' + (open[r.id] === 'sold' ? amountBox(r.id, 'sold', 'Sold for ($)', null)
+        : '<div class="row"><button type="button" data-copen="sold|' + r.id + '">Sold it</button>' + (isOwner() ? '<button type="button" class="secondary" data-copen="fix|' + r.id + '">Fix price paid</button>' : '') + '</div>') +
+      (open[r.id] === 'fix' ? amountBox(r.id, 'fix', 'Price actually paid ($)', r.paid_cents / 100) : '') + '</div>';
+  }
+  VIEWS.consoles = function () {
+    COPY = [];
+    var p = partner();
+    if (!enabled() || !p) { shell('<h1>Consoles</h1><div class="empty">Nothing here yet.</div>'); refresh(); return; }
+    var t = totals(p), picks = rowsFor(p, 'booked').sort(function (a, b) { return new Date(a.pickup_at || 0) - new Date(b.pickup_at || 0); }), held = rowsFor(p, 'bought'), sold = rowsFor(p, 'sold');
+    var loans = D.loans.filter(function (l) { return l.partner_id === p.id; }).slice(0, 8);
+    var line = function (label, v) { return '<div class="row between"><span class="muted">' + esc(label) + '</span><span class="fixed">' + v + '</span></div>'; };
+    shell('<h1>' + esc(isOwner() ? first(p) + '’s consoles' : 'Consoles') + '</h1>' + (isOwner() ? '' : '<div id="pushcard"></div>') +
+      '<div class="card"><div style="font-size:22px;font-weight:700;margin-bottom:8px">' + esc(owedLine(p, t)) + '</div>' + line('Lent', money(t.lent)) + line('Commission', money(t.commission)) + line('Paid back', money(t.repaid)) +
+      (loans.length ? '<details style="margin-top:8px"><summary class="muted">Money in and out</summary>' + loans.map(function (l) { return line(new Date(l.at).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short' }) + (l.kind === 'lent' ? ' lent' : ' paid back'), money(l.cents) + (isOwner() ? ' <button type="button" class="link" data-cundo="' + l.id + '">Remove</button>' : '')); }).join('') + '</details>' : '') +
+      (isOwner() ? (open.loan ? amountBox('loan', open.loan, open.loan === 'lent' ? 'How much did you lend? ($)' : 'How much was paid back? ($)', null) : '<div class="row" style="margin-top:12px"><button type="button" class="secondary" data-copen="lent|loan">I lent money</button><button type="button" class="secondary" data-copen="repaid|loan">Paid me back</button></div>') : '') + '</div>' +
+      (isOwner() ? '<button type="button" id="cnew">＋ Book a console pickup</button>' : '') +
+      '<h2>To pick up</h2>' + (picks.length ? picks.map(pickupCard).join('') : '<div class="empty">No pickups booked.</div>') +
+      '<h2>To sell</h2>' + (held.length ? held.map(heldCard).join('') : '<div class="empty">None waiting to sell.</div>') +
+      (sold.length ? '<h2>Sold</h2>' + sold.map(function (r) { var left = r.sold_cents - r.paid_cents - r.commission_cents; return '<div class="card"><div class="row between"><b>' + esc(r.model) + '</b><span class="fixed">' + money(r.sold_cents) + '</span></div><div class="muted">Paid ' + money(r.paid_cents) + ' · commission ' + money(r.commission_cents) + ' · ' + esc(first(p)) + ' keeps ' + money(left) + '</div></div>'; }).join('') : ''));
+    bind();
+    A.renderPushCard && A.renderPushCard();
+  };
+  function redraw() { go('consoles', undefined, true); }
+  async function save(fn, errEl) {
+    if (!navigator.onLine) { if (errEl) errEl.textContent = 'No signal. Try again when you’re online.'; return false; }
+    var r = await fn(A.sb());
+    if (r.error) { if (errEl) errEl.textContent = 'Couldn’t save: ' + r.error.message; return false; }
+    open = {}; busy = false; await refresh(); redraw(); return true;
+  }
+  function bind() {
+    var p = partner();
+    all('[data-copen]').forEach(function (b) { b.onclick = function () { var x = b.getAttribute('data-copen').split('|'); open[x[1]] = x[0]; redraw(); }; });
+    all('[data-cclose]').forEach(function (b) { b.onclick = function () { delete open[b.getAttribute('data-cclose')]; redraw(); }; });
+    all('[data-csave]').forEach(function (b) {
+      b.onclick = async function () {
+        var x = b.getAttribute('data-csave').split('|'), kind = x[0], id = x[1], el = document.querySelector('[data-camt="' + id + '"]'), err = document.querySelector('[data-cerr="' + id + '"]');
+        var v = Number(String(el.value).replace(/[$,\s]/g, ''));
+        if (el.value.trim() === '' || !isFinite(v) || v < 0 || v > 20000 || (id === 'loan' && v === 0)) { err.textContent = 'Type the amount, e.g. 450.'; return; }
+        var cents = Math.round(v * 100), r = D.rows.filter(function (y) { return y.id === id; })[0];
+        if (kind === 'bought' && r.agreed_cents != null && cents > r.agreed_cents && !confirm('That is more than the ' + money(r.agreed_cents) + ' agreed. Save it anyway?')) return;
+        b.disabled = true;
+        var ok = await save(function (sb) {
+          if (id === 'loan') return sb.from('loan_entries').insert({ partner_id: p.id, kind: kind, cents: cents });
+          var patch = kind === 'bought' ? { status: 'bought', paid_cents: cents } : kind === 'sold' ? { status: 'sold', sold_cents: cents } : { paid_cents: cents };
+          return sb.from('partner_consoles').update(patch).eq('id', id).select('id').single();
+        }, err);
+        if (!ok) b.disabled = false;
+      };
+    });
+    all('[data-cset]').forEach(function (b) {
+      b.onclick = async function () {
+        var x = b.getAttribute('data-cset').split('|'); if (!confirm(x[0] === 'cancelled' ? 'Cancel this pickup?' : 'Close this pickup as not bought?')) return;
+        var ok = await save(function (sb) { return sb.from('partner_consoles').update({ status: x[0] }).eq('id', x[1]).select('id').single(); });
+        if (!ok) A.toast('Couldn’t save that. Try again.');
+      };
+    });
+    all('[data-cundo]').forEach(function (b) { b.onclick = async function () { if (confirm('Remove this entry?')) await save(function (sb) { return sb.from('loan_entries').delete().eq('id', b.getAttribute('data-cundo')); }); }; });
+    all('[data-copt]').forEach(function (b) {
+      b.onclick = function () {
+        var x = b.getAttribute('data-copt').split('|'), r = D.rows.filter(function (y) { return y.id === x[0]; })[0];
+        var o = opts[x[0]] || { pads: 1, cables: true, dock: isSwitch(r.model), box: false, games: '' };
+        if (x[1] === 'pads') o.pads = o.pads === +x[2] ? 0 : +x[2]; else o[x[1]] = !o[x[1]];
+        opts[x[0]] = o; A.save('consoleopts', opts); redraw();
+      };
+    });
+    all('[data-cgames]').forEach(function (el) {
+      el.onchange = function () { var id = el.getAttribute('data-cgames'), r = D.rows.filter(function (y) { return y.id === id; })[0]; var o = opts[id] || { pads: 1, cables: true, dock: isSwitch(r.model), box: false }; o.games = el.value; opts[id] = o; A.save('consoleopts', opts); redraw(); };
+    });
+    all('[data-ccopy]').forEach(function (b) {
+      b.onclick = function () {
+        var t = COPY[+b.getAttribute('data-ccopy')], label = b.textContent;
+        navigator.clipboard.writeText(t).then(function () { b.textContent = 'Copied ✓'; setTimeout(function () { b.textContent = label; }, 1500); }, function () { window.prompt('Copy this:', t); });
+      };
+    });
+    if ($('cnew')) $('cnew').onclick = function () { prefill = null; go('cbook'); };
+  }
+
+  // ---------- Ethan books a pickup ----------
+  VIEWS.cbook = function () {
+    var p = partner();
+    if (!isOwner() || !p) { go('consoles'); return; }
+    var f = prefill || {}, sel = f.model || '';
+    shell('<h1>Console pickup for ' + esc(first(p)) + '</h1><div class="card">' +
+      '<label>Console</label><select id="cm"><option value="">Choose the console…</option>' + D.prices.map(function (x) { return '<option' + (x.model === sel ? ' selected' : '') + '>' + esc(x.model) + '</option>'; }).join('') + '</select>' +
+      '<label>Most that can be paid ($)</label><input id="ca" inputmode="decimal" autocomplete="off" value="' + (f.agreed || '') + '"><div class="hint" id="cah"></div>' +
+      '<label>Seller’s name</label><input id="cn" autocomplete="off" value="' + esc(f.seller || '') + '">' +
+      '<label>Seller’s phone number</label><input id="cc" type="tel" inputmode="tel" autocomplete="off">' +
+      '<label>When</label><input id="cw" type="datetime-local">' +
+      '<label>Where</label><input id="cl" autocomplete="off" placeholder="e.g. Cambridge Park">' +
+      '<label>Listing link (optional)</label><input id="cu" type="url" autocomplete="off" value="' + esc(f.url || '') + '">' +
+      '<label>Note (optional)</label><textarea id="cx" rows="2"></textarea><div class="err" id="cerr"></div></div>' +
+      '<button type="button" id="csv">Book it</button><div class="gap"></div><button type="button" class="secondary" id="ccx">Cancel</button>');
+    function hint(fill) {
+      var x = price($('cm').value); if (!x) { $('cah').textContent = ''; return; }
+      $('cah').textContent = 'Open at ' + money(x.open_cents) + ', walk away above ' + money(x.open_cents + 5000) + '.';
+      if (fill) $('ca').value = (x.open_cents + 5000) / 100;
+    }
+    hint(!f.agreed); $('cm').onchange = function () { hint(true); };
+    $('ccx').onclick = function () { go('consoles'); };
+    $('csv').onclick = async function () {
+      var m = $('cm').value, a = Number(String($('ca').value).replace(/[$,\s]/g, ''));
+      if (!m) { $('cerr').textContent = 'Choose the console.'; return; }
+      if (!$('ca').value.trim() || !isFinite(a) || a < 0) { $('cerr').textContent = 'Type the most that can be paid.'; return; }
+      if (!$('cn').value.trim()) { $('cerr').textContent = 'Type the seller’s name.'; return; }
+      var row = { partner_id: p.id, model: m, agreed_cents: Math.round(a * 100), seller_name: $('cn').value.trim(), seller_contact: $('cc').value.trim(), location: $('cl').value.trim(), note: $('cx').value.trim(), listing_url: $('cu').value.trim(), pickup_at: $('cw').value ? new Date($('cw').value + ':00+10:00').toISOString() : null };
+      this.disabled = true;
+      var r = await A.sb().from('partner_consoles').insert(row);
+      if (r.error) { $('cerr').textContent = 'Couldn’t save: ' + r.error.message; this.disabled = false; return; }
+      prefill = null; busy = false; await refresh(); A.toast('Booked ✓ ' + first(p) + ' has been told.'); go('consoles');
+    };
+  };
+
+  // A console deal card's "Book the meetup" comes here when it is in Townsville (Aston's patch). false = not handled.
+  function bookFromDeal(d) {
+    if (!enabled() || !/townsville/i.test(d.city || '')) return false;
+    var m = modelFromText(d.title || d.model); if (!m) return false;
+    var x = price(m), ask = d.asking ? Number(d.asking) : null;
+    prefill = { model: m, seller: d.seller_name || '', url: d.url || '', agreed: x ? Math.min(ask || Infinity, (x.open_cents + 5000) / 100) : ask };
+    go('cbook'); return true;
+  }
+
+  window.CONSOLES = { card: card, enabled: enabled, refresh: refresh, bookFromDeal: bookFromDeal, pickups: function () { return enabled() ? rowsFor(partner(), 'booked').length : 0; } };
+  var tries = 0, timer = setInterval(function () { if (me() && A.sb() && A.profile().role) { clearInterval(timer); refresh(); if (window.__wantConsoles) { window.__wantConsoles = false; go('consoles'); } } else if (++tries > 60) clearInterval(timer); }, 500);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
+})();

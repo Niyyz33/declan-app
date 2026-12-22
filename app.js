@@ -79,7 +79,7 @@
   function fmtDate(iso) { var d = new Date(iso); return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); }
   function persistDraft() { save('draft', draft); }
   // On logout, forget the previous person's saved data so the next login on this phone starts clean.
-  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerpages', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'avail', 'sellerticks', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread', 'deals', 'funds'].forEach(function (k) { save(k, null); }); buyerRows = []; buyersLoaded = false; askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerPages = {}; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; deals = []; funds = []; meetups = []; settings = {}; partnersList = []; lastSync = null; }
+  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerpages', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'consoles', 'consoleopts', 'avail', 'sellerticks', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread', 'deals', 'funds'].forEach(function (k) { save(k, null); }); buyerRows = []; buyersLoaded = false; askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerPages = {}; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; deals = []; funds = []; meetups = []; settings = {}; partnersList = []; lastSync = null; }
   // The version stamp is year.month.day.hhmm (e.g. 2026.11.03.2013) — show it as a plain "Updated 3 Nov, 8:13 pm".
   function versionText(v) {
     var m = /^(\d{4})\.(\d\d)\.(\d\d)\.(\d\d)(\d\d)$/.exec(v || '');
@@ -748,7 +748,7 @@
     if (DEALS_APP && view !== 'login') { // the Deals app only has the Deals list, one deal, and Book (a booking made from a deal lands back on Deals)
       if (profile.role && !isOwner()) view = 'dealsblock';
       else if (view === 'omeetups' || view === 'omine') { view = 'dchase'; toast('Booked ✓ It is in HQ.'); }
-      else if (['dnew', 'dchase', 'dhist', 'dmore', 'dcard', 'obook', 'dealsblock'].indexOf(view) < 0) view = 'dnew';
+      else if (['dnew', 'dchase', 'dhist', 'dmore', 'dcard', 'obook', 'dealsblock', 'consoles', 'cbook'].indexOf(view) < 0) view = 'dnew';
     }
     if (view === 'dcard' && !isOwner() && !DEALS_APP) view = 'home';
     current = view;
@@ -787,7 +787,7 @@
     var hide = !session || current === 'login' || current === 'log' || current === 'edit' || current === 'sold' || current === 'fbdesc' || current === 'avail' || current === 'details' || current === 'dealsblock' || !current;
     $tabs.hidden = hide;
     if (hide) return;
-    var active = current === 'buyers' ? (isOwner() ? 'otoday' : 'home') : current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'ooutreach' || current === 'oship' ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
+    var active = current === 'buyers' ? (isOwner() ? 'otoday' : 'home') : current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'ooutreach' || current === 'oship' || (isOwner() && (current === 'consoles' || current === 'cbook')) ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
     var ready = readyToShip().length;
     function tab(id, label, icon, extra) { return '<button class="tab ' + id + (active === id ? ' on' : '') + '" data-tab="' + id + '">' + icon + (extra || '') + '<span>' + label + '</span></button>'; }
     if (DEALS_APP) {
@@ -2651,6 +2651,7 @@
         var d = find(b.getAttribute('data-dbook')); if (!d) return;
         var tv = /townsville/i.test(d.city || ''), faults = (Array.isArray(d.faults) ? d.faults : []).filter(function (f) { return !/battery health flagged/i.test(f); }).join(', ');
         window.__bookFor = null;
+        if (window.DealsRule && window.DealsRule.isConsole(d) && window.CONSOLES && window.CONSOLES.bookFromDeal(d)) return;
         if (tv) { var dp = partnerOptions().filter(function (p) { return /townsville/i.test((p.price_city || '') + ' ' + (p.city_name || '')); })[0]; if (dp) { viewing = dp.id; save('viewing', viewing); } } else window.__bookFor = 'me';
         window.__bookKindNext = tv ? 'buy' : 'buy_mp';
         var offer = d.suggested_offer ? Number(d.suggested_offer) : null;
@@ -3001,7 +3002,7 @@
     var dis = load('needsDismissed', {}), nowT = Date.now(); Object.keys(dis).forEach(function (k) { if (dis[k] < nowT) delete dis[k]; });
     var todoShown = d.todo.filter(function (t) { return !dis[t.text]; });
     shell('<h1>Today</h1><div id="pushcard"></div>' +
-      dealsCard() + buyersCardHtml() + '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="secondary" id="tmsgs">Seller messages</button><button class="secondary" id="toutreach">Partner outreach</button></div>' +
+      dealsCard() + (window.CONSOLES ? window.CONSOLES.card() : '') + buyersCardHtml() + '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="secondary" id="tmsgs">Seller messages</button><button class="secondary" id="toutreach">Partner outreach</button></div>' +
       '<h2>Needs you' + (todoShown.length ? ' (' + todoShown.length + ')' : '') + '</h2>' + (todoShown.length ? todoShown.map(function (t, i) { return '<div class="card tap needs"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span><button type="button" class="needs-x fixed" data-dismiss="' + i + '" aria-label="Done, hide this">✓</button></div></div>'; }).join('') : '<div class="empty">All clear. Nothing waiting on you.</div>') +
       '<h2>Meetups today</h2>' + (d.today.length ? d.today.map(meetRow).join('') : '<div class="empty">None today.</div>') +
       '<h2>Tomorrow</h2>' + (d.tomorrow.length ? d.tomorrow.map(meetRow).join('') : '<div class="empty">None booked yet.</div>') +
@@ -3303,6 +3304,7 @@
     var deep = qs.get('go');
     if (!deep && DEALS_APP && (qs.get('l') || qs.get('f'))) deep = 'deals';
     if (!deep) return;
+    if (deep === 'consoles') { if (VIEWS.consoles) go('consoles'); else window.__wantConsoles = true; return; }
     if (isVA() && deep === 'followups') go('vafollow');
     if (isVA() && deep === 'meetups') go('vameetups');
     if (deep === 'meetups' && !isOwner() && !isVA()) go('meetups');
@@ -3394,7 +3396,7 @@
   }
   // Helpers for va.js (Aston's screens). Getters, because the underlying lists are replaced as data arrives.
   window.APP = {
-    esc: esc, $: $, all: all, shell: shell, go: go, VIEWS: VIEWS, uuid: uuid, money: money, load: load, save: save, smsTo: smsTo, telFor: telFor, mapsLink: mapsLink,
+    esc: esc, $: $, all: all, toast: toast, shell: shell, go: go, VIEWS: VIEWS, uuid: uuid, money: money, load: load, save: save, smsTo: smsTo, telFor: telFor, mapsLink: mapsLink,
     sb: function () { return sb; }, session: function () { return session; }, profile: function () { return profile; }, settings: function () { return settings; },
     meetups: function () { return meetups; }, allMeetups: allMeetups, partners: function () { return partnersList; }, setPartners: function (l) { partnersList = l; save('partners', l); },
     avail: function () { return avail; }, availFor: availFor, inWins: inWins, dayKey: dayKey, hmText: hmText, inputMin: inputMin, partnerById: partnerById, viewingPartner: viewingPartner,
