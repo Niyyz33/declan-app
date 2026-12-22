@@ -16,6 +16,6 @@ V="$(date +%Y.%m.%d.%H%M)"
 sed -i '' "s/APP_VERSION: '[^']*'/APP_VERSION: '$V'/" config.js
 sed -i '' "s/declan-app-[A-Za-z0-9.]*'/declan-app-$V'/" sw.js
 git add -A
-git commit -m "${1:-Update} (v$V)" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+git commit -m "${1:-Update} (v$V)" -m "Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>"
 git push origin main
 echo "Released v$V"

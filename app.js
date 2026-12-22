@@ -2093,7 +2093,9 @@
     var myMap = mapUrlFor(m, staff ? pt : { meet_location: profile.meet, meet_map_url: profile.mapurl });
     var spot = place ? ' at ' + place : '', pin = myMap ? ' Pin: ' + myMap : place ? ' Pin: https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(place) : ' I’ll send you the exact spot.';
     var phoneWord = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model;
-    var morningTxt = 'Morning ' + first + '! It’s ' + me + ' from Cash for Phones. Just confirming your meetup ' + day + ' at ' + clock + spot + '.' + pin + ' Bring ' + (phonesOf(m) ? (phonesOf(m).length === 2 ? 'both phones' : 'all ' + phonesOf(m).length + ' phones') + ' (' + phonesOf(m).map(function (x) { return x.model; }).join(', ') + ')' : 'your ' + phoneWord) + ' and I’ll pay cash on the spot after a quick check. Reply YES to confirm, or message me if the time needs to change.';
+    // asked in the morning so it is done at home: away from home an iPhone can make them wait an hour to sign out
+    var resetLine = ' If ' + (phonesOf(m) ? 'they' : 'it') + ' could be factory reset and charged before you leave home, that’d be great.';
+    var morningTxt = 'Morning ' + first + '! It’s ' + me + ' from Cash for Phones. Just confirming your meetup ' + day + ' at ' + clock + spot + '.' + pin + ' Bring ' + (phonesOf(m) ? (phonesOf(m).length === 2 ? 'both phones' : 'all ' + phonesOf(m).length + ' phones') + ' (' + phonesOf(m).map(function (x) { return x.model; }).join(', ') + ')' : 'your ' + phoneWord) + ' and I’ll pay cash on the spot after a quick check.' + resetLine + ' Reply YES to confirm, or message me if the time needs to change.';
     var hourTxt = 'Hey ' + first + ', it’s ' + me + '. See you in about an hour, ' + clock + spot + '. Message me when you’re close and I’ll come and find you.';
     var arriveTxt = 'Hey ' + first + ', it’s ' + me + '. I’ve just arrived' + spot + '.';
     if (isSale(m)) {
@@ -2105,7 +2107,7 @@
     }
     if (!isSale(m) && m.via === 'marketplace' && forOwnerMeetup(m)) { // Ethan buying a Marketplace listing as himself
       var mpPrice = m.quoted_min_cents && m.quoted_min_cents === m.quoted_max_cents ? ' ($' + Math.round(m.quoted_max_cents / 100) + ')' : '';
-      morningTxt = 'Morning ' + first + '! It’s ' + me + ' from Marketplace about the ' + phoneWord + '. Just confirming I’m still good to pick it up ' + day + ' at ' + clock + spot + '.' + pin + ' I’ll have the cash ready' + mpPrice + '. Reply YES to confirm, or message me if the time needs to change.';
+      morningTxt = 'Morning ' + first + '! It’s ' + me + ' from Marketplace about the ' + phoneWord + '. Just confirming I’m still good to pick it up ' + day + ' at ' + clock + spot + '.' + pin + ' I’ll have the cash ready' + mpPrice + '.' + resetLine + ' Reply YES to confirm, or message me if the time needs to change.';
       hourTxt = 'Hey ' + first + ', it’s ' + me + ' from Marketplace. See you in about an hour, ' + clock + spot + '. Message me if anything changes.';
       arriveTxt = 'Hey ' + first + ', it’s ' + me + ' from Marketplace. I’ve just arrived' + spot + '.';
     }
