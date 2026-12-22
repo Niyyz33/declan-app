@@ -32,7 +32,18 @@
     var list = inc.length > 1 ? inc.slice(0, -1).join(', ') + ' and ' + inc[inc.length - 1] : inc[0];
     return name + ' for sale.\n\nWorks properly, factory reset and ready to set up.' + (list ? '\nComes with ' + list + '.' : '') + '\n\nPick up in Townsville. Cash or bank transfer.';
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { tally: tally, modelFromText: modelFromText, listingText: listingText }; return; }
+  // the text Aston sends the seller an hour before (business name only, never a second person's name)
+  function confirmText(r, now) {
+    var tz = { timeZone: 'Australia/Brisbane' }, at = r.pickup_at ? new Date(r.pickup_at) : null, when = '';
+    if (at) {
+      var day = function (d) { return d.toLocaleDateString('en-AU', tz); };
+      var d = day(at) === day(now) ? 'today' : day(at) === day(new Date(now.getTime() + 86400000)) ? 'tomorrow' : 'on ' + at.toLocaleDateString('en-AU', { timeZone: tz.timeZone, weekday: 'long', day: 'numeric', month: 'long' });
+      when = ' ' + d + ' at ' + at.toLocaleTimeString('en-AU', { timeZone: tz.timeZone, hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '');
+    }
+    var who = String(r.seller_name || '').trim().split(/\s+/)[0];
+    return 'Hi ' + (who || 'there') + ', just confirming I’m still good to pick up the ' + r.model + when + (r.location ? ' at ' + r.location : '') + '. Does that still work for you?\n\nIf it could be charged or plugged in, and you’re ready to sign out and factory reset it with me, that’d be great.\n\nCash for Phones Townsville';
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { tally: tally, modelFromText: modelFromText, listingText: listingText, confirmText: confirmText }; return; }
 
   // ---------- data ----------
   var A = window.APP, esc = A.esc, $ = A.$, all = A.all, VIEWS = A.VIEWS, go = A.go, shell = A.shell, money = A.money;
@@ -96,14 +107,17 @@
   }
   function pickupCard(r) {
     var tel = r.seller_contact ? A.telFor(r.seller_contact) : '';
-    var text = 'Hi ' + (r.seller_name || 'there') + ', just confirming I’m picking up the ' + r.model + (r.pickup_at ? ' ' + when(r.pickup_at) : '') + '. Could you have it charged or plugged in so I can see it on, and ready to sign out and reset?';
-    return '<div class="card"><div class="row between"><b>' + esc(r.model) + '</b><span class="pill bought fixed">' + (r.agreed_cents != null ? 'Pay up to ' + money(r.agreed_cents) : 'To pick up') + '</span></div>' +
+    var text = confirmText(r, new Date());
+    var sent = r.confirm_sent_at ? 'Confirmation sent ✓ ' + new Date(r.confirm_sent_at).toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit' }) : isOwner() ? 'Confirmation not sent yet' : 'Send the confirmation 1 hour before';
+    return '<div class="card" id="con-' + r.id + '"><div class="row between"><b>' + esc(r.model) + '</b><span class="pill bought fixed">' + (r.agreed_cents != null ? 'Pay up to ' + money(r.agreed_cents) : 'To pick up') + '</span></div>' +
       '<div style="margin-top:6px;overflow-wrap:anywhere">' + esc(when(r.pickup_at)) + '</div>' +
       '<div class="muted" style="overflow-wrap:anywhere">' + esc([r.seller_name, r.location].filter(Boolean).join(' · ')) + '</div>' +
       (r.note ? '<div class="muted" style="overflow-wrap:anywhere">' + esc(r.note) + '</div>' : '') +
-      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px">' + (tel ? '<a class="btnlink" href="' + A.smsTo(tel, text) + '">Text seller</a><a class="btnlink" href="tel:' + tel + '">Call</a>' : '') +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px">' + (tel ? '<a class="btnlink" href="tel:' + tel + '">Call</a>' : '') +
       (r.location ? '<a class="btnlink" href="' + esc(A.mapsLink(r.location)) + '" target="_blank" rel="noopener">Map</a>' : '') +
       (/^https:\/\//.test(r.listing_url) ? '<a class="btnlink" href="' + esc(r.listing_url) + '" target="_blank" rel="noopener">Listing</a>' : '') + '</div>' +
+      '<div class="muted" style="margin-top:12px">' + esc(sent) + '</div>' +
+      (tel && !isOwner() ? '<a class="btnlink' + (r.confirm_sent_at ? '' : ' green') + '" style="margin-top:6px" data-cconfirm="' + r.id + '" href="' + A.smsTo(tel, text) + '">' + (r.confirm_sent_at ? 'Send it again' : 'Send confirmation message') + '</a>' : '') +
       '<div style="height:10px"></div>' + checks(r.model) +
       (open[r.id] === 'bought' ? amountBox(r.id, 'bought', 'What was paid? ($)', r.agreed_cents != null ? r.agreed_cents / 100 : null)
         : '<div class="row"><button type="button" data-copen="bought|' + r.id + '">Bought it</button><button type="button" class="secondary" data-cset="' + (isOwner() ? 'cancelled' : 'nosale') + '|' + r.id + '">' + (isOwner() ? 'Cancel pickup' : 'Didn’t buy') + '</button></div>') + '</div>';
@@ -139,6 +153,9 @@
       (sold.length ? '<h2>Sold</h2>' + sold.map(function (r) { var left = r.sold_cents - r.paid_cents - r.commission_cents; return '<div class="card"><div class="row between"><b>' + esc(r.model) + '</b><span class="fixed">' + money(r.sold_cents) + '</span></div><div class="muted">Paid ' + money(r.paid_cents) + ' · commission ' + money(r.commission_cents) + ' · ' + esc(first(p)) + ' keeps ' + money(left) + '</div></div>'; }).join('') : ''));
     bind();
     A.renderPushCard && A.renderPushCard();
+    // a tapped alert lands on its own pickup
+    var f = window.__consoleFocus && document.getElementById('con-' + window.__consoleFocus);
+    if (f) { window.__consoleFocus = null; setTimeout(function () { f.scrollIntoView({ block: 'start' }); }, 50); }
   };
   function redraw() { go('consoles', undefined, true); }
   async function save(fn, errEl) {
@@ -186,6 +203,13 @@
     all('[data-cgames]').forEach(function (el) {
       el.onchange = function () { var id = el.getAttribute('data-cgames'), r = D.rows.filter(function (y) { return y.id === id; })[0]; var o = opts[id] || { pads: 1, cables: true, dock: isSwitch(r.model), box: false }; o.games = el.value; opts[id] = o; A.save('consoleopts', opts); redraw(); };
     });
+    all('[data-cconfirm]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-cconfirm'), r = D.rows.filter(function (y) { return y.id === id; })[0];
+        if (!r || r.confirm_sent_at) return; // the link itself still opens Messages
+        setTimeout(function () { save(function (sb) { return sb.from('partner_consoles').update({ confirm_sent_at: new Date().toISOString() }).eq('id', id).select('id').single(); }); }, 400);
+      });
+    });
     all('[data-ccopy]').forEach(function (b) {
       b.onclick = function () {
         var t = COPY[+b.getAttribute('data-ccopy')], label = b.textContent;
@@ -222,6 +246,7 @@
       if (!m) { $('cerr').textContent = 'Choose the console.'; return; }
       if (!$('ca').value.trim() || !isFinite(a) || a < 0) { $('cerr').textContent = 'Type the most that can be paid.'; return; }
       if (!$('cn').value.trim()) { $('cerr').textContent = 'Type the seller’s name.'; return; }
+      if ($('cc').value.replace(/\D/g, '').length < 8) { $('cerr').textContent = 'Type the seller’s phone number, so ' + first(p) + ' can confirm with them.'; return; }
       var row = { partner_id: p.id, model: m, agreed_cents: Math.round(a * 100), seller_name: $('cn').value.trim(), seller_contact: $('cc').value.trim(), location: $('cl').value.trim(), note: $('cx').value.trim(), listing_url: $('cu').value.trim(), pickup_at: $('cw').value ? new Date($('cw').value + ':00+10:00').toISOString() : null };
       this.disabled = true;
       var r = await A.sb().from('partner_consoles').insert(row);

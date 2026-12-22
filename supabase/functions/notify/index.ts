@@ -252,7 +252,7 @@ Deno.serve(async (req: Request) => {
       if (error || !claimed?.length || now - new Date(r.remind_at).getTime() > 86400000) continue;
       const { data: newest } = await db.from('push_subscriptions').select('*').eq('user_id', r.to_partner).order('created_at', { ascending: false }).limit(1);
       for (const s of newest ?? []) {
-        try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title: r.title, body: r.body, url: './', tag: 'rem-' + r.id })); reminders++; }
+        try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title: r.title, body: r.body, url: r.url || './', tag: 'rem-' + r.id })); reminders++; }
         catch (e) { console.error('partner reminder failed', r.id, (e as { statusCode?: number }).statusCode); }
       }
       continue;

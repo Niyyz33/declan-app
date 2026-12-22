@@ -3304,7 +3304,7 @@
     var deep = qs.get('go');
     if (!deep && DEALS_APP && (qs.get('l') || qs.get('f'))) deep = 'deals';
     if (!deep) return;
-    if (deep === 'consoles') { if (VIEWS.consoles) go('consoles'); else window.__wantConsoles = true; return; }
+    if (deep === 'consoles') { window.__consoleFocus = qs.get('c'); if (VIEWS.consoles) go('consoles'); else window.__wantConsoles = true; return; }
     if (isVA() && deep === 'followups') go('vafollow');
     if (isVA() && deep === 'meetups') go('vameetups');
     if (deep === 'meetups' && !isOwner() && !isVA()) go('meetups');

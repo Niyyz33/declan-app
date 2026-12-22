@@ -7,4 +7,6 @@ for (const k in m) assert.strictEqual(C.modelFromText(k), m[k], k);
 const t = C.listingText('Switch OLED', { pads: 1, cables: true, dock: true, box: false, games: 'Mario Kart' });
 assert.ok(t.startsWith('Nintendo Switch OLED for sale.') && t.includes('the Joy-Cons, the dock, the charger and games: Mario Kart') && !/[—–]/.test(t));
 assert.ok(!C.listingText('PS5 Disc', { pads: 0, games: '' }).includes('Comes with'));
+const now = new Date('2026-12-23T01:00:00Z'), msg = C.confirmText({ model: 'PS5 Disc', seller_name: 'Sam Lee', location: 'Stockland', pickup_at: '2026-12-23T05:00:00Z' }, now);
+assert.ok(msg.startsWith('Hi Sam, just confirming I’m still good to pick up the PS5 Disc today at 3:00pm at Stockland.') && msg.endsWith('Cash for Phones Townsville') && !/Aston|Ethan|[—–]/.test(msg), msg);
 console.log('consoles tests passed');
