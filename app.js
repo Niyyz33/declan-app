@@ -457,6 +457,7 @@
   function partnerOptions() { return partnersList.filter(function (p) { return p.role === 'partner' && !p.archived; }); }
   // Ethan can book himself in too (his own Brisbane meetups): same booking form, seller reminders and Today list
   function bookOptions() { return partnersList.filter(function (p) { return (p.role === 'partner' && !p.archived) || p.role === 'owner'; }); }
+  function consoleBookList() { return window.CONSOLES && window.CONSOLES.bookList ? window.CONSOLES.bookList() : []; }
   function bookName(p) { return p.role === 'owner' ? 'Me (Ethan)' : p.name; }
   function viewingPartner() { var ps = partnerOptions(); return ps.filter(function (p) { return p.id === viewing; })[0] || ps[0] || null; }
   function pn() { var v = viewingPartner(); return v ? v.name : 'Declan'; }
@@ -3162,7 +3163,7 @@
     if (!m && forMe) who = partnersList.filter(function (p) { return p.role === 'owner'; })[0] || who;
     var tz = who ? (who.timezone || 'Australia/Brisbane') : 'Australia/Brisbane';
     shell('<h1>' + (m ? 'Edit meetup' : 'Book a meetup') + '</h1><div class="card">' +
-      (!m && bookOptions().length > 1 ? '<label>Booking for</label><select id="sp">' + bookOptions().map(function (p) { return '<option value="' + p.id + '"' + (who && who.id === p.id ? ' selected' : '') + '>' + esc(bookName(p)) + (p.role !== 'owner' && p.city_name ? ' · ' + esc(p.city_name) : '') + '</option>'; }).join('') + '</select>' : '') +
+      (!m && (bookOptions().length > 1 || consoleBookList().length) ? '<label>Booking for</label><select id="sp">' + bookOptions().map(function (p) { return '<option value="' + p.id + '"' + (who && who.id === p.id ? ' selected' : '') + '>' + esc(bookName(p)) + (p.role !== 'owner' && p.city_name ? ' · ' + esc(p.city_name) : '') + '</option>'; }).join('') + consoleBookList().map(function (p) { return '<option value="c:' + p.id + '">' + esc(p.name) + ' · consoles</option>'; }).join('') + '</select>' : '') +
       (!m ? '<label>Buying or selling?</label><select id="mk"><option value="buy">Buying</option><option value="buy_mp"' + (bookKind === 'buy' && bookVia === 'marketplace' ? ' selected' : '') + '>Buying off Marketplace</option><option value="sell"' + (bookKind === 'sell' ? ' selected' : '') + '>Selling</option></select>' : '') +
       '<div id="stockwrap" hidden><label>Which item from your stock?</label><select id="stk"><option value="">Loading your stock…</option></select><div class="hint" id="stkh">Pick it so tapping Sold marks that exact item sold in your app. Picking a console fills in what you’re selling.</div></div>' +
       '<label id="lsn">Seller’s name</label><input id="sn" autocomplete="off" value="' + esc(m ? m.seller_name : '') + '">' +
@@ -3175,6 +3176,8 @@
       '<label id="snlabel">Notes for ' + esc(who ? who.name : 'them') + ' (optional)</label><textarea id="sx" rows="2">' + esc(m ? m.notes || '' : '') + '</textarea>' +
       '<div class="err" id="err"></div></div><button id="save">' + (m ? 'Save changes' : 'Book it') + '</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>');
     $('cancel').onclick = function () { go('omeetups'); };
+    // picking the consoles partner swaps to the console form (it keeps Buying or Selling)
+    if ($('sp')) $('sp').addEventListener('change', function (e) { if (this.value.indexOf('c:') === 0) { e.stopImmediatePropagation(); window.CONSOLES.book(this.value.slice(2), bookKind); } });
     if (!m && window.__bookPrefill) { var pf = window.__bookPrefill; window.__bookPrefill = null; if ($('sn') && pf.sn) $('sn').value = pf.sn; if ($('sc') && pf.sc) $('sc').value = pf.sc; if ($('sl') && pf.sl) $('sl').value = pf.sl; if ($('sx') && pf.sx) $('sx').value = pf.sx; }
     function applyKind() {
       var sale = bookKind === 'sell';
