@@ -26,28 +26,32 @@
       (ok ? '<img src="' + h.esc(d.image_url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '<span class="dc-ph">📱</span></a>';
   }
 
-  // When the scraper could not build an opener (its offer came out at zero or less, so the quote was dropped), still give Ethan something to paste:
-  // the lowest offer that keeps his $50 minimum profit, as a long shot. Null when even that is under $20.
-  function fallbackMessage(d) {
+  // "today" until 5:15 pm Brisbane, then "tomorrow"
+  function pickupDay(now) { var b = new Date((now || new Date()).getTime() + 10 * 3600000); return b.getUTCHours() * 60 + b.getUTCMinutes() > 17 * 60 + 15 ? 'tomorrow' : 'today'; }
+  // Openers saved before 23 Dec: put them in the current structure, and drop the "what's the damage?" ones. Also keeps today/tomorrow right.
+  function tidyOpener(text, now) {
+    if (!text || /what'?s the damage/i.test(text)) return null;
+    return text.replace(/can pick up(?: today| tomorrow)? for \$/, 'can pick up ' + pickupDay(now) + ' for $').replace(/ Can leave shortly\./, '');
+  }
+
+  // The one first-message structure (Ethan, 23 Dec 2026), the same as the scraper's: it always states the price and the damage.
+  // Used when the scraper sent none. No price, or damage we cannot name, means no message. Never a "what's the damage?" one.
+  // The offer is the most that keeps his $50 minimum profit, and under $20 is not worth sending.
+  function fallbackMessage(d, now) {
     var v = R.value(d); if (v == null) return null;
     var ask = d.asking != null ? Number(d.asking) : null;
     var offer = v - 50; if (ask != null) offer = Math.min(offer, ask - 20);
     offer = Math.floor(offer / 10) * 10; if (offer < 20) return null;
     var f = faultsOf(d).join(' ').toLowerCase(), parts = [];
     if (/back/.test(f)) parts.push('back'); if (/screen|display/.test(f)) parts.push('screen'); if (/lens/.test(f)) parts.push('camera lens'); else if (/camera/.test(f)) parts.push('camera');
-    if (/charg/.test(f)) parts.push('charging port'); if (/face ?id/.test(f)) parts.push('Face ID');
-    var first = d.seller_name ? String(d.seller_name).split(' ')[0] : '', hi = first ? 'Hey ' + first + '!' : 'Hey!';
-    var what = parts.length ? ' as we\'ll have to get the ' + parts.join(' and ') + ' ' + (parts.indexOf('Face ID') > -1 ? 'repaired' : 'replaced') : '';
-    return hi + ' super interested and can pick up for $' + offer + what + ' \ud83d\ude01 Does that work for you? Can leave shortly.';
+    if (/charg/.test(f)) parts.push('charging port'); if (/face ?id/.test(f)) parts.push('Face ID'); if (/speaker/.test(f)) parts.push('speaker');
+    if (!parts.length) return null;
+    var verb = /Face ID|charging port|speaker/.test(parts.join(' ')) ? 'repaired' : 'replaced';
+    var what = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0];
+    var first = d.seller_name ? String(d.seller_name).split(' ')[0] : '';
+    return (first ? 'Hey ' + first + '!' : 'Hey!') + ' super interested and can pick up ' + pickupDay(now) + ' for $' + offer + ' as we\'ll have to get the ' + what + ' ' + verb + ' \ud83d\ude01 Does that work for you?';
   }
 
-  // no price to quote and nothing else to say: ask what is wrong with it
-  function questionMessage(d) {
-    var first = d.seller_name ? String(d.seller_name).split(' ')[0] : '', hi = first ? 'Hey ' + first + '!' : 'Hey!';
-    var model = d.model ? String(d.model) : null;
-    return model ? hi + ' Interested in your ' + model + ', can pick up today with cash \ud83d\ude01 What\'s the damage, and does it turn on okay?'
-      : hi + ' Interested in your iPhone, can pick up today with cash \ud83d\ude01 Which model and storage is it, and what\'s the damage?';
-  }
   // varied follow-ups for a seller who has gone quiet (the same one each time looks like a bot)
   var FOLLOW = [
     function (f, m) { return 'Hey ' + f + '! Just checking in on the ' + m + ', is it still available? \ud83d\ude01'; },
@@ -156,6 +160,6 @@
     return text.slice(0, m.index) + '$' + next + text.slice(m.index + m[0].length);
   }
 
-  var api = { pickupFee: pickupFee, followUp: followUp, questionMessage: questionMessage, fallbackMessage: fallbackMessage, card: card, row: row, name: name, numbers: numbers, stepOffer: stepOffer, KIND: KIND };
+  var api = { pickupFee: pickupFee, followUp: followUp, fallbackMessage: fallbackMessage, tidyOpener: tidyOpener, card: card, row: row, name: name, numbers: numbers, stepOffer: stepOffer, KIND: KIND };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DealsUI = api;
 })(typeof window !== 'undefined' ? window : this);

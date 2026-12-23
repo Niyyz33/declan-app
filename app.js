@@ -2714,7 +2714,8 @@
   // needs a move from you: they replied, you sent it over 3 hours ago with no reply, or you opened it and never marked it sent
   function needsChase(d) { return d.status === 'replied' || (d.status === 'messaged' && Date.now() - lastTouch(d) > CHASE_AFTER) || (d.status === 'new' && !!d.opened_at); }
   function chaseCount() { return deals.filter(function (d) { return dealActive(d) && needsChase(d) && Date.now() - new Date(d.found_at).getTime() < 10 * 86400000; }).length; }
-  function fallbackFill() { deals.forEach(function (d) { if (!d.message && d.status === 'new' && dealBroken(d) && window.DealsUI.fallbackMessage) { var m = window.DealsUI.fallbackMessage(d) || (window.DealsRule.isLocked(d) ? null : window.DealsUI.questionMessage(d)); if (m) { d.message = m; d.message_fallback = true; } } }); }
+  function fillOpener(d) { if (d.message && d.status === 'new' && window.DealsUI.tidyOpener) d.message = window.DealsUI.tidyOpener(d.message); if (!d.message && d.status === 'new' && dealBroken(d) && window.DealsUI.fallbackMessage) { var m = window.DealsUI.fallbackMessage(d); if (m) { d.message = m; d.message_fallback = true; } } }
+  function fallbackFill() { deals.forEach(fillOpener); }
   function dealsHead(title, sub, noStrip) { return '<div class="dl-head"><h1>' + title + '</h1><button type="button" class="dl-ref" id="drefresh" aria-label="Refresh">↻</button></div>' + (sub ? '<div class="dl-sub">' + sub + '</div>' : '') + (noStrip ? '' : '<div id="dstrip" class="dl-warn" hidden></div>'); }
   function ageText(ms) { var m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' hr ago' : Math.round(m / 1440) + ' days ago'; }
   function bindDealsHead() {
@@ -2894,7 +2895,7 @@
     }
     var st = dcardState[dcardId], body;
     if (d) {
-      if (!d.message && d.status === 'new' && dealBroken(d) && window.DealsUI.fallbackMessage) { var fm = window.DealsUI.fallbackMessage(d) || (window.DealsRule.isLocked(d) ? null : window.DealsUI.questionMessage(d)); if (fm) { d.message = fm; d.message_fallback = true; } }
+      fillOpener(d);
       body = window.DealsUI.card(d, DH, dealHot(d));
     }
     else if (st === 'missing') body = '<div class="empty">That listing is not in your list any more. It may be old, or it was removed.</div>';
@@ -2918,7 +2919,7 @@
     try { (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {}); } catch (e) { /* not supported */ }
   }
   VIEWS.odeals = function () {
-    deals.forEach(function (d) { if (!d.message && d.status === 'new' && dealBroken(d) && window.DealsUI.fallbackMessage) { var m = window.DealsUI.fallbackMessage(d) || (window.DealsRule.isLocked(d) ? null : window.DealsUI.questionMessage(d)); if (m) { d.message = m; d.message_fallback = true; } } });
+    fallbackFill();
     var muted = (ownerData.settings || {}).deals_alerts === 'off';
     var broken = deals.filter(dealBroken);
     var counts = {

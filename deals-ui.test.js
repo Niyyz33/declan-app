@@ -16,7 +16,16 @@ var near = UI.card({ listing_id: '9', kind: 'near', status: 'new', city: 'Brisba
 assert(/Max buy/.test(near) && !/Eric pays/.test(near));
 assert(/dl-row/.test(UI.row(d, h)));
 var fb = UI.fallbackMessage({ model: 'iPhone 13 Pro', asking: 300, eric_price: 85, faults: ['Cracked back', 'Camera lens cracked'], seller_name: 'Sophie Lang', city: 'Brisbane' });
-assert.ok(/^Hey Sophie! super interested and can pick up for \$30 as we'll have to get the back and camera lens replaced/.test(fb), fb);
+assert.ok(/^Hey Sophie! super interested and can pick up (today|tomorrow) for \$30 as we'll have to get the back and camera lens replaced \ud83d\ude01 Does that work for you\?$/.test(fb), fb);
+var at = function (iso) { return UI.fallbackMessage({ asking: 300, eric_price: 200, faults: ['Cracked screen'] }, new Date(iso)); };
+assert.strictEqual(at('2026-12-23T17:00:00+10:00'), "Hey! super interested and can pick up today for $150 as we'll have to get the screen replaced \ud83d\ude01 Does that work for you?");
+assert(/ tomorrow for /.test(at('2026-12-23T17:30:00+10:00')));
+assert.strictEqual(UI.fallbackMessage({ asking: 300, eric_price: 200, faults: ['Water damage'] }), null, 'damage we cannot name: no message');
+assert.strictEqual(UI.questionMessage, undefined);
+var noon = new Date('2026-12-23T12:00:00+10:00');
+assert.strictEqual(UI.tidyOpener("Hey Al! super interested and can pick up for $70 as we'll have to get the back replaced \ud83d\ude01 Does that work for you? Can leave shortly.", noon), "Hey Al! super interested and can pick up today for $70 as we'll have to get the back replaced \ud83d\ude01 Does that work for you?");
+assert.strictEqual(UI.tidyOpener("Hey Coco! Interested in your iPhone 16 Pro, can pick up today with cash \ud83d\ude01 What's the damage?", noon), null);
+assert(/pick up today for \$130/.test(UI.tidyOpener('Hey Bell! super interested and can pick up tomorrow for $130 \ud83d\ude01 Does that work for you?', noon)));
 assert.strictEqual(UI.fallbackMessage({ asking: 300, eric_price: 60, faults: ['Cracked back'] }), null, 'under $20 is not worth a message');
 assert.strictEqual(UI.fallbackMessage({ asking: 300, faults: ['Cracked back'] }), null, 'no value, no fallback');
 assert.strictEqual(UI.pickupFee({ drive_min: 12 }), 40); assert.strictEqual(UI.pickupFee({ drive_min: 25 }), 50); assert.strictEqual(UI.pickupFee({ drive_min: 20 }), 50);
