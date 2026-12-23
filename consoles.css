@@ -14,3 +14,20 @@ input:focus, select:focus, textarea:focus { box-shadow:0 0 0 2px rgba(240,146,30
 .toast { background:#2b2b31; }
 #tabs { background:var(--bg); }
 .brand img { width:120px; height:120px; border-radius:26px; }
+
+/* scoreboard, drawings and the How to list */
+.chead { display:flex; align-items:center; gap:12px; }
+.cname { min-width:0; flex:1; overflow-wrap:anywhere; } .cname b { font-size:17px; } .cname .pill { display:inline-block; margin-top:4px; }
+.art { flex:none; width:58px; height:58px; border-radius:12px; background:#2a1e0c; display:flex; align-items:center; justify-content:center; }
+.art svg { width:40px; height:40px; fill:none; stroke:var(--blue2); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.score { border-color:var(--green); }
+.score .big { font-size:44px; font-weight:800; letter-spacing:-.02em; line-height:1.1; }
+.bar { height:10px; border-radius:6px; background:var(--card2); overflow:hidden; margin:10px 0 6px; }
+.bar i { display:block; height:100%; background:var(--green); border-radius:6px; }
+.stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:12px; }
+.stat { background:var(--card2); border-radius:10px; padding:10px 4px; text-align:center; }
+.stat b { display:block; font-size:20px; } .stat span { display:block; color:var(--muted); font-size:12px; }
+button.step { display:flex; align-items:flex-start; gap:10px; width:100%; text-align:left; background:var(--card2); color:var(--text); margin-top:8px; font-weight:500; }
+button.step .tick { flex:none; width:22px; height:22px; border-radius:6px; border:2px solid var(--line); display:flex; align-items:center; justify-content:center; font-weight:800; }
+button.step.on .tick { background:var(--green); border-color:var(--green); color:#1a1105; }
+.how summary { cursor:pointer; } .how ol { padding-left:20px; margin:10px 0 0; } .how li { margin-bottom:8px; }

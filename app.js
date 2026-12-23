@@ -79,7 +79,7 @@
   function fmtDate(iso) { var d = new Date(iso); return d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' }); }
   function persistDraft() { save('draft', draft); }
   // On logout, forget the previous person's saved data so the next login on this phone starts clean.
-  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerpages', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'consoles', 'consoleopts', 'avail', 'sellerticks', 'agreements', 'vamodels', 'vadeds', 'valeads', 'askthread', 'deals', 'funds'].forEach(function (k) { save(k, null); }); buyerRows = []; buyersLoaded = false; askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerPages = {}; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; deals = []; funds = []; meetups = []; settings = {}; partnersList = []; lastSync = null; }
+  function clearCaches() { ['profile', 'phones', 'batches', 'meetups', 'settings', 'partners', 'lastsync', 'payments', 'mintsettled', 'ownerpages', 'ownerdata', 'listprices', 'pushhtml', 'onb', 'consoles', 'consoleopts', 'avail', 'sellerticks', 'agreements', 'vamodels', 'vadeds', 'valeads', 'consolesteps', 'askthread', 'deals', 'funds'].forEach(function (k) { save(k, null); }); buyerRows = []; buyersLoaded = false; askThread = []; agreementRows = []; listPrices = []; pushHtml = ''; onb = { items: [], progress: [] }; avail = []; profile = { name: '', role: '', price_city: 'townsville', city_name: '', timezone: '', calendar_token: '' }; serverPhones = []; serverBatches = []; payments = []; mintSettled = []; ownerPages = {}; ownerData = { ff: [], bands: [], settings: {}, valuations: [] }; deals = []; funds = []; meetups = []; settings = {}; partnersList = []; lastSync = null; }
   // The version stamp is year.month.day.hhmm (e.g. 2026.11.03.2013) — show it as a plain "Updated 3 Nov, 8:13 pm".
   function versionText(v) {
     var m = /^(\d{4})\.(\d\d)\.(\d\d)\.(\d\d)(\d\d)$/.exec(v || '');
@@ -752,7 +752,7 @@
       else if (['dnew', 'dchase', 'dhist', 'dmore', 'dcard', 'obook', 'dealsblock', 'consoles', 'cbook'].indexOf(view) < 0) view = 'dnew';
     }
     if (view === 'dcard' && !isOwner() && !DEALS_APP) view = 'home';
-    if (CONSOLE_APP && view !== 'login' && ['cpick', 'csell', 'cmoney'].indexOf(view) < 0) view = 'cpick';
+    if (CONSOLE_APP && view !== 'login' && ['cpick', 'csell', 'cmoney', 'chow'].indexOf(view) < 0) view = 'cpick';
     current = view;
     if (!keepScroll) window.scrollTo(0, 0);
     var scroll = window.scrollY;

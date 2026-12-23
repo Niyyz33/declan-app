@@ -40,6 +40,13 @@
     return '';
   }
   function isSwitch(m) { return /^Switch/.test(m); }
+  // the next profit target for the scoreboard, in cents
+  function nextGoal(cents) { var g = [100, 250, 500, 1000, 2000, 3500, 5000, 7500, 10000]; for (var i = 0; i < g.length; i++) if (cents < g[i] * 100) return g[i] * 100; return (Math.floor(cents / 500000) + 1) * 500000; }
+  // the message asking for a Google review (business name only, never a second person's name, never anything offered for it)
+  function reviewText(kind, name, link) {
+    var who = String(name || '').trim().split(/\s+/)[0];
+    return (kind === 'buy' ? 'Hi ' + (who || 'there') + ', thanks again for today.' : 'Thanks for buying, hope you enjoy it.') + ' If you were happy with how it went, a quick Google review would really help us out:\n' + link + '\n\nCash for Phones Townsville';
+  }
   function listingText(model, x) {
     var name = isSwitch(model) ? 'Nintendo ' + model : model, inc = [];
     if (x.pads === 2) inc.push(isSwitch(model) ? 'an extra controller' : '2 controllers');
@@ -63,7 +70,7 @@
     var who = String(r.seller_name || '').trim().split(/\s+/)[0];
     return 'Hi ' + (who || 'there') + ', just confirming I’m still good to pick up the ' + r.model + when + (r.location ? ' at ' + r.location : '') + '. Does that still work for you?\n\nIf it could be charged or plugged in, and you’re ready to sign out and factory reset it with me, that’d be great.\n\nCash for Phones Townsville';
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { history: history, tally: tally, modelFromText: modelFromText, listingText: listingText, confirmText: confirmText }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { nextGoal: nextGoal, reviewText: reviewText, history: history, tally: tally, modelFromText: modelFromText, listingText: listingText, confirmText: confirmText }; return; }
 
   // ---------- data ----------
   var A = window.APP, esc = A.esc, $ = A.$, all = A.all, VIEWS = A.VIEWS, go = A.go, shell = A.shell, money = A.money;
@@ -114,6 +121,39 @@
   document.addEventListener('click', function (e) { var c = e.target && e.target.closest ? e.target.closest('[data-consoles]') : null; if (c) go('consoles'); });
 
   // ---------- the screen ----------
+  // simple line drawings, our own, one per kind of console
+  var ART = {
+    ps5: '<path d="M19 6c-5 1-7 8-6 36h6M29 6c5 1 7 8 6 36h-6"/><rect x="19" y="8" width="10" height="34" rx="2"/><path d="M15 44h18"/>',
+    seriesx: '<rect x="13" y="6" width="22" height="36" rx="3"/><circle cx="24" cy="14" r="5"/><path d="M18 34h4"/>',
+    seriess: '<rect x="6" y="14" width="36" height="20" rx="3"/><circle cx="30" cy="24" r="6"/><path d="M11 29h6"/>',
+    'switch': '<rect x="14" y="12" width="20" height="24" rx="1"/><path d="M14 12h-4a6 6 0 0 0-6 6v12a6 6 0 0 0 6 6h4M34 12h4a6 6 0 0 1 6 6v12a6 6 0 0 1-6 6h-4"/><circle cx="9" cy="19" r="2"/><circle cx="39" cy="29" r="2"/>'
+  };
+  function art(m) {
+    var k = /^Switch/.test(m) ? 'switch' : /Series S/.test(m) ? 'seriess' : /Xbox/.test(m) ? 'seriesx' : 'ps5';
+    return '<div class="art"><svg viewBox="0 0 48 48" aria-hidden="true">' + ART[k] + '</svg></div>';
+  }
+  function head(m, pill) { return '<div class="chead">' + art(m) + '<div class="cname"><b>' + esc(m) + '</b><div>' + pill + '</div></div></div>'; }
+  function scoreboard(p) {
+    var t = totals(p), sold = rowsFor(p, 'sold').length, held = rowsFor(p, 'bought').length, goal = nextGoal(t.profit), pct = Math.max(0, Math.min(100, Math.round(t.profit / goal * 100)));
+    var asks = 0, due = 0; rowsFor(p).forEach(function (r) { if (r.status === 'bought' || r.status === 'sold') { due++; if (r.review_buy_at) asks++; } if (r.status === 'sold') { due++; if (r.review_sell_at) asks++; } });
+    var box = function (n, label) { return '<div class="stat"><b>' + n + '</b><span>' + label + '</span></div>'; };
+    return '<div class="card score"><div class="muted">Your profit so far</div><div class="big">' + money(t.profit) + '</div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div><div class="muted">' + money(Math.max(goal - t.profit, 0)) + ' to your ' + money(goal) + ' goal</div>' +
+      '<div class="stats">' + box(sold, 'sold') + box(held, 'to sell') + box(asks + '/' + due, 'reviews asked') + '</div></div>';
+  }
+  function reviewLink() { return String((A.settings() || {}).review_url || '').trim(); }
+  function reviewRow(r, kind) {
+    var link = reviewLink(); if (!link || isOwner()) return '';
+    var done = kind === 'buy' ? r.review_buy_at : r.review_sell_at, tel = kind === 'buy' && r.seller_contact ? A.telFor(r.seller_contact) : '', text = reviewText(kind, r.seller_name, link);
+    var label = (done ? '✓ Asked the ' : 'Ask the ') + (kind === 'buy' ? 'seller' : 'buyer') + (done ? '' : ' for a review');
+    if (tel) return '<a class="btnlink" style="margin-top:8px" data-creview="buy|' + r.id + '" href="' + A.smsTo(tel, text) + '">' + label + '</a>';
+    COPY.push(text);
+    return '<button type="button" class="secondary" style="margin-top:8px" data-creview="' + kind + '|' + r.id + '" data-ccopy="' + (COPY.length - 1) + '">' + (done ? label : 'Copy review message for the ' + (kind === 'buy' ? 'seller' : 'buyer')) + '</button>';
+  }
+  function daysHeld(r) {
+    var n = r.bought_at ? Math.floor((Date.now() - new Date(r.bought_at).getTime()) / 86400000) + 1 : 1;
+    return '<div class="hint">' + (n > 14 ? 'Day ' + n + '. Message Ethan about this one.' : n > 7 ? 'Day ' + n + '. Drop the price $20 to $30 and post it again.' : 'Day ' + n + ' of 7 to sell it at full price.') + '</div>';
+  }
   function when(iso) { return iso ? new Date(iso).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Time to be confirmed'; }
   function copyBtn(text, label) { COPY.push(text); return '<button type="button" class="small secondary" data-ccopy="' + (COPY.length - 1) + '">' + esc(label) + '</button>'; }
   function checks(m) {
@@ -129,7 +169,7 @@
     var tel = r.seller_contact ? A.telFor(r.seller_contact) : '';
     var text = confirmText(r, new Date());
     var sent = r.confirm_sent_at ? 'Confirmation sent ✓ ' + new Date(r.confirm_sent_at).toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit' }) : isOwner() ? 'Confirmation not sent yet' : 'Send the confirmation 1 hour before';
-    return '<div class="card" id="con-' + r.id + '"><div class="row between"><b>' + esc(r.model) + '</b><span class="pill bought fixed">' + (r.agreed_cents != null ? 'Pay up to ' + money(r.agreed_cents) : 'To pick up') + '</span></div>' +
+    return '<div class="card" id="con-' + r.id + '">' + head(r.model, '<span class="pill bought">' + (r.agreed_cents != null ? 'Pay up to ' + money(r.agreed_cents) : 'To pick up') + '</span>') +
       '<div style="margin-top:6px;overflow-wrap:anywhere">' + esc(when(r.pickup_at)) + '</div>' +
       '<div class="muted" style="overflow-wrap:anywhere">' + esc([r.seller_name, r.location].filter(Boolean).join(' · ')) + '</div>' +
       (r.note ? '<div class="muted" style="overflow-wrap:anywhere">' + esc(r.note) + '</div>' : '') +
@@ -145,7 +185,7 @@
   function chip(id, key, val, label, on) { return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-copt="' + id + '|' + key + '|' + val + '">' + esc(label) + '</button>'; }
   function heldCard(r) {
     var p = price(r.model), o = opts[r.id] || { pads: 1, cables: true, dock: isSwitch(r.model), box: false, games: '' }, ask = p ? p.open_cents + 15000 : 0, sw = isSwitch(r.model);
-    return '<div class="card"><div class="row between"><b>' + esc(r.model) + '</b><span class="pill received fixed">Paid ' + money(r.paid_cents) + '</span></div>' +
+    return '<div class="card">' + head(r.model, '<span class="pill received">Paid ' + money(r.paid_cents) + '</span>') + daysHeld(r) +
       '<div style="margin-top:6px">List it around <b>' + money(ask) + '</b></div><div class="muted">Ethan’s commission ' + money(r.commission_cents) + ', owed once it sells</div>' +
       '<label>What comes with it?</label><div class="chips">' + chip(r.id, 'pads', 1, sw ? 'Joy-Cons' : '1 controller', o.pads === 1) + chip(r.id, 'pads', 2, sw ? 'Extra controller' : '2 controllers', o.pads === 2) +
       chip(r.id, 'cables', 1, sw ? 'Charger' : 'Cables', o.cables) + (sw && r.model !== 'Switch Lite' ? chip(r.id, 'dock', 1, 'Dock', o.dock) : '') + chip(r.id, 'box', 1, 'Box', o.box) + '</div>' +
@@ -154,10 +194,10 @@
       '<div style="height:10px"></div>' + copyBtn(listingText(r.model, o), 'Copy listing description') +
       '<div style="height:10px"></div>' + (open[r.id] === 'sold' ? amountBox(r.id, 'sold', 'Sold for ($)', null)
         : '<div class="row"><button type="button" data-copen="sold|' + r.id + '">Sold it</button>' + (isOwner() ? '<button type="button" class="secondary" data-copen="fix|' + r.id + '">Fix price paid</button>' : '') + '</div>') +
-      (open[r.id] === 'fix' ? amountBox(r.id, 'fix', 'Price actually paid ($)', r.paid_cents / 100) : '') + '</div>';
+      (open[r.id] === 'fix' ? amountBox(r.id, 'fix', 'Price actually paid ($)', r.paid_cents / 100) : '') + reviewRow(r, 'buy') + '</div>';
   }
   var CONSOLE_APP = !!(window.BRAND && window.BRAND.consoles), loaded = false;
-  var SCREENS = ['consoles', 'cpick', 'csell', 'cmoney'];
+  var SCREENS = ['consoles', 'cpick', 'csell', 'cmoney', 'chow'];
   function line(label, v) { return '<div class="row between"><span class="muted">' + esc(label) + '</span><span class="fixed">' + v + '</span></div>'; }
   function keepBox(p, t) {
     return '<div class="tip" style="margin:10px 0"><div class="row between"><b>' + (isOwner() ? 'He should have in cash' : 'Keep this in cash') + '</b><b class="fixed">' + money(Math.max(t.cash, 0)) + '</b></div>' +
@@ -181,7 +221,7 @@
   function heldHtml(p) { var held = rowsFor(p, 'bought'); return held.length ? held.map(heldCard).join('') : '<div class="empty">Nothing waiting to sell.</div>'; }
   function soldHtml(p) {
     var sold = rowsFor(p, 'sold'); if (!sold.length) return '';
-    return '<h2>Sold</h2>' + sold.map(function (r) { var left = r.sold_cents - r.paid_cents - r.commission_cents; return '<div class="card"><div class="row between"><b>' + esc(r.model) + '</b><span class="fixed">' + money(r.sold_cents) + '</span></div><div class="muted">Paid ' + money(r.paid_cents) + ' · commission ' + money(r.commission_cents) + ' · ' + esc(isOwner() ? first(p) + ' keeps' : 'you keep') + ' ' + money(left) + '</div></div>'; }).join('');
+    return '<h2>Sold</h2>' + sold.map(function (r) { var left = r.sold_cents - r.paid_cents - r.commission_cents; return '<div class="card">' + head(r.model, '<span class="muted">Sold for ' + money(r.sold_cents) + '</span>') + '<div class="muted" style="margin-top:6px">Paid ' + money(r.paid_cents) + ' · commission ' + money(r.commission_cents) + ' · ' + esc(isOwner() ? first(p) + ' keeps' : 'you keep') + ' ' + money(left) + '</div>' + reviewRow(r, 'sell') + reviewRow(r, 'buy') + '</div>'; }).join('');
   }
   // draws a screen (title + body), or says why there is nothing to draw yet
   function page(title, body) {
@@ -207,13 +247,31 @@
     });
   };
   // Aston's own app: three screens
-  VIEWS.cpick = function () { page('Pick up', function (p) { var t = totals(p); return '<div id="pushcard"></div>' + (t.cash > 0 ? keepBox(p, t) : '') + picksHtml(p, 'Nothing to pick up. You’ll get an alert when Ethan books one.'); }); };
+  VIEWS.cpick = function () { page('Pick up', function (p) { var t = totals(p); return scoreboard(p) + '<div id="pushcard"></div>' + (t.cash > 0 ? keepBox(p, t) : '') + picksHtml(p, 'Nothing to pick up. You’ll get an alert when Ethan books one.'); }); };
   VIEWS.csell = function () { page('Sell', function (p) { return heldHtml(p) + soldHtml(p); }); };
   VIEWS.cmoney = function () {
     page('Money', function (p) {
       var n = String((A.settings() || {}).ethan_phone || '').replace(/[^\d+]/g, ''), tel = n ? A.telFor(n) : '';
       return moneyCard(p) + (tel ? '<div class="row"><a class="btnlink green" href="sms:' + tel + '">Message Ethan</a><a class="btnlink" href="tel:' + tel + '">Call</a></div>' : '') + '<div style="margin-top:14px"><button type="button" class="link" id="cout">Log out</button></div>';
     });
+  };
+  // How to: the training, always in his pocket
+  var STEPS = [['bank', 'Open a bank account just for Ethan’s money'], ['home', 'Add this app to your Home Screen'], ['alerts', 'Turn on alerts'], ['groups', 'Join 5 Townsville buy and sell groups'], ['review', 'Save the review message and use it every time']];
+  var HOW = [
+    ['Picking one up', ['Send the confirmation message 1 hour before.', 'Meet somewhere public in daylight. Tell Ethan when you arrive and when you leave.', 'Seller signs out and factory resets it in front of you. No reset, no deal.', 'Turn it on. Switches every time. PS5 and Xbox too, unless the listing has their own photo of it running and they are clearly genuine.', 'While it is on: check the sticks don’t drift and a disc reads.', 'Never pay more than the number in the app.', 'Press Bought it and type what you paid.']],
+    ['Selling it', ['List it the same day, in good light, on a clean table.', 'Use the price and the Copy listing description button.', 'Post it on Marketplace and in your Townsville groups.', 'Reply within 10 minutes if you can.', 'Hand it over only when the money shows in your own bank app, or cash is counted. A screenshot or email is not money.', 'Never post it to anyone. Pick up only.', 'Press Sold it the same day.']],
+    ['Facebook groups', ['Search Townsville buy swap sell, Townsville gaming, and Townsville marketplace.', 'Join a few each day, not all at once, so Facebook doesn’t block you.', 'Read each group’s rules before posting.', 'One post per console per group. Don’t spam.']],
+    ['Google reviews', ['Ask after every buy and every sale. The button is on each console.', 'Ask the same day, while they are happy.', 'Never offer money or a discount for a review, and never write one yourself.']],
+    ['Money', ['Ethan’s money stays in its own account. It is not for you to spend.', 'It should always match Keep this in cash.', 'Pay back when Ethan asks.']]
+  ];
+  VIEWS.chow = function () {
+    COPY = [];
+    var done = A.load('consolesteps', {});
+    var n = STEPS.filter(function (x) { return done[x[0]]; }).length;
+    shell('<h1>How to</h1><div class="card"><b>Get set up</b><div class="muted">' + n + ' of ' + STEPS.length + ' done</div><div class="bar"><i style="width:' + Math.round(n / STEPS.length * 100) + '%"></i></div>' +
+      STEPS.map(function (x) { return '<button type="button" class="step' + (done[x[0]] ? ' on' : '') + '" data-cstep="' + x[0] + '"><span class="tick">' + (done[x[0]] ? '✓' : '') + '</span><span>' + esc(x[1]) + '</span></button>'; }).join('') + '</div>' +
+      HOW.map(function (h) { return '<details class="card how"><summary><b>' + esc(h[0]) + '</b></summary><ol>' + h[1].map(function (li) { return '<li>' + esc(li) + '</li>'; }).join('') + '</ol></details>'; }).join(''));
+    all('[data-cstep]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-cstep'), d = A.load('consolesteps', {}); d[k] = !d[k]; A.save('consolesteps', d); go('chow', undefined, true); }; });
   };
   function bindOut() {
     if ($('cout')) $('cout').onclick = async function () {
@@ -276,6 +334,14 @@
         setTimeout(function () { save(function (sb) { return sb.from('partner_consoles').update({ confirm_sent_at: new Date().toISOString() }).eq('id', id).select('id').single(); }); }, 400);
       });
     });
+    all('[data-creview]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var x = b.getAttribute('data-creview').split('|'), col = x[0] === 'buy' ? 'review_buy_at' : 'review_sell_at', r = D.rows.filter(function (y) { return y.id === x[1]; })[0];
+        if (!r || r[col]) return; // the message still opens or copies
+        var patch = {}; patch[col] = new Date().toISOString();
+        setTimeout(function () { save(function (sb) { return sb.from('partner_consoles').update(patch).eq('id', x[1]).select('id').single(); }); }, 900);
+      });
+    });
     all('[data-ccopy]').forEach(function (b) {
       b.onclick = function () {
         var t = COPY[+b.getAttribute('data-ccopy')], label = b.textContent;
@@ -333,7 +399,7 @@
 
   function tabs(set, tab, ICON) {
     var picks = enabled() ? rowsFor(partner(), 'booked').length : 0;
-    set(tab('cpick', 'Pick up', ICON.cal, picks ? '<span class="dot">' + picks + '</span>' : '') + tab('csell', 'Sell', ICON.box) + tab('cmoney', 'Money', ICON.list));
+    set(tab('cpick', 'Pick up', ICON.cal, picks ? '<span class="dot">' + picks + '</span>' : '') + tab('csell', 'Sell', ICON.box) + tab('cmoney', 'Money', '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/></svg>') + tab('chow', 'How to', '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.6v.3"/><path d="M12 17h.01"/></svg>'));
   }
   window.CONSOLES = { tabs: tabs, card: card, enabled: enabled, refresh: refresh, bookFromDeal: bookFromDeal, pickups: function () { return enabled() ? rowsFor(partner(), 'booked').length : 0; } };
   var tries = 0, timer = setInterval(function () { if (me() && A.sb() && A.profile().role) { clearInterval(timer); refresh(); if (window.__wantConsoles) { window.__wantConsoles = false; go(CONSOLE_APP ? 'cpick' : 'consoles'); } } else if (++tries > 60) clearInterval(timer); }, 500);

@@ -16,4 +16,6 @@ const gone = Object.assign({}, ps5, { status: 'sold', sold_cents: 75000, sold_at
 x = C.tally([gone], [sent]); assert.deepStrictEqual([x.owed, x.cash, x.held, x.profit], [205500, 205500, 0, 9500]);
 x = C.tally([gone], [sent, { id: 'b', kind: 'repaid', cents: 65500, at: '2026-12-06' }]); assert.deepStrictEqual([x.owed, x.cash], [140000, 140000]);
 const h = C.history([gone], [sent]); assert.deepStrictEqual(h.map(e => e.total), [205500, 200000, 200000]);
+assert.deepStrictEqual([C.nextGoal(0), C.nextGoal(10000), C.nextGoal(95000), C.nextGoal(-500)], [10000, 25000, 100000, 10000]);
+assert.ok(C.reviewText('buy', 'Sam Lee', 'L').startsWith('Hi Sam,') && C.reviewText('sell', '', 'L').includes('L') && !/Ethan|Aston/.test(C.reviewText('buy', 'Sam', 'L')));
 console.log('consoles tests passed');
