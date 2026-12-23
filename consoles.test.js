@@ -18,4 +18,6 @@ x = C.tally([gone], [sent, { id: 'b', kind: 'repaid', cents: 65500, at: '2026-12
 const h = C.history([gone], [sent]); assert.deepStrictEqual(h.map(e => e.total), [205500, 200000, 200000]);
 assert.deepStrictEqual([C.nextGoal(0), C.nextGoal(10000), C.nextGoal(95000), C.nextGoal(-500)], [10000, 25000, 100000, 10000]);
 assert.ok(C.reviewText('buy', 'Sam Lee', 'L').startsWith('Hi Sam,') && C.reviewText('sell', '', 'L').includes('L') && !/Ethan|Aston/.test(C.reviewText('buy', 'Sam', 'L')));
+const nowT = Date.parse('2026-12-23'), L = (o) => Object.assign({ city: 'Townsville', status: 'new', title: 'Xbox series s', model: 'Xbox Series S', found_at: '2026-12-22' }, o);
+assert.strictEqual(C.openListings([L({}), L({ city: 'Brisbane' }), L({ status: 'gone' }), L({ availability: 'sold' }), L({ title: 'PS4', model: 'PS4' }), L({ found_at: '2026-10-01' })], nowT).length, 1);
 console.log('consoles tests passed');

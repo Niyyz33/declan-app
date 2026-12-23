@@ -40,6 +40,12 @@
     return '';
   }
   function isSwitch(m) { return /^Switch/.test(m); }
+  function openListings(list, now) {
+    return (list || []).filter(function (d) {
+      return /townsville/i.test(d.city || '') && ['bought', 'skipped', 'gone'].indexOf(d.status) < 0 && !d.availability && !/^(auto-hidden|Phone shop)/.test(d.notes || '') &&
+        now - new Date(d.found_at).getTime() < 30 * 86400000 && !!modelFromText((d.model || '') + ' ' + (d.title || ''));
+    }).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); });
+  }
   // the next profit target for the scoreboard, in cents
   // what Ethan sends the other person when there is no number for Aston to use (first person, no names)
   function hereText(model, selling) { return 'Hi, I’m here ' + (selling ? 'with' : 'for') + ' the ' + model + ' now.'; }
@@ -72,12 +78,12 @@
     var who = String(r.seller_name || '').trim().split(/\s+/)[0];
     return 'Hi ' + (who || 'there') + ', just confirming I’m still good to pick up the ' + r.model + when + (r.location ? ' at ' + r.location : '') + '. Does that still work for you?\n\nIf it could be charged or plugged in, and you’re ready to sign out and factory reset it with me, that’d be great.\n\nCash for Phones Townsville';
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { hereText: hereText, nextGoal: nextGoal, reviewText: reviewText, history: history, tally: tally, modelFromText: modelFromText, listingText: listingText, confirmText: confirmText }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { openListings: openListings, hereText: hereText, nextGoal: nextGoal, reviewText: reviewText, history: history, tally: tally, modelFromText: modelFromText, listingText: listingText, confirmText: confirmText }; return; }
 
   // ---------- data ----------
   var A = window.APP, esc = A.esc, $ = A.$, all = A.all, VIEWS = A.VIEWS, go = A.go, shell = A.shell, money = A.money;
   var D = A.load('consoles', null) || { partners: [], prices: [], rows: [], loans: [] };
-  var bookKind = 'buy', saleId = '', opts = A.load('consoleopts', {}), open = {}, COPY = [], prefill = null, busy = false, chosen = null;
+  var listings = null, bookKind = 'buy', saleId = '', opts = A.load('consoleopts', {}), open = {}, COPY = [], prefill = null, busy = false, chosen = null;
   function me() { var s = A.session(); return s && s.user ? s.user.id : null; }
   function isOwner() { return A.profile().role === 'owner'; }
   function mine() { var id = me(); return D.partners.filter(function (p) { return p.id === id; })[0] || null; }
@@ -398,6 +404,7 @@
     var kind = '<label>Buying or selling?</label><select id="ck"><option value="buy">Buying</option><option value="sell"' + (bookKind === 'sell' ? ' selected' : '') + '>Selling</option></select>';
     if (bookKind === 'sell') { saleForm(p, kind); return; }
     shell('<h1>Console pickup for ' + esc(first(p)) + '</h1><div class="card">' + kind +
+      '<label>Which listing? (Townsville)</label><input id="lq" autocomplete="off" placeholder="Search, e.g. series s or seller name"><div id="llist" style="max-height:300px;overflow-y:auto;margin-top:8px"><div class="skel s2"></div></div>' +
       '<label>Console</label><select id="cm"><option value="">Choose the console…</option>' + D.prices.map(function (x) { return '<option' + (x.model === sel ? ' selected' : '') + '>' + esc(x.model) + '</option>'; }).join('') + '</select>' +
       '<label>Most that can be paid ($)</label><input id="ca" inputmode="decimal" autocomplete="off" value="' + (f.agreed || '') + '"><div class="hint" id="cah"></div>' +
       '<label>Seller’s name</label><input id="cn" autocomplete="off" value="' + esc(f.seller || '') + '">' +
@@ -413,6 +420,34 @@
       var left = Math.max(totals(p).cash, 0), most = Number($('ca').value) * 100;
       $('cah').textContent = 'Open at ' + money(x.open_cents) + ', walk away above ' + money(x.open_cents + 5000) + '.' + (most > left ? ' ' + first(p) + ' only has ' + money(left) + ' of your money in cash.' : '');
     }
+    var picked = null;
+    function draw() {
+      var box = $('llist'); if (!box) return;
+      var q = $('lq').value.trim().toLowerCase(), found = openListings(listings, Date.now()).filter(function (d) { return !q || [d.title, d.model, d.seller_name].join(' ').toLowerCase().indexOf(q) > -1; });
+      if (listings === null) return;
+      box.innerHTML = found.length ? found.slice(0, 40).map(function (d) {
+        var days = Math.floor((Date.now() - new Date(d.found_at).getTime()) / 86400000), on = picked === d.listing_id;
+        return '<button type="button" class="secondary" data-clist="' + esc(d.listing_id) + '" style="display:block;width:100%;text-align:left;margin-bottom:6px;font-weight:500' + (on ? ';border:2px solid var(--green)' : '') + '">' +
+          '<span style="display:block;overflow-wrap:anywhere"><b>' + (on ? '✓ ' : '') + (d.asking != null ? '$' + Number(d.asking) + ' · ' : '') + esc(d.title || d.model) + '</b></span>' +
+          '<span class="muted" style="display:block;overflow-wrap:anywhere">' + esc([d.seller_name, days < 1 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago', d.status !== 'new' ? d.status : ''].filter(Boolean).join(' · ')) + '</span></button>';
+      }).join('') : '<div class="muted">No listing matches. Fill it in below.</div>';
+      all('[data-clist]').forEach(function (b) {
+        b.onclick = function () {
+          var d = listings.filter(function (y) { return String(y.listing_id) === b.getAttribute('data-clist'); })[0]; if (!d) return;
+          picked = d.listing_id;
+          var m = modelFromText((d.model || '') + ' ' + (d.title || '')), x = price(m), ask = d.asking != null ? Number(d.asking) : null;
+          $('cm').value = m; $('cn').value = d.seller_name || ''; $('cu').value = d.url || '';
+          var sub = String(d.suburb || '').replace(/^~/, ''); if (sub && !/townsville/i.test(sub)) $('cl').value = sub;
+          hint(true); if (x && ask >= 60) { $('ca').value = Math.min(ask, (x.open_cents + 5000) / 100); hint(false); }
+          draw();
+        };
+      });
+    }
+    $('lq').oninput = draw; draw();
+    A.sb().from('deals').select('listing_id,city,title,model,asking,url,seller_name,found_at,status,availability,suburb,notes').ilike('city', 'townsville').order('found_at', { ascending: false }).limit(400).then(function (r) {
+      if (!r.error) listings = r.data; else if (listings === null) listings = [];
+      draw();
+    });
     hint(!f.agreed); $('cm').onchange = function () { hint(true); }; $('ca').oninput = function () { hint(false); };
     $('ck').onchange = function () { bookKind = this.value; saleId = ''; go('cbook', undefined, true); };
     $('ccx').onclick = function () { go('consoles'); };
@@ -426,6 +461,7 @@
       this.disabled = true;
       var r = await A.sb().from('partner_consoles').insert(row);
       if (r.error) { $('cerr').textContent = 'Couldn’t save: ' + r.error.message; this.disabled = false; return; }
+      if (picked) { var at = new Date().toISOString(); A.sb().from('deals').update({ status: 'booked', status_at: at, booked_at: at }).eq('listing_id', picked).then(function () {}); } // moves it out of Ethan's new deals
       prefill = null; busy = false; await refresh(); A.toast('Booked ✓ ' + first(p) + ' has been told.'); go('consoles');
     };
   };
