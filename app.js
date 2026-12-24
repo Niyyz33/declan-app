@@ -3166,7 +3166,7 @@
     shell('<h1>' + (m ? 'Edit meetup' : 'Book a meetup') + '</h1><div class="card">' +
       (!m && (bookOptions().length > 1 || consoleBookList().length) ? '<label>Booking for</label><select id="sp">' + bookOptions().map(function (p) { return '<option value="' + p.id + '"' + (who && who.id === p.id ? ' selected' : '') + '>' + esc(bookName(p)) + (p.role !== 'owner' && p.city_name ? ' · ' + esc(p.city_name) : '') + '</option>'; }).join('') + consoleBookList().map(function (p) { return '<option value="c:' + p.id + '">' + esc(p.name) + ' · consoles</option>'; }).join('') + '</select>' : '') +
       (!m ? '<label>Buying or selling?</label><select id="mk"><option value="buy">Buying</option><option value="buy_mp"' + (bookKind === 'buy' && bookVia === 'marketplace' ? ' selected' : '') + '>Buying off Marketplace</option><option value="sell"' + (bookKind === 'sell' ? ' selected' : '') + '>Selling</option></select>' : '') +
-      '<div id="stockwrap" hidden><label>Which item from your stock?</label><select id="stk"><option value="">Loading your stock…</option></select><div class="hint" id="stkh">Pick it so tapping Sold marks that exact item sold in your app. Picking a console fills in what you’re selling.</div></div>' +
+      '<div id="stockwrap" hidden><label>Which item from your stock?</label><select id="stk"><option value="">Loading your stock…</option></select><div class="hint" id="stkh">Only items marked for Marketplace are listed. Pick one so tapping Sold marks it sold in your app. Picking a console fills in what you’re selling.</div></div>' +
       '<label id="lsn">Seller’s name</label><input id="sn" autocomplete="off" value="' + esc(m ? m.seller_name : '') + '">' +
       '<label id="lsc">Seller’s phone number (needed to book)</label><input id="sc" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 0412 345 678" value="' + esc(m ? m.seller_contact || '' : '') + '"><div class="hint" id="hsc">The partner gets this on their meetup card so they can message the seller. A meetup can’t be booked without it.</div>' +
       '<div id="pblocks">' + (m ? (phonesOf(m) || [m]) : [window.__bookPrefill && window.__bookPrefill.phone && window.__bookPrefill.phone.model ? window.__bookPrefill.phone : null]).map(phoneBlock).join('') + '</div>' +
@@ -3212,7 +3212,9 @@
       var sel = $('stk'); sel.dataset.loaded = '1';
       var items = await loadStock();
       if (!items) { sel.innerHTML = '<option value="">Couldn’t load your stock: record the sale in your own app</option>'; return; }
-      sel.innerHTML = '<option value="">Not linked (I’ll record it myself)</option>' + items.map(function (it) { return '<option value="' + esc(it.id) + '"' + (m && m.stock_item_id === it.id ? ' selected' : '') + '>' + esc(stockLabel(it)) + '</option>'; }).join('');
+      // a sale already linked to something no longer marked for Marketplace keeps its link
+      var kept = m && m.stock_item_id && !items.some(function (x) { return x.id === m.stock_item_id; }) ? '<option value="' + esc(m.stock_item_id) + '" selected>The item already linked</option>' : '';
+      sel.innerHTML = '<option value="">' + (items.length ? 'Not linked (I’ll record it myself)' : 'Nothing is marked for Marketplace right now') + '</option>' + kept + items.map(function (it) { return '<option value="' + esc(it.id) + '"' + (m && m.stock_item_id === it.id ? ' selected' : '') + '>' + esc(stockLabel(it)) + '</option>'; }).join('');
       sel.onchange = function () {
         var it = items.filter(function (x) { return x.id === sel.value; })[0]; if (!it) return;
         var blk = document.querySelector('.pblock'); if (!blk) return;

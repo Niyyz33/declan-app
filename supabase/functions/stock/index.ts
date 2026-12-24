@@ -1,4 +1,5 @@
 // Ethan's own stock, for the "Which phone from your stock?" box on a sale he books for himself.
+// Only the ones marked for Marketplace (the sell_advice line starts with it), since those are what he sells in person.
 // Owner only (login verified). Reads the native app's inventory_items (status in_stock) with the server-side keys; never writes.
 // Deploy WITH login verification: supabase functions deploy stock --remote=udkbhgzmmnrwmadqakia --use-api --yes
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -17,7 +18,7 @@ Deno.serve(async (req: Request) => {
   if (!me || me.role !== 'owner') return json({ error: 'Not allowed' }, 403);
   const url = Deno.env.get('APP_SYNC_URL'), key = Deno.env.get('APP_SYNC_KEY');
   if (!url || !key) return json({ error: 'Stock link is not set up' }, 500);
-  const r = await fetch(`${url}/inventory_items?select=id,phone_model,storage_gb,colour,battery_health_percent,issues,purchase_cost_cents,purchased_at&status=eq.in_stock&order=purchased_at.desc&limit=200`, { headers: { apikey: key, Authorization: `Bearer ${key}`, 'x-c4p-key': Deno.env.get('APP_SYNC_SECRET') ?? '' } });
+  const r = await fetch(`${url}/inventory_items?select=id,phone_model,storage_gb,colour,battery_health_percent,issues,purchase_cost_cents,purchased_at&status=eq.in_stock&sell_advice=ilike.Marketplace*&order=purchased_at.desc&limit=200`, { headers: { apikey: key, Authorization: `Bearer ${key}`, 'x-c4p-key': Deno.env.get('APP_SYNC_SECRET') ?? '' } });
   if (!r.ok) return json({ error: 'Could not read stock' }, 502);
   return json({ items: await r.json() });
 });
