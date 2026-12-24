@@ -79,7 +79,7 @@
   }
   // the text Aston sends the seller an hour before (business name only, never a second person's name)
   function confirmText(r, now) {
-    var tz = { timeZone: 'Australia/Brisbane' }, at = r.pickup_at ? new Date(r.pickup_at) : null, when = '';
+    var tz = { timeZone: /westfield\s+burwood|,\s*sydney\b/i.test(r.location || '') ? 'Australia/Sydney' : 'Australia/Brisbane' }, at = r.pickup_at ? new Date(r.pickup_at) : null, when = '';
     if (at) {
       var day = function (d) { return d.toLocaleDateString('en-AU', tz); };
       var d = day(at) === day(now) ? 'today' : day(at) === day(new Date(now.getTime() + 86400000)) ? 'tomorrow' : 'on ' + at.toLocaleDateString('en-AU', { timeZone: tz.timeZone, weekday: 'long', day: 'numeric', month: 'long' });
@@ -154,7 +154,7 @@
     rowsFor(selfP()).forEach(function (r) {
       var sale = r.status === 'bought' && r.sale_at, at = r.status === 'booked' ? r.pickup_at : sale ? r.sale_at : null;
       if (!at || key(at) !== day) return;
-      out.push({ at: new Date(at).getTime(), html: '<div class="card tap" data-consoles="' + r.partner_id + '" data-crow="' + r.id + '"><div class="row between"><b>' + esc(clock(at)) + ' · You</b><span class="pill ' + (sale ? 'received' : 'bought') + ' fixed">' + (sale ? 'Sell console' : 'Console') + '</span></div>' +
+      out.push({ at: new Date(at).getTime(), html: '<div class="card tap" data-consoles="' + r.partner_id + '" data-crow="' + r.id + '"><div class="row between"><b>' + esc(clock(at, sale ? r.sale_location : r.location)) + (A.meetTz(sale ? r.sale_location : r.location, '') ? ' Sydney' : '') + ' · You</b><span class="pill ' + (sale ? 'received' : 'bought') + ' fixed">' + (sale ? 'Sell console' : 'Console') + '</span></div>' +
         '<div style="margin-top:4px;overflow-wrap:anywhere">' + esc([sale ? r.buyer_name : r.seller_name, r.model].filter(Boolean).join(' · ')) + '</div>' +
         (sale ? '' : '<div class="dealline">' + (r.agreed_cents != null ? 'Pay ' + money(r.agreed_cents) : 'No price saved') + '</div>' + (r.note ? '<div class="issueline"><b>Notes:</b> ' + esc(r.note) + '</div>' : '')) +
         '<div class="muted" style="overflow-wrap:anywhere">' + esc((sale ? r.sale_location : r.location) || '') + '</div></div>' });
@@ -202,7 +202,7 @@
     var n = r.bought_at ? Math.floor((Date.now() - new Date(r.bought_at).getTime()) / 86400000) + 1 : 1;
     return '<div class="hint">' + (n > 14 ? 'Day ' + n + '. Message Ethan about this one.' : n > 7 ? 'Day ' + n + '. Drop the price $20 to $30 and post it again.' : 'Day ' + n + ' of 7 to sell it at full price.') + '</div>';
   }
-  function when(iso) { return iso ? new Date(iso).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Time to be confirmed'; }
+  function when(iso, loc) { return iso ? new Date(iso).toLocaleString('en-AU', { timeZone: A.meetTz(loc, 'Australia/Brisbane'), weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Time to be confirmed'; }
   function copyBtn(text, label) { COPY.push(text); return '<button type="button" class="small secondary" data-ccopy="' + (COPY.length - 1) + '">' + esc(label) + '</button>'; }
   function checks(m) {
     var out = ['Ask about stick drift.', 'Anything seem off? Ask to see it turned on.', isSelf(partner()) ? 'Don’t pay more than the price you booked.' : 'Never pay more than the number in the app.'];
@@ -212,7 +212,7 @@
     return '<label>' + esc(label) + '</label><input data-camt="' + id + '" inputmode="decimal" autocomplete="off" value="' + (value == null ? '' : value) + '">' +
       '<div class="row" style="margin-top:10px"><button type="button" data-csave="' + kind + '|' + id + '">Save</button><button type="button" class="secondary" data-cclose="' + id + '">Cancel</button></div><div class="err" data-cerr="' + id + '"></div>';
   }
-  function clock(iso) { return new Date(iso).toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit' }); }
+  function clock(iso, loc) { return new Date(iso).toLocaleTimeString('en-AU', { timeZone: A.meetTz(loc, 'Australia/Brisbane'), hour: 'numeric', minute: '2-digit' }); }
   // "I'm here" alerts Ethan and, with a number, opens the text to the other person. "They've arrived" is Ethan telling Aston.
   function arrival(r, selling) {
     var other = selling ? 'buyer' : 'seller', p = partner(), raw = selling ? r.buyer_contact : r.seller_contact, name = selling ? r.buyer_name : r.seller_name;
@@ -233,7 +233,7 @@
     var edit = isOwner() ? '<button type="button" class="link" data-csale="' + r.id + '">' + (r.sale_at ? 'Change the buyer meetup' : 'Book the buyer meetup') + '</button>' : '';
     if (!r.sale_at) return edit ? '<div style="margin-top:8px">' + edit + '</div>' : '';
     var tel = r.buyer_contact ? A.telFor(r.buyer_contact) : '';
-    return '<div style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px"><b>Buyer meetup</b><div style="overflow-wrap:anywhere">' + esc(when(r.sale_at)) + '</div><div class="muted" style="overflow-wrap:anywhere">' + esc([r.buyer_name, r.sale_location].filter(Boolean).join(' · ')) + '</div>' +
+    return '<div style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px"><b>Buyer meetup</b><div style="overflow-wrap:anywhere">' + esc(when(r.sale_at, r.sale_location)) + '</div><div class="muted" style="overflow-wrap:anywhere">' + esc([r.buyer_name, r.sale_location].filter(Boolean).join(' · ')) + '</div>' +
       (tel && (!isOwner() || isSelf(partner())) ? '<div class="row" style="margin-top:8px"><a class="btnlink" href="tel:' + tel + '">Call</a><a class="btnlink" href="sms:' + tel + '">Text</a></div>' : '') + arrival(r, true) + (edit ? '<div style="margin-top:8px">' + edit + '</div>' : '') + '</div>';
   }
   function pickupCard(r) {
@@ -242,7 +242,7 @@
     var sent = !tel ? (self ? 'No number: message them on Facebook' : isOwner() ? 'No number: you confirm with the seller' : 'Ethan confirms this one with the seller') : r.confirm_sent_at ? 'Confirmation sent ✓ ' + new Date(r.confirm_sent_at).toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit' }) : sends ? 'Send the confirmation 1 hour before' : 'Confirmation not sent yet';
     var pill = r.agreed_cents != null ? (self ? 'You pay ' : 'Pay up to ') + money(r.agreed_cents) : 'To pick up';
     return '<div class="card" id="con-' + r.id + '">' + head(r.model, '<span class="pill bought">' + pill + '</span>') +
-      '<div style="margin-top:6px;overflow-wrap:anywhere">' + esc(when(r.pickup_at)) + '</div>' +
+      '<div style="margin-top:6px;overflow-wrap:anywhere">' + esc(when(r.pickup_at, r.location)) + '</div>' +
       '<div class="muted" style="overflow-wrap:anywhere">' + esc([r.seller_name, r.location].filter(Boolean).join(' · ')) + '</div>' +
       (r.note ? '<div class="issueline"><b>Notes:</b> ' + esc(r.note) + '</div>' : '') +
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px">' + (tel ? '<a class="btnlink" href="tel:' + tel + '">Call</a>' : '') +
@@ -460,7 +460,7 @@
       '<label>' + (self ? 'Price you’ll pay ($)' : 'Most that can be paid ($)') + '</label><input id="ca" inputmode="decimal" autocomplete="off" value="' + (f.agreed || '') + '"><div class="hint" id="cah"></div>' +
       '<label>Seller’s name</label><input id="cn" autocomplete="off" value="' + esc(f.seller || '') + '">' +
       '<label>Seller’s phone number (if you have it)</label><input id="cc" type="tel" inputmode="tel" autocomplete="off">' +
-      '<label>When</label><input id="cw" type="datetime-local">' +
+      '<label>When</label><input id="cw" type="datetime-local"><div class="hint" id="ctz"></div>' +
       '<label>Where</label><input id="cl" autocomplete="off" placeholder="e.g. their address">' +
       '<label>Listing link (optional)</label><input id="cu" type="url" autocomplete="off" value="' + esc(f.url || '') + '">' +
       '<label>Issues or notes (optional)</label><textarea id="cx" rows="2">' + esc(f.note || '') + '</textarea><div class="err" id="cerr"></div></div>' +
@@ -503,6 +503,7 @@
     hint(!f.agreed); $('cm').onchange = function () { hint(true); }; $('ca').oninput = function () { hint(false); };
     $('ck').onchange = function () { bookKind = this.value; saleId = ''; go('cbook', undefined, true); };
     if ($('cwho')) $('cwho').onchange = function () { chosen = this.value; saleId = ''; listings = null; go('cbook', undefined, true); };
+    var pickTz = function () { $('ctz').textContent = A.tzHint($('cw').value, $('cl').value); }; $('cw').addEventListener('input', pickTz); $('cl').addEventListener('input', pickTz); pickTz();
     $('ccx').onclick = function () { go('consoles'); };
     $('csv').onclick = async function () {
       var m = $('cm').value, a = Number(String($('ca').value).replace(/[$,\s]/g, ''));
@@ -510,26 +511,36 @@
       if (!$('ca').value.trim() || !isFinite(a) || a < 0) { $('cerr').textContent = self ? 'Type the price you’ll pay.' : 'Type the most that can be paid.'; return; }
       if (!$('cn').value.trim()) { $('cerr').textContent = 'Type the seller’s name.'; return; }
       if ($('cc').value.trim() && $('cc').value.replace(/\D/g, '').length < 8) { $('cerr').textContent = 'That number looks too short. Fix it or leave it empty.'; return; }
-      var row = { partner_id: p.id, model: m, agreed_cents: Math.round(a * 100), seller_name: $('cn').value.trim(), seller_contact: $('cc').value.trim(), location: $('cl').value.trim(), note: $('cx').value.trim(), listing_url: $('cu').value.trim(), pickup_at: $('cw').value ? new Date($('cw').value + ':00+10:00').toISOString() : null };
+      var row = { partner_id: p.id, model: m, agreed_cents: Math.round(a * 100), seller_name: $('cn').value.trim(), seller_contact: $('cc').value.trim(), location: $('cl').value.trim(), note: $('cx').value.trim(), listing_url: $('cu').value.trim(), pickup_at: $('cw').value ? A.zonedToUtc($('cw').value, A.typedTz($('cl').value, 'Australia/Brisbane')).toISOString() : null };
       this.disabled = true;
       var r = await A.sb().from('partner_consoles').insert(row);
       if (r.error) { $('cerr').textContent = 'Couldn’t save: ' + r.error.message; this.disabled = false; return; }
       if (picked) { var at = new Date().toISOString(); A.sb().from('deals').update({ status: 'booked', status_at: at, booked_at: at }).eq('listing_id', picked).then(function () {}); } // moves it out of Ethan's new deals
       prefill = null; busy = false; await refresh(); A.toast(self ? 'Booked ✓' : 'Booked ✓ ' + first(p) + ' has been told.'); go('consoles');
+      bookedConsole(p, false, row.seller_name, row.seller_contact, row.pickup_at, row.location, row.model);
     };
   };
+
+  function bookedConsole(p, sale, name, tel, at, loc, model) {
+    if (!tel || !at) return;
+    var zone = A.meetTz(loc, 'Australia/Brisbane'), d = new Date(at), key = function (x) { return x.toLocaleDateString('en-CA', { timeZone: zone }); };
+    var day = key(d) === key(new Date()) ? 'today' : key(d) === key(new Date(Date.now() + 86400000)) ? 'tomorrow' : d.toLocaleDateString('en-AU', { timeZone: zone, weekday: 'long', day: 'numeric', month: 'long' });
+    var me = isSelf(p), who = String(name || '').trim().split(/\s+/)[0] || 'there';
+    var text = 'Hey ' + who + ', it’s ' + (me ? 'Ethan from Marketplace' : 'Cash for Phones Townsville') + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { timeZone: zone, hour: 'numeric', minute: '2-digit' }) + (loc ? ' at ' + loc : '') + '. ' + (me ? 'I’ll' : 'We’ll') + ' message you on the day to confirm. If anything changes, just let me know.';
+    A.askConfirm(name, tel, text, 'c4p_bk_c_' + d.getTime() + '_' + tel);
+  }
 
   function saleForm(p, kind) {
     var held = rowsFor(p, 'bought'), r = held.filter(function (x) { return x.id === saleId; })[0] || held[0];
     if (!r) {
       shell('<h1>' + esc(isSelf(p) ? 'Your console sale' : 'Console sale for ' + first(p)) + '</h1><div class="card">' + kind + '<div class="empty">' + esc(isSelf(p) ? 'You have' : first(p) + ' has') + ' no console waiting to sell.</div></div><button type="button" class="secondary" id="ccx">Cancel</button>');
     } else {
-      var at = r.sale_at ? new Date(new Date(r.sale_at).getTime() + 36000000).toISOString().slice(0, 16) : '';
+      var at = r.sale_at ? A.toZonedInput(r.sale_at, A.typedTz(r.sale_location, 'Australia/Brisbane')) : '';
       shell('<h1>' + esc(isSelf(p) ? 'Your console sale' : 'Console sale for ' + first(p)) + '</h1><div class="card">' + kind +
         '<label>Which console?</label><select id="cr">' + held.map(function (x) { return '<option value="' + x.id + '"' + (x.id === r.id ? ' selected' : '') + '>' + esc(x.model + ', paid ' + money(x.paid_cents)) + '</option>'; }).join('') + '</select>' +
         '<label>Buyer’s name</label><input id="cn" autocomplete="off" value="' + esc(r.buyer_name || '') + '">' +
         '<label>Buyer’s phone number (if you have it)</label><input id="cc" type="tel" inputmode="tel" autocomplete="off" value="' + esc(r.buyer_contact || '') + '">' +
-        '<label>When</label><input id="cw" type="datetime-local" value="' + at + '">' +
+        '<label>When</label><input id="cw" type="datetime-local" value="' + at + '"><div class="hint" id="ctz"></div>' +
         '<label>Where</label><input id="cl" autocomplete="off" value="' + esc(r.sale_location || '') + '"><div class="err" id="cerr"></div></div>' +
         '<button type="button" id="csv">Book it</button>' + (r.sale_at ? '<div class="gap"></div><button type="button" class="secondary" id="coff">Cancel this buyer meetup</button>' : '') + '<div class="gap"></div><button type="button" class="secondary" id="ccx">Back</button>');
       var put = async function (patch, btn, msg) {
@@ -537,12 +548,14 @@
         var x = await A.sb().from('partner_consoles').update(patch).eq('id', r.id).select('id').single();
         if (x.error) { $('cerr').textContent = 'Couldn’t save: ' + x.error.message; btn.disabled = false; return; }
         busy = false; await refresh(); A.toast(msg); go('consoles');
+        if (patch.sale_at) bookedConsole(p, true, patch.buyer_name, patch.buyer_contact, patch.sale_at, patch.sale_location, r.model);
       };
+      var saleTz = function () { $('ctz').textContent = A.tzHint($('cw').value, $('cl').value); }; $('cw').oninput = saleTz; $('cl').oninput = saleTz; saleTz();
       $('cr').onchange = function () { saleId = this.value; go('cbook', undefined, true); };
       if ($('coff')) $('coff').onclick = function () { put({ sale_at: null, sale_location: '', buyer_name: '', buyer_contact: '' }, this, 'Cancelled'); };
       $('csv').onclick = function () {
         if (!$('cw').value) { $('cerr').textContent = 'Choose when.'; return; }
-        put({ sale_at: new Date($('cw').value + ':00+10:00').toISOString(), sale_location: $('cl').value.trim(), buyer_name: $('cn').value.trim(), buyer_contact: $('cc').value.trim() }, this, isSelf(p) ? 'Booked ✓' : 'Booked ✓ ' + first(p) + ' has been told.');
+        put({ sale_at: A.zonedToUtc($('cw').value, A.typedTz($('cl').value, 'Australia/Brisbane')).toISOString(), sale_location: $('cl').value.trim(), buyer_name: $('cn').value.trim(), buyer_contact: $('cc').value.trim() }, this, isSelf(p) ? 'Booked ✓' : 'Booked ✓ ' + first(p) + ' has been told.');
       };
     }
     $('ck').onchange = function () { bookKind = this.value; go('cbook', undefined, true); };

@@ -472,8 +472,50 @@
   var PARTNER_VIEWS = ['omeetups', 'phones', 'oship', 'ostatement'];
   // Clock time in a given time zone <-> a UTC instant (Ethan books in the partner's local time, e.g. Melbourne's daylight saving)
   // Ethan's temporary Sydney meeting spot (25-29 Dec 2026). Times for meetups there are Sydney time (1 hour ahead of Brisbane).
-  var TEMP_SPOT = 'Westfield Burwood, Sydney', TEMP_SPOT_UNTIL = '2026-12-29';
-  function meetTz(loc, tz) { return /westfield\s+burwood/i.test(loc || '') ? 'Australia/Sydney' : tz; }
+  var TEMP_SPOT = 'Westfield Burwood, Sydney', TEMP_SPOT_UNTIL = '2026-12-29'; // usual spot is hidden until this date, Burwood is offered up to it
+  function meetTz(loc, tz) { return /westfield\s+burwood|,\s*sydney\b/i.test(loc || '') ? 'Australia/Sydney' : tz; }
+  // a Sydney time is typed in whatever time the phone is on (Brisbane before he flies, Sydney once he lands) and converted
+  function deviceTz() { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Australia/Brisbane'; }
+  function typedTz(loc, tz) { return meetTz(loc, '') ? deviceTz() : tz; }
+  function cityOfTz(tz) { return /\/(Sydney|Melbourne|Canberra)$/.test(tz) ? 'Sydney' : /\/Brisbane$/.test(tz) ? 'Brisbane' : 'your phone’s'; }
+  function tzHint(value, loc) {
+    if (!meetTz(loc, '')) return '';
+    var at = value ? zonedToUtc(value, deviceTz()) : null;
+    if (!at) return 'Type it in your phone’s time. It converts to Sydney time.';
+    var there = toZonedInput(at.toISOString(), 'Australia/Sydney');
+    if (there === value) return 'That’s Sydney time.';
+    return 'That’s ' + at.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Sydney' }) + (there.slice(0, 10) !== value.slice(0, 10) ? ' the next day' : '') + ' in Sydney. Cards and texts show Sydney time.';
+  }
+  // the "you're booked in" text for a seller or buyer
+  function bookedText(m) {
+    var pt = partnerById(m.partner_id), mine = !!(pt && pt.role === 'owner'), tz = meetTz(m.location, (pt && pt.timezone) || 'Australia/Brisbane');
+    var sale = m.kind === 'sell', d = new Date(m.starts_at), key = function (x) { return x.toLocaleDateString('en-CA', { timeZone: tz }); };
+    var city = String((pt && pt.city_name) || (isStaff() ? '' : profile.city_name) || '').trim();
+    var me = isStaff() ? String((pt && pt.name) || '').split(' ')[0] : String(profile.name || '').split(' ')[0];
+    var from = mine ? me + (sale || m.via === 'marketplace' ? ' from Marketplace' : ' from Cash for Phones') : isStaff() ? 'Cash for Phones' + (city ? ' ' + city : '') : me + ' from Cash for Phones';
+    var day = key(d) === key(new Date()) ? 'today' : key(d) === key(new Date(Date.now() + 86400000)) ? 'tomorrow' : d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz });
+    var model = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model, first = String(m.seller_name || '').split(' ')[0] || 'there';
+    var place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') || !m.location ? '' : ' at ' + m.location;
+    return 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + place + '. ' + (mine || !isStaff() ? 'I’ll' : 'We’ll') + ' message you on the day to confirm. If anything changes, just let me know.';
+  }
+  function bookedKey(m) { return 'c4p_bk_' + m.id + '_' + new Date(m.starts_at).getTime(); }
+  function markBooked(key) { try { localStorage.setItem(key, '1'); } catch (e) { } }
+  // straight after booking: opens the text ready to send, with a button on screen in case the phone doesn't open it by itself
+  function askConfirm(name, number, text, key) {
+    var old = document.getElementById('bkask'); if (old) old.remove();
+    var tel = telFor(number), href = smsTo(tel, text), box = document.createElement('div');
+    box.id = 'bkask'; box.setAttribute('role', 'dialog');
+    box.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;background:var(--bg);overflow:auto;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))';
+    box.innerHTML = '<div style="max-width:520px;margin:0 auto"><h1>Booked ✓</h1><div class="card"><b>Send ' + esc(String(name || '').split(' ')[0] || 'them') + ' the confirmation</b><div class="muted" style="margin-top:8px;overflow-wrap:anywhere">' + esc(text) + '</div></div>' +
+      '<a class="btnlink green" id="bkgo" href="' + esc(href) + '">Send confirmation text</a><div class="gap"></div><button type="button" class="secondary" id="bkdone">Done</button></div>';
+    document.body.appendChild(box);
+    box.querySelector('#bkgo').onclick = function () { markBooked(key); };
+    box.querySelector('#bkdone').onclick = function () { box.remove(); if (current === 'omeetups') go('omeetups', undefined, true); };
+    var opened = function () { if (document.visibilityState === 'hidden') markBooked(key); };
+    document.addEventListener('visibilitychange', opened);
+    setTimeout(function () { document.removeEventListener('visibilitychange', opened); }, 4000);
+    setTimeout(function () { window.location.href = href; }, 250);
+  }
   function tzParts(ms, tz) { var o = {}; new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms)).forEach(function (x) { o[x.type] = x.value; }); return o; }
   function tzOffsetMs(tz, ms) { var p = tzParts(ms, tz); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000; }
   function zonedToUtc(str, tz) { var m = str.match(/^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/); if (!m) return null; var guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]); return new Date(guess - tzOffsetMs(tz, guess - tzOffsetMs(tz, guess))); }
@@ -2121,11 +2163,8 @@
     // meetups a day or more away also get a "you're booked in" text to send straight after booking
     var ahead = d.toLocaleDateString('en-CA', { timeZone: tz }) > new Date().toLocaleDateString('en-CA', { timeZone: tz }), bookedBtn = '';
     if (ahead) {
-      var mine = forOwnerMeetup(m), from = mine && (isSale(m) || m.via === 'marketplace') ? me + ' from Marketplace' : me + ' from Cash for Phones',
-        what = isSale(m) ? ' to collect the ' + phoneWord : '', date = d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz });
-      var bookedTxt = 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + what + ' for ' + date + ' at ' + clock + spot + '. I’ll message you on the day to confirm. If anything changes, just let me know.';
-      var was = false; try { was = !!localStorage.getItem('c4p_bk_' + m.id + '_' + m.starts_at); } catch (e) { }
-      bookedBtn = '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink ' + (was ? '' : 'green') + '" data-booked="' + m.id + '_' + m.starts_at + '" href="' + smsTo(tel, bookedTxt) + '">Booking confirmation' + (was ? ' ✓' : '') + '</a></div>';
+      var was = false; try { was = !!localStorage.getItem(bookedKey(m)); } catch (e) { }
+      bookedBtn = '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink ' + (was ? '' : 'green') + '" data-booked="' + bookedKey(m) + '" href="' + smsTo(tel, bookedText(m)) + '">Booking confirmation' + (was ? ' ✓' : '') + '</a></div>';
     }
     var sentAt = function (iso) { return iso ? ' ✓' : ''; };
     var msgBtn = function (kind, txt, label, at) { return '<a class="btnlink ' + (at ? '' : 'green') + '" data-msent="' + kind + '" data-mid="' + m.id + '" href="' + smsTo(tel, txt) + '">' + label + sentAt(at) + '</a>'; };
@@ -2143,7 +2182,7 @@
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('[data-booked]') : null;
     if (!b) return;
-    try { localStorage.setItem('c4p_bk_' + b.getAttribute('data-booked'), '1'); } catch (err) { }
+    markBooked(b.getAttribute('data-booked'));
     b.classList.remove('green'); if (b.textContent.indexOf('✓') < 0) b.textContent += ' ✓';
   });
   // "Outcome missing": a booked meetup that started 30+ minutes ago with no result logged yet
@@ -3182,7 +3221,8 @@
   function stockLabel(it) { return String(it.phone_model || '') + (it.storage_gb ? ' ' + storageText(it.storage_gb) : '') + (it.colour ? ' ' + String(it.colour).trim() : '') + (it.battery_health_percent ? ' · ' + it.battery_health_percent + '%' : '') + (it.issues ? ' · ' + it.issues : '') + ' · paid $' + Math.round((it.purchase_cost_cents || 0) / 100); }
   function whenLabel(p) {
     var tz = p && p.timezone || 'Australia/Brisbane';
-    return 'Date and time' + (p && p.city_name && tz !== Intl.DateTimeFormat().resolvedOptions().timeZone ? ' (' + p.city_name + ' time)' : '');
+    var city = p && (p.role === 'owner' ? 'Brisbane' : p.city_name);
+    return 'Date and time' + (city && tz !== deviceTz() ? ' (' + city + ' time)' : '');
   }
   VIEWS.obook = function (id) {
     var m = id ? meetups.filter(function (x) { return x.id === id; })[0] : null;
@@ -3198,7 +3238,7 @@
       '<label id="lsc">Seller’s phone number (needed to book)</label><input id="sc" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 0412 345 678" value="' + esc(m ? m.seller_contact || '' : '') + '"><div class="hint" id="hsc">The partner gets this on their meetup card so they can message the seller. A meetup can’t be booked without it.</div>' +
       '<div id="pblocks">' + (m ? (phonesOf(m) || [m]) : [window.__bookPrefill && window.__bookPrefill.phone && window.__bookPrefill.phone.model ? window.__bookPrefill.phone : null]).map(phoneBlock).join('') + '</div>' +
       '<button type="button" class="secondary" id="addphone" style="margin-top:10px">＋ Add another phone</button>' +
-      '<label id="swlabel">' + esc(whenLabel(who)) + '</label><input id="sw" type="datetime-local" value="' + (m ? toZonedInput(m.starts_at, meetTz(m.location, tz)) : '') + '"><div class="hint" id="avh"></div>' +
+      '<label id="swlabel">' + esc(whenLabel(who)) + '</label><input id="sw" type="datetime-local" value="' + (m ? toZonedInput(m.starts_at, typedTz(m.location, tz)) : '') + '"><div class="hint" id="tzh"></div><div class="hint" id="avh"></div>' +
       '<div id="spkwrap" hidden><label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" id="spk" style="width:auto"> Declan collects it from the seller’s place (pickup fee)</label><div id="spksub" hidden><label>Seller’s suburb</label><input id="ssub" autocomplete="off" placeholder="e.g. Kirwan" value="' + esc(m ? m.pickup_suburb || '' : (window.__bookPrefill && window.__bookPrefill.suburb) || '') + '"><div class="hint" id="spkh"></div></div></div>' +
       '<label>Where are they meeting?</label><select id="slp" hidden style="margin-bottom:8px"></select><input id="sl" autocomplete="off" placeholder="e.g. Stockland Aitkenvale, food court" value="' + esc(m ? m.location || '' : '') + '">' +
       '<label id="snlabel">Notes for ' + esc(who ? who.name : 'them') + ' (optional)</label><textarea id="sx" rows="2">' + esc(m ? m.notes || '' : '') + '</textarea>' +
@@ -3275,17 +3315,28 @@
     var lastSpot = '';
     function fillSpot() { var p = $('sp') ? partnerById($('sp').value) : who; if (!m && p && p.meet_location && (!$('sl').value || $('sl').value === lastSpot)) { $('sl').value = p.meet_location; } lastSpot = p && p.meet_location || ''; }
     function spotPerson() { return $('sp') ? partnerById($('sp').value) : who; }
-    function timeLabel() { $('swlabel').textContent = meetTz($('sl').value, '') ? 'Date and time (Sydney time)' : whenLabel(spotPerson()); }
-    function spotUi() {
-      var p = spotPerson(), usual = (p && p.meet_location) || '', on = !!(p && p.role === 'owner' && usual && new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' }) <= TEMP_SPOT_UNTIL);
-      $('slp').hidden = !on;
-      if (!on) { if ($('sl').value === TEMP_SPOT && !m) $('sl').value = usual; $('sl').hidden = false; timeLabel(); return; }
-      var v = $('sl').value, pick = !v || v === usual ? usual : meetTz(v, '') ? TEMP_SPOT : 'other';
-      $('slp').innerHTML = [[usual, usual], [TEMP_SPOT, TEMP_SPOT], ['other', 'Somewhere else (type it)']].map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === pick ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
-      $('sl').hidden = pick !== 'other'; timeLabel();
+    // where they're meeting as it will be saved ("somewhere else in Sydney" gets ", Sydney" on the end)
+    function spot() { var v = $('sl').value.trim(); if (!$('slp').hidden && $('slp').value === 'syd' && v && !meetTz(v, '')) v += ', Sydney'; return v; }
+    function spotTz() { return !$('slp').hidden && $('slp').value === 'syd' ? 'x, Sydney' : spot(); }
+    function timeLabel() {
+      var loc = spotTz(), syd = !!meetTz(loc, '');
+      $('swlabel').textContent = syd ? 'Date and time (' + cityOfTz(deviceTz()) + ' time)' : whenLabel(spotPerson());
+      $('tzh').textContent = tzHint($('sw').value, loc);
     }
-    $('slp').onchange = function () { var other = this.value === 'other'; $('sl').value = other ? '' : this.value; $('sl').hidden = !other; if (other) $('sl').focus(); timeLabel(); };
+    function spotUi() {
+      var p = spotPerson(), usual = (p && p.meet_location) || '', today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Brisbane' }), on = !!(p && p.role === 'owner' && usual && today <= TEMP_SPOT_UNTIL);
+      $('slp').hidden = !on;
+      if (!on) { if (!m && meetTz($('sl').value, '')) $('sl').value = usual; $('sl').hidden = false; timeLabel(); return; }
+      var away = today < TEMP_SPOT_UNTIL;
+      if (!m && (!$('sl').value || (away && $('sl').value === usual))) $('sl').value = away ? TEMP_SPOT : usual;
+      var v = $('sl').value, pick = /westfield\s+burwood/i.test(v) ? TEMP_SPOT : meetTz(v, '') ? 'syd' : !away && v === usual ? usual : 'other';
+      var opts = (away ? [] : [[usual, usual]]).concat([[TEMP_SPOT, TEMP_SPOT], ['syd', 'Somewhere else in Sydney (type it)'], ['other', away ? 'Somewhere in Brisbane (type it)' : 'Somewhere else (type it)']]);
+      $('slp').innerHTML = opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === pick ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('');
+      $('sl').hidden = pick !== 'other' && pick !== 'syd'; timeLabel();
+    }
+    $('slp').onchange = function () { var typed = this.value === 'other' || this.value === 'syd'; $('sl').value = typed ? '' : this.value; $('sl').hidden = !typed; if (typed) $('sl').focus(); timeLabel(); };
     $('sl').oninput = timeLabel;
+    $('sw').addEventListener('input', timeLabel); $('sw').addEventListener('change', timeLabel);
     if ($('sp')) $('sp').onchange = function () { var np = spotPerson(); $('snlabel').textContent = 'Notes for ' + (np ? np.name : 'them') + ' (optional)'; availHint(); fillSpot(); spotUi(); };
     fillSpot(); spotUi();
     // Townsville pickups: the suburb sets Declan's fee ($40 if the seller is under a 20 minute drive from him, else $50; no suburb yet = $50)
@@ -3309,7 +3360,7 @@
     pickupUi(); if ($('spk').checked && !$('spksub').hidden) pickupCalc();
     $('save').onclick = async function () {
       var picked = $('sp') ? partnerById($('sp').value) : who, ptz = picked ? (picked.timezone || 'Australia/Brisbane') : tz;
-      var list = readPhoneBlocks(), which = function (i) { return list.length > 1 ? ' for phone ' + (i + 1) : ''; }, noModel = -1, noQuote = -1, when = $('sw').value ? zonedToUtc($('sw').value, meetTz($('sl').value, ptz)) : null, declan = picked, err = '';
+      var list = readPhoneBlocks(), which = function (i) { return list.length > 1 ? ' for phone ' + (i + 1) : ''; }, noModel = -1, noQuote = -1, when = $('sw').value ? zonedToUtc($('sw').value, typedTz(spot(), ptz)) : null, declan = picked, err = '';
       list.forEach(function (x, i) { if (!x.model && noModel < 0) noModel = i; if (!x.quote && noQuote < 0) noQuote = i; });
       var sellMode = bookKind === 'sell';
       if (!$('sn').value.trim()) err = sellMode ? 'Enter the buyer’s name.' : 'Enter the seller’s name.';
@@ -3326,10 +3377,12 @@
       $('save').disabled = true;
       var isPick = isPickupPartner() && bookKind !== 'sell' && $('spk').checked; if (isPick && pickMin === null && $('ssub').value.trim()) await pickupCalc();
       var stockId = bookKind === 'sell' && $('stockwrap') && !$('stockwrap').hidden && $('stk') ? ($('stk').value || null) : null;
-      var fields = Object.assign(stockId !== null || (m && m.stock_item_id) ? { stock_item_id: stockId } : {}, { seller_name: $('sn').value.trim(), seller_contact: $('sc').value.trim(), starts_at: when.toISOString(), location: $('sl').value.trim(), notes: $('sx').value.trim() || null, pickup: isPick, pickup_suburb: isPick ? ($('ssub').value.trim() || null) : null, pickup_drive_min: isPick ? pickMin : null, pickup_fee_cents: isPick ? pickFee : null }, phoneFields(list));
-      var r = m ? await sb.from('partner_meetups').update(fields).eq('id', id).select('id') : await sb.from('partner_meetups').insert(Object.assign({ id: uuid(), partner_id: declan.id, status: 'booked', kind: bookKind, via: bookKind === 'sell' ? 'lead' : bookVia }, fields));
+      var fields = Object.assign(stockId !== null || (m && m.stock_item_id) ? { stock_item_id: stockId } : {}, { seller_name: $('sn').value.trim(), seller_contact: $('sc').value.trim(), starts_at: when.toISOString(), location: spot(), notes: $('sx').value.trim() || null, pickup: isPick, pickup_suburb: isPick ? ($('ssub').value.trim() || null) : null, pickup_drive_min: isPick ? pickMin : null, pickup_fee_cents: isPick ? pickFee : null }, phoneFields(list));
+      var made = Object.assign({ id: uuid(), partner_id: declan.id, status: 'booked', kind: bookKind, via: bookKind === 'sell' ? 'lead' : bookVia }, fields);
+      var r = m ? await sb.from('partner_meetups').update(fields).eq('id', id).select('id') : await sb.from('partner_meetups').insert(made);
       if (r.error) { $('err').textContent = 'Couldn’t save: ' + r.error.message; $('save').disabled = false; return; }
       await refreshPhones(); go('omeetups');
+      if (!m && isOwner()) askConfirm(made.seller_name, made.seller_contact, bookedText(made), bookedKey(made));
     };
   };
 
@@ -3449,7 +3502,7 @@
     sb: function () { return sb; }, session: function () { return session; }, profile: function () { return profile; }, settings: function () { return settings; },
     meetups: function () { return meetups; }, allMeetups: allMeetups, partners: function () { return partnersList; }, setPartners: function (l) { partnersList = l; save('partners', l); },
     avail: function () { return avail; }, availFor: availFor, inWins: inWins, dayKey: dayKey, hmText: hmText, inputMin: inputMin, partnerById: partnerById, viewingPartner: viewingPartner,
-    timesTable: timesTable, forOwnerMeetup: forOwnerMeetup, zonedToUtc: zonedToUtc, toZonedInput: toZonedInput, tzParts: tzParts, fmtWhen: fmtWhen, meetupSections: meetupSections, bindMeetupActions: bindMeetupActions, availOwnerCard: availOwnerCard,
+    timesTable: timesTable, forOwnerMeetup: forOwnerMeetup, zonedToUtc: zonedToUtc, toZonedInput: toZonedInput, meetTz: meetTz, typedTz: typedTz, tzHint: tzHint, askConfirm: askConfirm, tzParts: tzParts, fmtWhen: fmtWhen, meetupSections: meetupSections, bindMeetupActions: bindMeetupActions, availOwnerCard: availOwnerCard,
     refreshPhones: refreshPhones, renderPushCard: renderPushCard, typingNow: typingNow, current: function () { return current; }, renderBanner: renderBanner, versionText: function () { return versionText(VERSION); },
     logout: async function () { try { await sb.auth.signOut(); } catch (e) { /* offline */ } session = null; current = ''; clearCaches(); go('login'); }
   };

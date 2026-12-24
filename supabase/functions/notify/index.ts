@@ -52,7 +52,7 @@ Deno.serve(async (req: Request) => {
   type Person = { id: string; name: string; timezone: string; role: string; default_avail_enabled: boolean; default_avail_start_min: number | null; default_avail_end_min: number | null; default_avail_changed_at: string | null; default_avail_notified_at: string | null; avail_asked_on: string | null; avail_prompts_from: string | null; va_can_book: boolean };
   const who = (id: string) => (people ?? []).find((p: { id: string }) => p.id === id) as Person | undefined;
   // meetups at Ethan's temporary Sydney spot use Sydney time
-  const mtz = (m: { partner_id: string; location?: string | null }) => /westfield\s+burwood/i.test(m.location ?? '') ? 'Australia/Sydney' : (who(m.partner_id)?.timezone ?? 'Australia/Brisbane');
+  const mtz = (m: { partner_id: string; location?: string | null }) => /westfield\s+burwood|,\s*sydney\b/i.test(m.location ?? '') ? 'Australia/Sydney' : (who(m.partner_id)?.timezone ?? 'Australia/Brisbane');
   async function ownerIds() { const { data } = await db.from('partners').select('id').eq('role', 'owner'); return (data ?? []).map((o: { id: string }) => o.id); }
   async function sendOwners(payload: Record<string, string>) { let n = 0; for (const id of await ownerIds()) n += await send(id, payload); return n; }
   // the VA (Aston) gets the alerts for the partners he looks after
