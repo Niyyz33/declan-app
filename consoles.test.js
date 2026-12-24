@@ -8,7 +8,11 @@ const t = C.listingText('Switch OLED', { pads: 1, cables: true, dock: true, box:
 assert.ok(t.startsWith('Nintendo Switch OLED for sale.') && t.includes('the Joy-Cons, the dock, the charger and games: Mario Kart') && !/[—–]/.test(t));
 assert.ok(!C.listingText('PS5 Disc', { pads: 0, games: '' }).includes('Comes with'));
 const now = new Date('2026-12-23T01:00:00Z'), msg = C.confirmText({ model: 'PS5 Disc', seller_name: 'Sam Lee', location: 'Stockland', pickup_at: '2026-12-23T05:00:00Z' }, now);
-assert.ok(msg.startsWith('Hi Sam, just confirming I’m still good to pick up the PS5 Disc today at 3:00pm at Stockland.') && msg.endsWith('Cash for Phones Townsville') && !/Aston|Ethan|[—–]/.test(msg), msg);
+assert.ok(msg.startsWith('Hi Sam, just confirming I’m still good to pick up the PS5 Disc today at 3:00pm at Stockland.') && msg.endsWith('Cash for Phones Townsville') && !/Aston|Ethan|[—–]|reset/.test(msg), msg);
+assert.strictEqual(C.hereText('PS5 Disc', false, 'Sam Lee'), 'Hi Sam, I’m here for the PS5 Disc now.');
+assert.strictEqual(C.listingTitle('PS5 Disc', { pads: 2, games: 'FC 27' }), 'PS5 Disc with 2 controllers and games');
+assert.strictEqual(C.listingTitle('Switch OLED', { pads: 1, dock: true }), 'Nintendo Switch OLED with dock');
+assert.ok(!/pick ?up/i.test(C.listingText('PS5 Disc', { pads: 1 })));
 // $2,000 budget, a $600 PS5 bought, sold for $750, $655 paid back
 const sent = { id: 'a', kind: 'lent', cents: 200000, at: '2026-12-01' }, ps5 = { model: 'PS5 Disc', status: 'bought', paid_cents: 60000, commission_cents: 5500, bought_at: '2026-12-02' };
 let x = C.tally([ps5], [sent]); assert.deepStrictEqual([x.owed, x.cash, x.held, x.toCome], [200000, 140000, 60000, 5500]);
@@ -20,4 +24,5 @@ assert.deepStrictEqual([C.nextGoal(0), C.nextGoal(10000), C.nextGoal(95000), C.n
 assert.ok(C.reviewText('buy', 'Sam Lee', 'L').startsWith('Hi Sam,') && C.reviewText('sell', '', 'L').includes('L') && !/Ethan|Aston/.test(C.reviewText('buy', 'Sam', 'L')));
 const nowT = Date.parse('2026-12-23'), L = (o) => Object.assign({ city: 'Townsville', status: 'new', title: 'Xbox series s', model: 'Xbox Series S', found_at: '2026-12-22' }, o);
 assert.strictEqual(C.openListings([L({}), L({ city: 'Brisbane' }), L({ status: 'gone' }), L({ availability: 'sold' }), L({ title: 'PS4', model: 'PS4' }), L({ found_at: '2026-10-01' })], nowT).length, 1);
+assert.strictEqual(C.openListings([L({}), L({ city: 'Brisbane' })], nowT, true).length, 2);
 console.log('consoles tests passed');

@@ -2153,7 +2153,7 @@
     var logged = {}; allPhones().forEach(function (p) { if (p.meetup_id === m.id && p.meetup_item !== null && p.meetup_item !== undefined) logged[p.meetup_item] = true; });
     var canLog = !isStaff() && !isSale(m) && (m.status === 'booked' || (m.status === 'bought' && Date.now() - new Date(m.starts_at).getTime() < 3 * 86400000));
     return phonesOf(m).map(function (x, i) {
-      return '<div class="mphone" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><div style="overflow-wrap:anywhere"><b>' + (i + 1) + '. ' + esc(x.model) + '</b></div><div>Quote ' + quoteRange(x) + '</div>' +
+      return '<div class="mphone" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><div style="overflow-wrap:anywhere"><b>' + (i + 1) + '. ' + esc(x.model) + '</b></div><div>' + (isSale(m) ? 'Price ' : 'Pay ') + quoteRange(x) + '</div>' +
         (x.issues ? '<div class="muted" style="overflow-wrap:anywhere">' + esc(x.issues) + '</div>' : '') +
         (logged[i] ? '<div style="color:var(--green)">✓ Logged</div>' : canLog ? '<button class="small" style="margin-top:6px" data-mlog="' + m.id + '" data-mitem="' + i + '">Log phone ' + (i + 1) + '</button>' : '') + '</div>';
     }).join('');
@@ -2286,6 +2286,11 @@
   }
   document.addEventListener('click', function (ev) { var b = ev.target && ev.target.closest && ev.target.closest('[data-sd]'); if (b) openSellerSheet(b.getAttribute('data-sd')); });
 
+  // 24 Dec: what is being paid and what is wrong with it, big enough to read at a glance (Ethan and partners see the same)
+  function dealLines(m) {
+    var sale = isSale(m), many = phonesOf(m), price = m.quoted_max_cents ? (sale ? 'Selling for ' : 'Pay ') + quoteRange(m) + (many ? ' total' : '') : 'No price saved';
+    return '<div class="dealline">' + price + '</div>' + (many ? '' : m.issues ? '<div class="issueline"><b>' + (sale ? 'About:' : 'Issues:') + '</b> ' + esc(m.issues) + '</div>' : sale ? '' : '<div class="issueline muted">Issues: none noted</div>');
+  }
   function meetupCard(m) {
     var st = MEETUP_STATUS[m.status] || ['bought', m.status], owner = isStaff(), booked = m.status === 'booked', late = booked && !m.reschedule_requested_at && new Date(m.starts_at) < new Date(), many = phonesOf(m);
     if (isSale(m) && m.status === 'bought') st = ['received', '✓ Sold'];
@@ -2294,8 +2299,8 @@
     if (owner && booked) acts = '<div class="acts">' + (forOwnerMeetup(m) ? '<button class="small" data-mans="bought" data-id="' + m.id + '">' + (sale ? '✓ Sold' : '✓ Bought') + '</button><button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' : chaseButton(m) + (new Date(m.starts_at) < new Date() ? '<button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' : '') + (m.reschedule_requested_at ? '' : '<button class="secondary small" data-resched="' + m.id + '">' + (sale ? 'Buyer wants to reschedule' : 'Seller wants to reschedule') + '</button>')) + '<button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">' + (sale ? 'Cancel sale' : 'Cancel meetup') + '</button></div>';
     if (!owner && booked) acts = '<div class="acts">' + (sale ? '<button class="small" data-mans="bought" data-id="' + m.id + '">✓ Sold</button>' : many ? '' : '<button class="small" data-mlog="' + m.id + '">Log this phone</button>') + '<button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' + (reviewUrl() ? '<button class="secondary small" data-review="share">Review link</button>' : '') + '</div>' + (m.reschedule_requested_at ? '' : '<div class="acts" style="margin-top:8px"><button class="secondary small" data-resched="' + m.id + '">' + (sale ? 'Buyer wants to reschedule' : 'Seller wants to reschedule') + '</button></div>') + (sale ? '<div class="acts" style="margin-top:8px"><button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">Cancel sale</button></div>' : '');
     return '<div class="card phonecard" id="mu-' + m.id + '"><div class="top"><div><div class="name">' + fmtWhen(m.starts_at, m.partner_id) + '</div><div class="meta">' + (late ? '<span style="color:var(--amber)">Did this happen? </span>' : '') + (many ? many.length + ' phones' : esc(m.model)) + '</div></div><span class="pill ' + st[0] + '">' + st[1] + '</span></div>' +
-      '<div style="margin-top:8px">' + (sale ? '<span style="color:var(--green)">Selling · </span>' : m.via === 'marketplace' ? '<span style="color:var(--amber)">Marketplace · </span>' : '') + (forOwnerMeetup(m) ? '<span style="color:var(--amber)">' + (isOwner() ? 'Your meetup' : 'For Ethan') + ' · </span>' : '') + '<b>' + esc(m.seller_name) + '</b>' + (many ? '' : (sale ? ' · Selling for ' : ' · Quote ') + quoteRange(m)) + '</div>' +
-      (many ? meetupPhones(m) : m.issues ? '<div class="muted">' + esc(m.issues) + '</div>' : '') +
+      '<div style="margin-top:8px">' + (sale ? '<span style="color:var(--green)">Selling · </span>' : m.via === 'marketplace' ? '<span style="color:var(--amber)">Marketplace · </span>' : '') + (forOwnerMeetup(m) ? '<span style="color:var(--amber)">' + (isOwner() ? 'Your meetup' : 'For Ethan') + ' · </span>' : '') + '<b>' + esc(m.seller_name) + '</b></div>' +
+      dealLines(m) + (many ? meetupPhones(m) : '') +
       (m.seller_contact ? sellerButtons(m) : '') +
       (m.location ? '<div style="margin-top:6px"><a class="maplink" href="' + ((function () { var pp = partnerById(m.partner_id), mu = mapUrlFor(m, isStaff() ? pp : { meet_location: profile.meet, meet_map_url: profile.mapurl }); return mu || mapsLink(m.location); })()) + '">' + esc(m.location) + '</a></div>' : '') +
       (m.notes ? '<div class="muted" style="margin-top:4px">' + esc(m.notes) + '</div>' : '') +
@@ -2560,7 +2565,11 @@
     var h = Math.round(m / 60); if (h < 24) return h + ' hr ago';
     var d = Math.round(h / 24); return d + (d === 1 ? ' day ago' : ' days ago');
   }
-  var DH = { esc: esc, money: dealMoney, ago: dealAgo };
+  var DH = { esc: esc, money: dealMoney, ago: dealAgo, booked: function (d) {
+    var who = String(d.seller_name || '').trim().toLowerCase(); if (!who) return '';
+    var m = meetups.filter(function (x) { return x.status === 'booked' && !isSale(x) && String(x.seller_name || '').trim().toLowerCase() === who; }).sort(function (a, b) { return new Date(b.starts_at) - new Date(a.starts_at); })[0];
+    return m ? '<div class="muted">' + esc(fmtWhen(m.starts_at, m.partner_id)) + '</div>' + dealLines(m) : '';
+  } };
   // a listing nobody touched for 8 hours is probably sold (Ethan's own taps: sold ones were found sold 4 to 10 hours after the alert): it moves out of the lists so they only show what is still worth a message
   function dealStale(d) { return Date.now() - new Date(d.found_at).getTime() > 8 * 3600000; }
   // phones Ethan never buys (iCloud / Activation locked, or will not turn on) are kept in the database but never shown
@@ -2999,8 +3008,8 @@
       if (r.p.role === 'owner') return meetupCard(r.m);
       var m = r.m, st = MEETUP_STATUS[m.status] || ['bought', m.status], clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: r.tz, hour: 'numeric', minute: '2-digit' });
       return '<div class="card"' + (r.p.role === 'owner' ? ' data-gob="' + m.id + '" style="cursor:pointer"' : go1(r.p, 'omeetups')) + '><div class="row between"><b>' + esc(clock) + ' · ' + esc(r.p.role === 'owner' ? 'You' : r.first) + '</b><span class="pill ' + st[0] + ' fixed">' + st[1] + '</span></div>' +
-        '<div style="margin-top:4px;overflow-wrap:anywhere">' + esc(m.seller_name) + ' · ' + (phonesOf(m) ? phonesOf(m).length + ' phones' : esc(m.model)) + '</div>' +
-        (phonesOf(m) ? phonesOf(m).map(function (x) { return '<div class="muted" style="overflow-wrap:anywhere">' + esc(x.model) + ' · ' + quoteRange(x) + '</div>'; }).join('') : '') +
+        '<div style="margin-top:4px;overflow-wrap:anywhere">' + esc(m.seller_name) + ' · ' + (phonesOf(m) ? phonesOf(m).length + ' phones' : esc(m.model)) + '</div>' + dealLines(m) +
+        (phonesOf(m) ? phonesOf(m).map(function (x) { return '<div class="muted" style="overflow-wrap:anywhere">' + esc(x.model) + ' · ' + quoteRange(x) + (x.issues ? ' · ' + esc(x.issues) : '') + '</div>'; }).join('') : '') +
         (m.status === 'booked' ? '<div class="muted" style="margin-top:4px">' + (m.morning_sent_at ? 'Morning message sent ✓' : 'Morning message not sent') + (m.hour_sent_at ? ' · 1-hour sent ✓' : '') + '</div>' : '') + '</div>';
     };
     // items Ethan has ticked off stay hidden for 3 days (they come back only if the wording changes, e.g. a different amount owed)
@@ -3009,8 +3018,8 @@
     shell('<h1>Today</h1><div id="pushcard"></div>' +
       dealsCard() + (window.CONSOLES ? window.CONSOLES.card() : '') + buyersCardHtml() + '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="secondary" id="tmsgs">Seller messages</button><button class="secondary" id="toutreach">Partner outreach</button></div>' +
       '<h2>Needs you' + (todoShown.length ? ' (' + todoShown.length + ')' : '') + '</h2>' + (todoShown.length ? todoShown.map(function (t, i) { return '<div class="card tap needs"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span><button type="button" class="needs-x fixed" data-dismiss="' + i + '" aria-label="Done, hide this">✓</button></div></div>'; }).join('') : '<div class="empty">All clear. Nothing waiting on you.</div>') +
-      '<h2>Meetups today</h2>' + (d.today.length ? d.today.map(meetRow).join('') : '<div class="empty">None today.</div>') +
-      '<h2>Tomorrow</h2>' + (d.tomorrow.length ? d.tomorrow.map(meetRow).join('') : '<div class="empty">None booked yet.</div>') +
+      '<h2>Meetups today</h2>' + (d.today.map(meetRow).join('') + (window.CONSOLES ? window.CONSOLES.dayCards(0) : '') || '<div class="empty">None today.</div>') +
+      '<h2>Tomorrow</h2>' + (d.tomorrow.map(meetRow).join('') + (window.CONSOLES ? window.CONSOLES.dayCards(1) : '') || '<div class="empty">None booked yet.</div>') +
       '<div class="gap"></div><button id="tbook">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tship">Parcels from partners</button><div class="gap"></div><button class="secondary" id="task">AI helper and partner questions</button>');
     bindMeetupActions();
     all('[data-dismiss]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var t = todoShown[+b.getAttribute('data-dismiss')]; if (!t) return; var dd = load('needsDismissed', {}); dd[t.text] = Date.now() + 3 * 86400000; save('needsDismissed', dd); var card = b.closest('.card'); if (card) { card.classList.add('leaving'); setTimeout(function () { go('otoday', undefined, true); }, 220); } else go('otoday', undefined, true); toast('Hidden for 3 days'); }; });

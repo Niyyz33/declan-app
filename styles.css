@@ -441,3 +441,7 @@ summary:active { opacity: .6; }
 .skel.s2 { height:44px; width:70%; }
 @keyframes skelmove { to { transform:translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .skel::after { animation:none; } }
+
+/* 24 Dec: price and issues on every meetup */
+.dealline { margin-top:8px; font-size:19px; font-weight:800; line-height:1.25; overflow-wrap:anywhere; }
+.issueline { margin-top:2px; font-size:14px; overflow-wrap:anywhere; }
