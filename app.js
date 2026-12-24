@@ -474,18 +474,9 @@
   // Ethan's temporary Sydney meeting spot (25-29 Dec 2026). Times for meetups there are Sydney time (1 hour ahead of Brisbane).
   var TEMP_SPOT = 'Westfield Burwood, Sydney', TEMP_SPOT_UNTIL = '2026-12-29'; // usual spot is hidden until this date, Burwood is offered up to it
   function meetTz(loc, tz) { return /westfield\s+burwood|,\s*sydney\b/i.test(loc || '') ? 'Australia/Sydney' : tz; }
-  // a Sydney time is typed in whatever time the phone is on (Brisbane before he flies, Sydney once he lands) and converted
-  function deviceTz() { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Australia/Brisbane'; }
-  function typedTz(loc, tz) { return meetTz(loc, '') ? deviceTz() : tz; }
-  function cityOfTz(tz) { return /\/(Sydney|Melbourne|Canberra)$/.test(tz) ? 'Sydney' : /\/Brisbane$/.test(tz) ? 'Brisbane' : 'your phone’s'; }
-  function tzHint(value, loc) {
-    if (!meetTz(loc, '')) return '';
-    var at = value ? zonedToUtc(value, deviceTz()) : null;
-    if (!at) return 'Type it in your phone’s time. It converts to Sydney time.';
-    var there = toZonedInput(at.toISOString(), 'Australia/Sydney');
-    if (there === value) return 'That’s Sydney time.';
-    return 'That’s ' + at.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Sydney' }) + (there.slice(0, 10) !== value.slice(0, 10) ? ' the next day' : '') + ' in Sydney. Cards and texts show Sydney time.';
-  }
+  // 24 Dec (Ethan): the time is typed in the time of the place they meet, whatever the phone is set to. Sydney spots = Sydney time, everyone else = their own city's time.
+  function typedTz(loc, tz) { return meetTz(loc, tz); }
+  function tzHint(value, loc) { return meetTz(loc, '') ? 'Type the Sydney time. It’s saved exactly as you type it.' : ''; }
   // the "you're booked in" text for a seller or buyer
   function bookedText(m) {
     var pt = partnerById(m.partner_id), mine = !!(pt && pt.role === 'owner'), tz = meetTz(m.location, (pt && pt.timezone) || 'Australia/Brisbane');
@@ -3262,9 +3253,8 @@
   }
   function stockLabel(it) { return String(it.phone_model || '') + (it.storage_gb ? ' ' + storageText(it.storage_gb) : '') + (it.colour ? ' ' + String(it.colour).trim() : '') + (it.battery_health_percent ? ' · ' + it.battery_health_percent + '%' : '') + (it.issues ? ' · ' + it.issues : '') + ' · paid $' + Math.round((it.purchase_cost_cents || 0) / 100); }
   function whenLabel(p) {
-    var tz = p && p.timezone || 'Australia/Brisbane';
     var city = p && (p.role === 'owner' ? 'Brisbane' : p.city_name);
-    return 'Date and time' + (city && tz !== deviceTz() ? ' (' + city + ' time)' : '');
+    return 'Date and time' + (city ? ' (' + city + ' time)' : '');
   }
   VIEWS.obook = function (id) {
     var m = id ? meetups.filter(function (x) { return x.id === id; })[0] : null;
@@ -3362,7 +3352,7 @@
     function spotTz() { return !$('slp').hidden && $('slp').value === 'syd' ? 'x, Sydney' : spot(); }
     function timeLabel() {
       var loc = spotTz(), syd = !!meetTz(loc, '');
-      $('swlabel').textContent = syd ? 'Date and time (' + cityOfTz(deviceTz()) + ' time)' : whenLabel(spotPerson());
+      $('swlabel').textContent = syd ? 'Date and time (Sydney time)' : whenLabel(spotPerson());
       $('tzh').textContent = tzHint($('sw').value, loc);
     }
     function spotUi() {
