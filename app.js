@@ -2128,6 +2128,44 @@
     var times = opts.length ? (m.pickup ? ' We can come to you ' : own ? ' I can do ' : ' We can do ') + opts.map(function (o) { return o.label + ' between ' + o.text; }).join(', or ') + (place ? ' at ' + place : '') + '. Which suits you best?' : ' What day and time suits you' + (place ? ' to meet at ' + place : '') + '?';
     return why === 'noshow' ? 'Hey ' + first + ', it’s ' + brand + '. Looks like we missed each other, no stress! ' + (isSale(m) ? 'The ' + phoneWord + ' is still available.' : (own ? 'I’m still keen to buy your ' : 'We’re still keen to buy your ') + phoneWord + '.') + times : 'Hey ' + first + ', no worries at all, it’s ' + brand + '.' + times;
   }
+  // TEMPORARY, Ethan's Sydney trip (Burwood meetups before TEMP_SPOT_UNTIL): people are booked back to back, so his texts say he may be with someone else, exactly where to wait and what he is wearing.
+  // The spot and shirt are typed on My meetups and kept on this phone. Delete this block, busyCard and bindBusy after the trip.
+  function busyDay(m) { return !isSale(m) && forOwnerMeetup(m) && /westfield\s+burwood/i.test(m.location || '') && new Date(m.starts_at) < new Date(TEMP_SPOT_UNTIL + 'T00:00:00+11:00'); }
+  function busyInfo() {
+    var b = load('busyday', {}) || {}, spot = String(b.spot || '').trim().replace(/^(just\s+)?outside\s+(of\s+)?/i, '').replace(/[.\s]+$/, ''), wear = String(b.wear || '').trim().replace(/[.\s]+$/, '').replace(/^(a|an)\s+/i, '');
+    if (wear && !/shirt|tee|hoodie|jumper|jacket|polo|singlet|top\b/i.test(wear)) wear += ' shirt';
+    if (wear) wear = (/^[aeiou]/i.test(wear) ? 'an ' : 'a ') + wear.charAt(0).toLowerCase() + wear.slice(1);
+    return { spot: spot, wear: wear };
+  }
+  function busyTexts(m, first, me, clock, day, place, pin, bring, resetLine) {
+    var b = busyInfo(), many = phonesOf(m), wearing = b.wear ? ' I’ll be in ' + b.wear + '.' : '';
+    return {
+      morning: 'Hey ' + first + '! It’s ' + me + ' from Cash for Phones. Just confirming your meetup ' + day + ' at ' + clock + ' at ' + place + '.' + pin + (b.spot ? ' We’ll meet just outside ' + b.spot + '.' : ' We’ll meet just outside, I’ll send you the exact spot before then.') + ' Bring ' + bring + ' and I’ll pay cash on the spot after a quick check.' + resetLine + ' I’ve got a few meetups back to back, so I might be with someone else and slow to reply. Reply YES to confirm, or message me if the time needs to change.',
+      hour: 'Hey ' + first + ', it’s ' + me + '. See you at ' + clock + ' at ' + place + (b.spot ? ', just outside ' + b.spot + '.' : '. I’ll send you the exact spot shortly.') + wearing + ' I’ve got meetups back to back, so I may be with another person and won’t be able to reply straight away. ' + (b.spot ? 'When you get here just wait at that spot and I’ll come to you as soon as I’m free.' : 'I’ll be with you as soon as I’m free.') + ' Please have the phone' + (many ? 's' : '') + ' charged and factory reset.',
+      arrive: 'Hey ' + first + ', it’s ' + me + '. I’m here at ' + place + (b.spot ? ', just outside ' + b.spot : '') + '.' + (b.wear ? ' I’m in ' + b.wear + '.' : '') + ' If I’m with someone when you get here, just wait close by and I’ll come to you next.'
+    };
+  }
+  function busyCard() {
+    if (!ownerMeetups().some(function (m) { return m.status === 'booked' && busyDay(m) && new Date(m.starts_at).getTime() > Date.now() - 3600000; })) return '';
+    var b = load('busyday', {}) || {};
+    return '<div class="gap"></div><div class="card"><b>Burwood meetup details</b><div class="muted" style="margin-top:4px">These go into your morning, 1-hour and arrived messages.</div>' +
+      '<label>Where, just outside…</label><input id="bzspot" autocomplete="off" maxlength="90" placeholder="e.g. the main entrance" value="' + esc(b.spot || '') + '">' +
+      '<label>Shirt colour</label><input id="bzwear" autocomplete="off" maxlength="40" placeholder="e.g. black" value="' + esc(b.wear || '') + '"><div class="hint" id="bzhint"></div></div>';
+  }
+  function bindBusy() {
+    if (!$('bzspot')) return;
+    var hint = function () { var b = busyInfo(), miss = [b.spot ? '' : 'the spot', b.wear ? '' : 'your shirt'].filter(Boolean); $('bzhint').textContent = miss.length ? 'Still needs ' + miss.join(' and ') + ' before you send the 1-hour messages.' : 'Saved ✓ Your messages have both.'; };
+    var typed = function () {
+      save('busyday', { spot: $('bzspot').value, wear: $('bzwear').value }); hint();
+      // the buttons already on screen pick up the new wording straight away
+      ownerMeetups().forEach(function (m) {
+        var card = $('mu-' + m.id); if (!card || m.status !== 'booked' || !busyDay(m)) return;
+        var box = document.createElement('div'); box.innerHTML = sellerButtons(m);
+        ['[data-msent="morning"]', '[data-msent="hour"]', '[data-arrive]'].forEach(function (q) { var a = card.querySelector(q), f = box.querySelector(q); if (a && f) a.setAttribute('href', f.getAttribute('href')); });
+      });
+    };
+    $('bzspot').oninput = typed; $('bzwear').oninput = typed; hint();
+  }
   // Drafted texts for the seller: one to confirm the time (the app alerts Declan an hour before) and one for when he arrives
   function sellerButtons(m) {
     var staff = isStaff(), pt = staff ? partnerById(m.partner_id) : null;
@@ -2160,6 +2198,10 @@
       hourTxt = 'Hey ' + first + ', it’s ' + me + ' from Marketplace. See you in about an hour, ' + clock + spot + '. Message me if anything changes.';
       arriveTxt = 'Hey ' + first + ', it’s ' + me + ' from Marketplace. I’ve just arrived' + spot + '.';
     }
+    if (busyDay(m)) {
+      var bt = busyTexts(m, first, me, clock, day, place, pin, phonesOf(m) ? (phonesOf(m).length === 2 ? 'both phones' : 'all ' + phonesOf(m).length + ' phones') + ' (' + phonesOf(m).map(function (x) { return x.model; }).join(', ') + ')' : 'your ' + phoneWord, resetLine);
+      morningTxt = bt.morning; hourTxt = bt.hour; arriveTxt = bt.arrive;
+    }
     // meetups a day or more away also get a "you're booked in" text to send straight after booking
     var ahead = d.toLocaleDateString('en-CA', { timeZone: tz }) > new Date().toLocaleDateString('en-CA', { timeZone: tz }), bookedBtn = '';
     if (ahead) {
@@ -2169,7 +2211,7 @@
     var sentAt = function (iso) { return iso ? ' ✓' : ''; };
     var msgBtn = function (kind, txt, label, at) { return '<a class="btnlink ' + (at ? '' : 'green') + '" data-msent="' + kind + '" data-mid="' + m.id + '" href="' + smsTo(tel, txt) + '">' + label + sentAt(at) + '</a>'; };
     return (m.reschedule_requested_at ? '' : bookedBtn + '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + msgBtn('morning', morningTxt, 'Morning message', m.morning_sent_at) + msgBtn('hour', hourTxt, '⏰ 1-hour message', m.hour_sent_at) + '</div>') +
-      '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="' + smsTo(tel, arriveTxt) + '">I’ve arrived</a><a class="btnlink" href="tel:' + tel + '">Call</a></div>' + phoneLine;
+      '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" data-arrive="1" href="' + smsTo(tel, arriveTxt) + '">I’ve arrived</a><a class="btnlink" href="tel:' + tel + '">Call</a></div>' + phoneLine;
   }
   // tapping a drafted-message button records that it was sent (so the card shows a tick and Ethan can see who is being reminded)
   document.addEventListener('click', function (e) {
@@ -3098,11 +3140,11 @@
     return meetups.map(function (m) { return patches[m.id] ? Object.assign({}, m, patches[m.id], { _pending: true }) : m; }).filter(forOwnerMeetup).sort(function (a, b) { return new Date(a.starts_at) - new Date(b.starts_at); });
   }
   VIEWS.omine = function () {
-    shell('<h1>My meetups</h1><div id="pushcard"></div><button id="book">＋ Book a meetup</button>' + meetupSections({ list: ownerMeetups(), mine: true }) + '<div class="gap"></div><button class="secondary" id="toship">Parcels from partners</button>');
+    shell('<h1>My meetups</h1><div id="pushcard"></div><button id="book">＋ Book a meetup</button>' + busyCard() + meetupSections({ list: ownerMeetups(), mine: true }) + '<div class="gap"></div><button class="secondary" id="toship">Parcels from partners</button>');
     $('book').onclick = function () { window.__bookFor = 'me'; go('obook'); };
     $('toship').onclick = function () { go('oship'); };
     renderPushCard();
-    bindMeetupActions();
+    bindMeetupActions(); bindBusy();
   };
   VIEWS.omeetups = function () {
     shell('<h1>' + pn() + '’s meetups</h1><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tstmt">What I owe ' + esc(pn().split(' ')[0]) + '</button>' + meetupSections() + sellerPanel() +
