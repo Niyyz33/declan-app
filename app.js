@@ -1446,7 +1446,7 @@
     if (inp.battery != null && inp.battery >= 80) lines.push('Battery health is at ' + inp.battery + '%.');
     if (inp.noCracks) lines.push('No cracks or major damage.');
     if (inp.accessories.length) lines.push('Comes with ' + fbNaturalJoin(inp.accessories) + '.');
-    lines.push('', 'Has been factory reset and ready for the next user.', 'Happy for you to check everything out for yourself before you buy 👌', '', 'Feel free to message with any questions.');
+    lines.push('', 'Has been factory reset and ready for the next user.', 'Happy for you to check everything out for yourself before you buy 👌', '', 'We’ll take your old phone as a trade-in too.', 'Feel free to message with any questions.');
     if (inp.pickup) lines.push('Pickup ' + inp.pickup + '.');
     return { title: title, description: lines.join('\n') };
   }

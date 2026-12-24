@@ -46,10 +46,18 @@
     if (isConsole(d)) return d.kind === 'deal' && ask >= 60;
     // 16 Dec (Ethan): a 'near' listing a little over max buy (5%, at least $20) buzzes too, so he can offer lower
     var room = d.kind === 'near' ? Math.max(20, mx * 0.05) : 0;
-    return ask >= 100 && ask >= mx * 0.5 && ask <= mx + room; // under half of max buy is almost always a scam (e.g. a $250 16 Pro Max)
+    return ask >= Math.min(100, Math.max(40, mx * 0.5)) && ask >= mx * 0.5 && ask <= mx + room;   // an $80 iPhone 11 max buy still buzzes // under half of max buy is almost always a scam (e.g. a $250 16 Pro Max)
   }
   // every broken phone buzzes, except locked ones (cannot be resold) and junk under $40; mint phones under their max buy buzz as well
+  // 24 Dec 2026 (Ethan: "for Townsville phones ... notify me for all phones"): every Townsville iPhone buzzes, whatever it
+  // asks and whatever the margin. Still quiet: 'check' (likely scam, new account, unknown suburb), locked, won't turn on, under $40.
+  function isTownsvillePhone(d) {
+    if (!isTownsville(d) || isConsole(d) || ['deal', 'near', 'damaged', 'review'].indexOf(d.kind) < 0 || isLocked(d) || isDead(d)) return false;
+    var ask = d.asking != null ? Number(d.asking) : null;
+    return !(ask != null && isFinite(ask) && ask < 40);
+  }
   function isBuzz(d) {
+    if (isTownsvillePhone(d)) return true;
     if (isMint(d)) return true;
     if (!isBroken(d) || isLocked(d) || isDead(d)) return false;
     var ask = d.asking != null ? Number(d.asking) : null; if (ask != null && isFinite(ask) && ask < 40) return false;

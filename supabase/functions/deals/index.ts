@@ -63,6 +63,8 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
     if (DealsRule.isBroken(row) && val != null && offer != null) { const left = val - offer - (DealsRule.isTownsville(row) ? DealsRule.pickupFee(row) : 0); bits.push(`you make ~${money(left)}`); }
     if (row.suburb) bits.push(row.drive_km != null ? `${String(row.suburb).replace(/^~/, '')} ${Math.round(row.drive_km)} km, ${row.drive_min} min` : String(row.suburb));
     if (DealsRule.isMint(row)) bits.push(`${DealsRule.isConsole(row) ? 'console, walk away' : 'mint, max buy'} ${money(row.max_buy)}`);
+    // Townsville buzzes for every phone (24 Dec): say plainly when the ask is over the max buy, so it isn't read as a bargain
+    else if (!DealsRule.isBroken(row) && row.max_buy != null && row.asking != null && Number(row.asking) > Number(row.max_buy)) bits.push(`over your max buy ${money(row.max_buy)}`);
     if (faults.length) bits.push(faults.slice(0, 3).join(', '));
     // when the listing went up and when this buzz left the server, so a late buzz on the phone can be told apart from a late listing
     bits.push((row.listed_text ? String(row.listed_text).replace(/^Listed /i, 'listed ') + ' · ' : '') + 'sent ' + new Date().toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit', hour12: true }).replace(' ', ''));
@@ -71,8 +73,8 @@ async function buzz(db: any, row: any, event: 'new' | 'drop' | 'back', prevAskin
     try { const { count } = await db.from('deals').select('listing_id', { count: 'exact', head: true }).eq('status', 'new').is('opened_at', null).is('availability', null).not('buzzed_at', 'is', null).gte('buzzed_at', new Date(Date.now() - 86400000).toISOString()); badge = (count ?? 0) + 1; } catch { badge = 1; }
     const tag = 'deal-' + id + (event === 'drop' ? '-drop' : event === 'back' ? '-back' : '');
     const mk = (url: string) => JSON.stringify({
-      title: `${event === 'back' ? '🔄' : DealsRule.isMint(row) ? (DealsRule.isConsole(row) ? '🎮' : '💎') : '🔧'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
-      body: bits.filter(Boolean).join(' · ') || (DealsRule.isMint(row) ? (DealsRule.isConsole(row) ? 'Console' : 'Mint phone') : 'Broken phone'),
+      title: `${event === 'back' ? '🔄' : DealsRule.isMint(row) ? (DealsRule.isConsole(row) ? '🎮' : '💎') : DealsRule.isBroken(row) ? '🔧' : '📱'} ${(row.city ?? '').toUpperCase()} · ${name}${row.asking != null ? ' · ' + money(row.asking) : ''}`.replace('  ', ' '),
+      body: bits.filter(Boolean).join(' · ') || (DealsRule.isMint(row) ? (DealsRule.isConsole(row) ? 'Console' : 'Mint phone') : DealsRule.isBroken(row) ? 'Broken phone' : 'Phone'),
       url, tag, badge,
     });
     const hqUrl = './hq.html?go=deals&l=' + encodeURIComponent(id), dealsUrl = './deals.html?l=' + encodeURIComponent(id);

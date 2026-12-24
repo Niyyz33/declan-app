@@ -31,7 +31,15 @@ assert.strictEqual(R.isBuzz(Object.assign({}, base, { faults: ['Cracked back', '
 assert.strictEqual(R.isBroken(Object.assign({}, base, { faults: ["Won't turn on"] })), true, 'still listed, just silent');
 var tv = { kind: 'damaged', city: 'Townsville', model: 'iPhone 14', asking: 400, eric_price: 300, suggested_offer: 190, faults: ['Cracked back'] };
 assert.strictEqual(R.isBuzz(tv), true, 'Townsville: 300 - 190 - 50 fee = 60 left, still worth it');
-assert.strictEqual(R.isBuzz(Object.assign({}, tv, { suggested_offer: 230 })), false, 'Townsville: 300 - 230 - 50 = 20 left, not worth it after the fee');
+assert.strictEqual(R.isBuzz(Object.assign({}, tv, { suggested_offer: 230 })), true, 'Townsville: every phone buzzes, whatever the margin (24 Dec)');
+var tvNear = { kind: 'near', city: 'Townsville', model: 'iPhone 13', asking: 2000, max_buy: 230, faults: [] };
+assert.strictEqual(R.isBuzz(tvNear), true, 'Townsville: a phone far over max buy still buzzes');
+assert.strictEqual(R.isBuzz(Object.assign({}, tvNear, { city: 'Brisbane' })), false, 'Brisbane unchanged');
+assert.strictEqual(R.isBuzz(Object.assign({}, tvNear, { kind: 'check' })), false, 'likely scams stay quiet');
+assert.strictEqual(R.isBuzz(Object.assign({}, tvNear, { faults: ['iCloud locked'] })), false, 'locked stays quiet');
+assert.strictEqual(R.isBuzz(Object.assign({}, tvNear, { faults: ["Won't turn on"] })), false, 'dead stays quiet');
+assert.strictEqual(R.isBuzz(Object.assign({}, tvNear, { asking: 1 })), false, 'under $40 stays quiet');
+assert.strictEqual(R.isBuzz({ kind: 'deal', city: 'Brisbane', model: 'iPhone 11', asking: 70, max_buy: 80, faults: [] }), true, 'an $80 iPhone 11 max buy buzzes');
 assert.strictEqual(R.isBuzz(Object.assign({}, tv, { suggested_offer: 205, drive_min: 10 })), true, 'a short drive means a 40 dollar fee: 300 - 205 - 40 = 55 left');
 
 // ---- battery wordings from real listings (13 Dec 2026): same table as the scraper's parser tests ----
