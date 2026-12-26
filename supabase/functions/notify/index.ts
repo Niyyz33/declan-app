@@ -190,7 +190,8 @@ Deno.serve(async (req: Request) => {
   }
   // 2f. the partner tapped "No show": tell Ethan (and the VA) straight away so the reschedule text can go out while the seller is still keen
   let sentNoShow = 0;
-  const { data: nos } = await db.from('partner_meetups').select('*').eq('status', 'no_show').gte('updated_at', new Date(now - 20 * 60000).toISOString()).gt('starts_at', new Date(now - 86400000).toISOString());
+  // partners often mark it a day or two late, so look back two weeks (dedupe stops repeats)
+  const { data: nos } = await db.from('partner_meetups').select('*').eq('status', 'no_show').gte('updated_at', new Date(now - 60 * 60000).toISOString()).gt('starts_at', new Date(now - 14 * 86400000).toISOString());
   for (const m of nos ?? []) {
     if (forOwner(m.partner_id)) continue;
     const w = who(m.partner_id), tz = mtz(m), first = (w?.name ?? 'Partner').split(' ')[0], clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
