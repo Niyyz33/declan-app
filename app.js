@@ -2122,8 +2122,14 @@
   // TEMPORARY, Ethan's Sydney trip (Burwood meetups before TEMP_SPOT_UNTIL): people are booked back to back, so his texts say he may be with someone else, exactly where to wait and what he is wearing.
   // The spot and shirt are typed on My meetups and kept on this phone. Delete this block, busyCard and bindBusy after the trip.
   function busyDay(m) { return !isSale(m) && forOwnerMeetup(m) && /westfield\s+burwood/i.test(m.location || '') && new Date(m.starts_at) < new Date(TEMP_SPOT_UNTIL + 'T00:00:00+11:00'); }
+  // The spot and shirt Ethan picked on 26 Dec go in once; whatever he types on the card afterwards wins
+  function busyLoad() {
+    var b = load('busyday', {}) || {};
+    if (!b.set) { b = { spot: 'Starbucks at the main Burwood Road entrance', wear: b.wear || 'black', set: 1 }; save('busyday', b); }
+    return b;
+  }
   function busyInfo() {
-    var b = load('busyday', {}) || {}, spot = String(b.spot || '').trim().replace(/^(just\s+)?outside\s+(of\s+)?/i, '').replace(/[.\s]+$/, ''), wear = String(b.wear || '').trim().replace(/[.\s]+$/, '').replace(/^(a|an)\s+/i, '');
+    var b = busyLoad(), spot = String(b.spot || '').trim().replace(/^(just\s+)?outside\s+(of\s+)?/i, '').replace(/[.\s]+$/, ''), wear = String(b.wear || '').trim().replace(/[.\s]+$/, '').replace(/^(a|an)\s+/i, '');
     if (wear && !/shirt|tee|hoodie|jumper|jacket|polo|singlet|top\b/i.test(wear)) wear += ' shirt';
     if (wear) wear = (/^[aeiou]/i.test(wear) ? 'an ' : 'a ') + wear.charAt(0).toLowerCase() + wear.slice(1);
     return { spot: spot, wear: wear };
@@ -2138,7 +2144,7 @@
   }
   function busyCard() {
     if (!ownerMeetups().some(function (m) { return m.status === 'booked' && busyDay(m) && new Date(m.starts_at).getTime() > Date.now() - 3600000; })) return '';
-    var b = load('busyday', {}) || {};
+    var b = busyLoad();
     return '<div class="gap"></div><div class="card"><b>Burwood meetup details</b><div class="muted" style="margin-top:4px">These go into your morning, 1-hour and arrived messages.</div>' +
       '<label>Where, just outside…</label><input id="bzspot" autocomplete="off" maxlength="90" placeholder="e.g. the main entrance" value="' + esc(b.spot || '') + '">' +
       '<label>Shirt colour</label><input id="bzwear" autocomplete="off" maxlength="40" placeholder="e.g. black" value="' + esc(b.wear || '') + '"><div class="hint" id="bzhint"></div></div>';
@@ -2147,7 +2153,7 @@
     if (!$('bzspot')) return;
     var hint = function () { var b = busyInfo(), miss = [b.spot ? '' : 'the spot', b.wear ? '' : 'your shirt'].filter(Boolean); $('bzhint').textContent = miss.length ? 'Still needs ' + miss.join(' and ') + ' before you send the 1-hour messages.' : 'Saved ✓ Your messages have both.'; };
     var typed = function () {
-      save('busyday', { spot: $('bzspot').value, wear: $('bzwear').value }); hint();
+      save('busyday', { spot: $('bzspot').value, wear: $('bzwear').value, set: 1 }); hint();
       // the buttons already on screen pick up the new wording straight away
       ownerMeetups().forEach(function (m) {
         var card = $('mu-' + m.id); if (!card || m.status !== 'booked' || !busyDay(m)) return;
