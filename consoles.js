@@ -73,6 +73,8 @@
     if (x.dock && model !== 'Switch Lite') inc.push('the dock');
     if (x.cables) inc.push(isSwitch(model) ? 'the charger' : 'all cables');
     if (x.box) inc.push('the original box');
+    var extra = String(x.extra || '').trim().replace(/[.,\s]+$/, '');
+    if (extra) inc.push(extra);
     var games = String(x.games || '').trim();
     if (games) inc.push('games: ' + games);
     var list = inc.length > 1 ? inc.slice(0, -1).join(', ') + ' and ' + inc[inc.length - 1] : inc[0];
@@ -277,7 +279,8 @@
   function when(iso, loc) { return iso ? new Date(iso).toLocaleString('en-AU', { timeZone: A.meetTz(loc, 'Australia/Brisbane'), weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Time to be confirmed'; }
   function copyBtn(text, label) { COPY.push(text); return '<button type="button" class="small secondary" data-ccopy="' + (COPY.length - 1) + '">' + esc(label) + '</button>'; }
   function checks(m) {
-    var out = ['Ask about stick drift.', 'Anything seem off? Ask to see it turned on.', isSelf(partner()) ? 'Don’t pay more than the price you booked.' : 'Never pay more than the number in the app.'];
+    var out = ['Ask about stick drift.', 'Seller seem sketchy? Do the full check: turn it on, disc in and out, sticks, buttons, ports.', isSelf(partner()) ? 'Don’t pay more than the price you booked.' : 'Never pay more than the number in the app.'];
+    if (!isSelf(partner())) out.push('Ask if they’ve got any old phones they want to sell.');
     return '<div class="tip"><b>Before you pay</b><ul style="margin:6px 0 0;padding-left:18px">' + out.map(function (c) { return '<li style="margin-bottom:4px">' + esc(c) + '</li>'; }).join('') + '</ul></div>';
   }
   function amountBox(id, kind, label, value) {
@@ -335,6 +338,7 @@
       '<div style="margin-top:6px">List it around <b>' + money(ask) + '</b></div><div class="muted">' + (isSelf(partner()) ? 'Profit at that price ' + money(ask - r.paid_cents) : 'Ethan’s commission ' + money(r.commission_cents) + ', owed once it sells') + '</div>' +
       '<label>What comes with it?</label><div class="chips">' + chip(r.id, 'pads', 1, sw ? 'Joy-Cons' : '1 controller', o.pads === 1) + chip(r.id, 'pads', 2, sw ? 'Extra controller' : '2 controllers', o.pads === 2) +
       chip(r.id, 'cables', 1, sw ? 'Charger' : 'Cables', o.cables) + (sw && r.model !== 'Switch Lite' ? chip(r.id, 'dock', 1, 'Dock', o.dock) : '') + chip(r.id, 'box', 1, 'Box', o.box) + '</div>' +
+      '<label>Anything else with it? (optional)</label><input data-cextra="' + r.id + '" autocomplete="off" value="' + esc(o.extra || '') + '" placeholder="e.g. a headset, charging dock">' +
       '<label>Games (optional)</label><input data-cgames="' + r.id + '" autocomplete="off" value="' + esc(o.games) + '" placeholder="e.g. Mario Kart, Zelda">' +
       (sw ? '<div class="hint">Put 2 games at most with it. Sell any others on their own, about $40 to $50 each with the case.</div>' : '') +
       '<details class="how" style="margin-top:12px"><summary><b>Photos to take</b></summary>' + photoGuide(r.model) + '</details>' +
@@ -417,10 +421,10 @@
     });
   };
   // How to: the training, always in his pocket
-  var STEPS = [['bank', 'Open a bank account just for Ethan’s money'], ['home', 'Add this app to your Home Screen'], ['alerts', 'Turn on alerts'], ['groups', 'Join Townsville buy and sell groups: at least 15, as many as you can'], ['review', 'Learn the review question and ask it every time']];
+  var STEPS = [['bank', 'Open a bank account just for Ethan’s money'], ['home', 'Add this app to your Home Screen'], ['alerts', 'Turn on alerts'], ['groups', 'Join Townsville buy and sell groups: at least 15, as many as you can'], ['review', 'Learn the review question and ask it after every sale']];
   var HOW = [
     ['Picking one up', ['Send the confirmation message 1 hour before. No number? Ethan confirms for you.', 'You’ll nearly always go to their address. Press I’m here when you arrive: it tells Ethan and writes the text to the seller.', 'If they change the address last minute to somewhere odd, don’t go. Message Ethan.', 'Ask about stick drift. Seller seems sketchy? Do the full check before you pay.', 'Ask if they’ve got any old phones they want to sell.', 'Never pay more than the number in the app.', 'Press Bought it and type what you paid.']],
-    ['Selling it', ['Sell it as fast as you can. Factory reset it, then list it the same day.', 'Only clean it if it needs it.', 'Use the price in the app. Not sure? Ask Ethan.', 'Take the photos in the order under Taking the photos.', 'Copy the title and the description with the buttons.', 'Buyer offers an iPhone as a trade-in? Sell tab, bottom of the screen.', 'Reply as quick as you can.', 'Don’t hold it for anyone. “No worries, happy to do that day. But if someone else comes first, it goes to them.”', 'Transfer: see it in your own bank app before they leave. Cash: count it. A screenshot or email is not money.', 'Never post it to anyone.', 'Press Sold it the same day.']],
+    ['Selling it', ['Sell it as fast as you can. Factory reset it, then list it the same day.', 'Only clean it if it needs it.', 'Use the price in the app. Not sure? Ask Ethan.', 'Take the photos in the order under Taking the photos.', 'Copy the title and the description with the buttons.', 'Buyer offers an iPhone as a trade-in? Sell tab, bottom of the screen.', 'Reply as quick as you can.', 'Ask every buyer if they’ve got any old phones to sell.', 'Don’t hold it for anyone. “No worries, happy to do that day. But if someone else comes first, it goes to them.”', 'Transfer: see it in your own bank app before they leave. Cash: count it. A screenshot or email is not money.', 'Never post it to anyone.', 'Press Sold it the same day.']],
     ['Facebook groups', ['Search Townsville buy swap sell. The best ones come up first.', 'Join the ones with the most people: at least 15, as many as you can.', 'If Facebook slows you down, do the rest tomorrow.']],
     ['Google reviews', ['Ask after every sale, before they leave. Not when you’re buying: the seller only knows you as a private buyer.', 'Say: “Just quickly before you go, is there any chance I can walk you through a quick Google review? We buy a lot of electronics and it really does go a long way.”', 'Can’t do it then? Use the review button on the console to send the link.', 'Never offer money or a discount for a review, and never write one yourself.']],
     ['Money', ['It is Ethan’s money until you pay it back. It is not for you to spend.', 'Keep it in its own account. It should always match Keep this in cash.', 'Check the Money screen against your bank after every buy and sale. If it doesn’t match, tell Ethan the same day.', 'Pay back when Ethan asks: the exact amount, to the account Ethan gives you. Check the name, then send the receipt.']]
@@ -486,8 +490,8 @@
         opts[x[0]] = o; A.save('consoleopts', opts); redraw();
       };
     });
-    all('[data-cgames]').forEach(function (el) {
-      el.onchange = function () { var id = el.getAttribute('data-cgames'), r = D.rows.filter(function (y) { return y.id === id; })[0]; var o = opts[id] || { pads: 1, cables: true, dock: isSwitch(r.model), box: false }; o.games = el.value; opts[id] = o; A.save('consoleopts', opts); redraw(); };
+    all('[data-cgames],[data-cextra]').forEach(function (el) {
+      el.onchange = function () { var key = el.hasAttribute('data-cextra') ? 'extra' : 'games', id = el.getAttribute('data-c' + key), r = D.rows.filter(function (y) { return y.id === id; })[0]; var o = opts[id] || { pads: 1, cables: true, dock: isSwitch(r.model), box: false }; o[key] = el.value; opts[id] = o; A.save('consoleopts', opts); redraw(); };
     });
     all('[data-cconfirm]').forEach(function (b) {
       b.addEventListener('click', function () {
