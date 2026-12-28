@@ -330,7 +330,7 @@
   }
   function chip(id, key, val, label, on) { return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-copt="' + id + '|' + key + '|' + val + '">' + esc(label) + '</button>'; }
   function heldCard(r) {
-    var p = price(r.model), o = opts[r.id] || { pads: 1, cables: true, dock: isSwitch(r.model), box: false, games: '' }, ask = p ? p.list_cents || p.open_cents + 15000 : 0, sw = isSwitch(r.model);
+    var p = price(r.model), o = opts[r.id] || { pads: 1, cables: true, dock: isSwitch(r.model), box: false, games: '' }, ask = r.list_cents || (p ? p.list_cents || p.open_cents + 15000 : 0), sw = isSwitch(r.model);
     return '<div class="card">' + head(r.model, '<span class="pill received">Paid ' + money(r.paid_cents) + '</span>') + daysHeld(r) +
       '<div style="margin-top:6px">List it around <b>' + money(ask) + '</b></div><div class="muted">' + (isSelf(partner()) ? 'Profit at that price ' + money(ask - r.paid_cents) : 'Ethan’s commission ' + money(r.commission_cents) + ', owed once it sells') + '</div>' +
       '<label>What comes with it?</label><div class="chips">' + chip(r.id, 'pads', 1, sw ? 'Joy-Cons' : '1 controller', o.pads === 1) + chip(r.id, 'pads', 2, sw ? 'Extra controller' : '2 controllers', o.pads === 2) +
