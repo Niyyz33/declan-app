@@ -78,10 +78,11 @@ Deno.serve(async (req: Request) => {
     const suburb = b.location ? String(b.location).slice(0, 120) : null;
     const d = await distance(db, suburb);
     const offer = offerFor(asking!);
+    const row_seller = b.seller_first ? String(b.seller_first).slice(0, 60) : null;
     const row = {
       listing_id: id, title, asking, url, suburb, km: d?.km ?? null, drive_min: d?.min ?? null,
-      image_url: await keepPhoto(db, id, String(b.image_url ?? '')), seller_first: b.seller_first ? String(b.seller_first).slice(0, 60) : null,
-      found_at: b.found_at ? new Date(String(b.found_at)).toISOString() : new Date().toISOString(), offer, message: messageFor(offer),
+      image_url: await keepPhoto(db, id, String(b.image_url ?? '')), seller_first: row_seller,
+      found_at: b.found_at ? new Date(String(b.found_at)).toISOString() : new Date().toISOString(), offer, message: messageFor(offer, row_seller),
     };
     const { error } = old ? await db.from('ps5_listings').update(row).eq('listing_id', id) : await db.from('ps5_listings').insert(row);
     if (error) return json({ error: error.message }, 500);

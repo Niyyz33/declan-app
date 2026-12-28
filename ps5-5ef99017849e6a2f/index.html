@@ -80,6 +80,11 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
     var d = Math.round(h / 24); return d + (d === 1 ? ' day ago' : ' days ago');
   }
   function grade(p) { return p <= 550 ? ['great', 'Great price'] : p <= 650 ? ['good', 'Good price'] : ['', 'Fair price']; }
+  // keep "today" or "tomorrow" right for when he's actually reading it (Sydney time, tomorrow after 5:15 pm)
+  function fresh(text) {
+    var t = new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Sydney', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':');
+    return String(text).replace(/can pick up (today|tomorrow) for/, 'can pick up ' + (Number(t[0]) * 60 + Number(t[1]) > 1035 ? 'tomorrow' : 'today') + ' for');
+  }
   function copy(text, btn) {
     function ok() { btn.textContent = 'Copied ✓'; btn.classList.add('ok'); setTimeout(function () { btn.textContent = 'Copy message'; btn.classList.remove('ok'); }, 2000); }
     function fallback() {
@@ -103,8 +108,8 @@ button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
     b.appendChild(top);
     if (l.title) b.appendChild(el('p', 'title', l.title));
     if (l.suburb) b.appendChild(el('p', 'meta', l.suburb));
-    if (l.message) { var o = el('div', 'msg'); o.appendChild(el('small', null, 'Offer ' + money(l.offer))); o.appendChild(document.createTextNode(l.message)); b.appendChild(o); }
-    if (l.message) { var cb = el('button', 'btn copy', 'Copy message'); cb.type = 'button'; cb.onclick = function () { copy(l.message, cb); }; b.appendChild(cb); }
+    if (l.message) { var o = el('div', 'msg'); o.appendChild(el('small', null, 'Offer ' + money(l.offer))); o.appendChild(document.createTextNode(fresh(l.message))); b.appendChild(o); }
+    if (l.message) { var cb = el('button', 'btn copy', 'Copy message'); cb.type = 'button'; cb.onclick = function () { copy(fresh(l.message), cb); }; b.appendChild(cb); }
     var a = el('a', 'btn open', 'Open listing'); a.href = l.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; b.appendChild(a);
     var d = el('button', 'btn done', 'Sold or not for me, hide it'); d.type = 'button';
     d.onclick = function () { c.style.opacity = '.4'; post({ action: 'done', listing_id: l.listing_id }).then(load, load); };

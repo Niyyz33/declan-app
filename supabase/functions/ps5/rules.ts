@@ -14,5 +14,12 @@ export function wanted(title: string, asking: number | null): string | null {
   return null;
 }
 export const offerFor = (asking: number) => Math.min(MAX, Math.floor(asking * 0.85 / 10) * 10);
-// no names on purpose: it reads like any private buyer
-export const messageFor = (offer: number) => `Hi, is the PS5 still available? Would you take $${offer}? I can pick it up this week.`;
+// Ethan's console opener, word for word: the seller's first name, today until 5:15 pm (Sydney) then tomorrow
+export function pickupDay(now = new Date()) {
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Australia/Sydney', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now).split(':').map(Number);
+  return h * 60 + m > 17 * 60 + 15 ? 'tomorrow' : 'today';
+}
+export function messageFor(offer: number, seller?: string | null, now?: Date) {
+  const first = String(seller || '').trim().split(/\s+/)[0];
+  return `${first ? 'Hey ' + first + '!' : 'Hey!'} super interested in the PS5, can pick up ${pickupDay(now)} for $${offer} cash \u{1F601} Does that work for you?`;
+}
