@@ -1,0 +1,39 @@
+/* Movement for every app and guide: press feedback, sliding screens, smooth page changes. Loaded after each page's own styles. */
+@view-transition { navigation: auto; }
+::view-transition { background: var(--bg, #000); }
+::view-transition-old(root) { animation: mo-leave .2s ease both; }
+::view-transition-new(root) { animation: mo-fwd .34s cubic-bezier(.22,.8,.24,1) both; }
+html.mo-back::view-transition-old(root) { animation-name: mo-leave-back; }
+html.mo-back::view-transition-new(root) { animation-name: mo-back; }
+html.mo-nvt body { animation: mo-fade .26s ease; }
+
+@keyframes mo-fwd { from { opacity:0; transform:translateX(34px); } to { opacity:1; transform:none; } }
+@keyframes mo-back { from { opacity:0; transform:translateX(-34px); } to { opacity:1; transform:none; } }
+@keyframes mo-up { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
+@keyframes mo-leave { to { opacity:0; transform:translateX(-16px); } }
+@keyframes mo-leave-back { to { opacity:0; transform:translateX(16px); } }
+@keyframes mo-fade { from { opacity:0; } to { opacity:1; } }
+
+/* press: everything you can tap dips, then springs back */
+button, a, summary, label, .tap, .chip, .tab, [data-gop], [data-gob], .dl-row, .dc-go { transition: scale .24s cubic-bezier(.3,1.6,.5,1), filter .2s, opacity .2s, transform .18s, background-color .2s, border-color .2s, color .2s; }
+.mo-down { scale:.96; filter:brightness(.88); transition-duration:.07s !important; }
+a.mo-down, label.mo-down { opacity:.75; }
+button:active, .chip:active, .card.tap:active, [data-gop]:active, [data-gob]:active, .dl-row:active, .dc-go:active, #tabs .tab:active { transform:none; }
+
+/* screens inside an app */
+#app { overflow-x:clip; }
+.view.mo-fwd { animation: mo-fwd .34s cubic-bezier(.22,.8,.24,1) backwards; }
+.view.mo-back { animation: mo-back .34s cubic-bezier(.22,.8,.24,1) backwards; }
+.view.mo-up { animation: mo-up .3s cubic-bezier(.22,.8,.24,1) backwards; }
+details.mo-open[open] > summary ~ * { animation: mo-up .3s cubic-bezier(.22,.8,.24,1) backwards; }
+
+/* guides: cards arrive one after another */
+main > .hero, main > .step, .hub > a { animation: mo-up .42s cubic-bezier(.22,.8,.24,1) backwards; }
+main > .step:nth-of-type(n+2) { animation-delay:70ms; }
+.hub > a:nth-child(2) { animation-delay:40ms; } .hub > a:nth-child(3) { animation-delay:80ms; } .hub > a:nth-child(4) { animation-delay:120ms; }
+.hub > a:nth-child(5) { animation-delay:160ms; } .hub > a:nth-child(n+6) { animation-delay:200ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .view, main > .hero, main > .step, .hub > a, details > summary ~ *, html body, ::view-transition-old(root), ::view-transition-new(root) { animation:none !important; }
+  .mo-down { scale:none; }
+}
