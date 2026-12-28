@@ -660,10 +660,10 @@
     var sig = function () { return deals.map(function (x) { return x.listing_id + x.status + x.asking + (x.opened_at ? 1 : 0) + x.availability + x.buzzed_at + x.messaged_at + x.notes; }).join('|'); };
     var before = sig(), dealsLoadedBefore = dealsLoaded;
     try {
-      var res = await Promise.all([sb.from('deals').select('*').order('found_at', { ascending: false }).limit(300), sb.from('owner_settings').select('*'), sb.from('partner_meetups').select('*').order('starts_at', { ascending: true }).limit(400)]);
+      var res = await Promise.all([sb.from('deals').select('*').order('found_at', { ascending: false }).limit(300), sb.from('owner_settings').select('*'), sb.from('partner_meetups').select('*').order('starts_at', { ascending: false }).limit(1000)]);
       if (res[0] && !res[0].error) { deals = res[0].data; save('deals', deals); }
       if (res[1] && !res[1].error) { var so = {}; res[1].data.forEach(function (x) { so[x.key] = x.value; }); ownerData = Object.assign({}, ownerData, { settings: so }); save('ownerdata', ownerData); }
-      if (res[2] && !res[2].error) { meetups = res[2].data; save('meetups', meetups); }
+      if (res[2] && !res[2].error) { meetups = res[2].data.slice().reverse(); save('meetups', meetups); }
       lastSync = new Date().toISOString(); save('lastsync', lastSync);
       updateBadge(); renderTabs();
       dealsLoaded = true;
@@ -689,8 +689,8 @@
         var ep = await sb.from('expected_prices').select('*'), cb = await sb.from('commission_bands').select('*').order('band_no'), os = await sb.from('owner_settings').select('*'), pv = await sb.from('phone_valuations').select('*');
         if (ep && !ep.error && cb && !cb.error && os && !os.error && pv && !pv.error) { var so = {}; os.data.forEach(function (x) { so[x.key] = x.value; }); ownerData = { ff: ep.data, bands: cb.data, settings: so, valuations: pv.data }; save('ownerdata', ownerData); }
       }
-      var mt = await sb.from('partner_meetups').select('*').order('starts_at', { ascending: true }).limit(400);
-      if (mt && !mt.error) { meetups = mt.data; save('meetups', meetups); }
+      var mt = await sb.from('partner_meetups').select('*').order('starts_at', { ascending: false }).limit(1000);
+      if (mt && !mt.error) { meetups = mt.data.slice().reverse(); save('meetups', meetups); }
       if (!isVA()) await loadSellerTicks();
       if (isVA() && window.VA) window.VA.refresh();
       if (dataSig() === before) { var sl = $('syncline'); if (sl) sl.innerHTML = syncLine(); return; }
@@ -3164,15 +3164,47 @@
     var patches = {}; queue.forEach(function (i) { if (i.kind === 'meetup') patches[i.id] = Object.assign(patches[i.id] || {}, i.patch); });
     return meetups.map(function (m) { return patches[m.id] ? Object.assign({}, m, patches[m.id], { _pending: true }) : m; }).filter(forOwnerMeetup).sort(function (a, b) { return new Date(a.starts_at) - new Date(b.starts_at); });
   }
+  // ---- search every booking (name, number, phone or place), for rebooking someone without scrolling for them
+  var meetupQuery = '';
+  function loose(s) { return String(s || '').toLowerCase().replace(/([a-z])\1+/g, '$1'); } // "Tamika" finds "Tammika"
+  function findMeetups(q) {
+    var digits = q.replace(/\D/g, '').replace(/^61/, '0'), byNumber = digits.length >= 4 && /^[\d\s+()-]+$/.test(q.trim()), words = loose(q).split(/\s+/).filter(Boolean);
+    var patches = {}; queue.forEach(function (i) { if (i.kind === 'meetup') patches[i.id] = Object.assign(patches[i.id] || {}, i.patch); });
+    return meetups.map(function (m) { return patches[m.id] ? Object.assign({}, m, patches[m.id], { _pending: true }) : m; }).filter(function (m) {
+      if (byNumber) return String(m.seller_contact || '').replace(/\D/g, '').replace(/^61/, '0').indexOf(digits) > -1;
+      var p = partnerById(m.partner_id), hay = loose([m.seller_name, m.model, m.location, m.notes, p && p.name].join(' '));
+      return words.every(function (w) { return hay.indexOf(w) > -1; });
+    }).sort(function (a, b) { return new Date(b.starts_at) - new Date(a.starts_at); });
+  }
+  function searchBox() { return '<input id="msearch" type="search" autocomplete="off" autocapitalize="none" placeholder="Search bookings: name, number or phone" value="' + esc(meetupQuery) + '" style="margin-bottom:12px"><div id="mfound"></div>'; }
+  function bindSearch() {
+    var box = $('msearch'), found = $('mfound'), rest = $('mrest'); if (!box) return;
+    var draw = function () {
+      var q = meetupQuery.trim(); rest.hidden = !!q;
+      if (!q) { found.innerHTML = ''; return; }
+      var list = findMeetups(q);
+      found.innerHTML = !list.length ? '<div class="empty">No booking matches “' + esc(q) + '”.</div>' :
+        '<div class="muted" style="margin-bottom:8px">' + list.length + (list.length === 1 ? ' booking' : ' bookings') + (list.length > 25 ? ', newest 25 shown' : '') + '</div>' + list.slice(0, 25).map(function (m) {
+          var p = partnerById(m.partner_id), card = meetupCard(m).replace(' id="mu-', ' data-mu="');
+          return '<div style="margin-bottom:14px">' + card +
+            (p && !forOwnerMeetup(m) ? '<div class="muted" style="margin:6px 0">' + esc(p.name) + '’s booking</div>' : '') +
+            (m.status !== 'booked' && card.indexOf('data-mrebook') > -1 ? '' : '<button type="button" ' + (m.status === 'booked' ? 'data-medit' : 'data-mrebook') + '="' + m.id + '">' + (m.status === 'booked' ? 'Change the time' : 'Book again') + '</button>') + '</div>';
+        }).join('');
+      bindMeetupActions();
+    };
+    box.oninput = function () { meetupQuery = box.value; draw(); };
+    draw();
+  }
   VIEWS.omine = function () {
-    shell('<h1>My meetups</h1><div id="pushcard"></div><button id="book">＋ Book a meetup</button>' + busyCard() + meetupSections({ list: ownerMeetups(), mine: true }) + '<div class="gap"></div><button class="secondary" id="toship">Parcels from partners</button>');
+    shell('<h1>My meetups</h1>' + searchBox() + '<div id="mrest"><div id="pushcard"></div><button id="book">＋ Book a meetup</button>' + busyCard() + meetupSections({ list: ownerMeetups(), mine: true }) + '<div class="gap"></div><button class="secondary" id="toship">Parcels from partners</button>' + '</div>');
     $('book').onclick = function () { window.__bookFor = 'me'; go('obook'); };
     $('toship').onclick = function () { go('oship'); };
     renderPushCard();
-    bindMeetupActions(); bindBusy();
+    bindMeetupActions(); bindBusy(); bindSearch();
   };
   VIEWS.omeetups = function () {
-    shell('<h1>' + pn() + '’s meetups</h1><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tstmt">What I owe ' + esc(pn().split(' ')[0]) + '</button>' + meetupSections() + sellerPanel() +
+    shell('<h1>' + pn() + '’s meetups</h1>' + searchBox() + '<div id="mrest"><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tstmt">What I owe ' + esc(pn().split(' ')[0]) + '</button>' + meetupSections() + sellerPanel() +
+      '</div>' +
       '<div class="row" style="margin-top:18px"><span class="muted">' + esc(profile.name || 'Ethan') + ' · owner · ' + esc(versionText(VERSION)) + '</span><button class="link" id="out" style="text-align:right">Log out</button></div>');
     $('book').onclick = function () { go('obook'); };
     $('tstmt').onclick = function () { go('ostatement'); };
@@ -3180,7 +3212,7 @@
     bindOnbOwner(); bindAgreementsOwner();
     renderPushCard();
     $('out').onclick = async function () { try { await sb.auth.signOut(); } catch (e) { /* offline */ } session = null; current = ''; clearCaches(); go('login'); };
-    bindMeetupActions(); bindSellerPanel();
+    bindMeetupActions(); bindSellerPanel(); bindSearch();
   };
   function toLocalInput(iso) { var d = new Date(iso), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); }
   // the saved text is the same as before, e.g. "iPhone 14 Pro 256GB"
