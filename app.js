@@ -1538,14 +1538,7 @@
       (p.status !== 'received' ? '<div class="card"><b>What’s wrong with it</b><div class="muted" style="margin:4px 0 8px;overflow-wrap:anywhere">' + ((p.issues || []).length ? esc(p.issues.join(', ')) : 'Nothing logged yet') + '</div><label>Add more damage (separate with commas)</label><input id="ed" autocomplete="off" placeholder="e.g. Blurry front camera, Does not turn on"></div>' : '') +
       '<div class="card"><label>Quote ($)</label><input id="eq" inputmode="text" value="' + esc(p.quoted_min_cents === p.quoted_max_cents ? p.quoted_max_cents / 100 : (p.quoted_min_cents / 100) + '-' + (p.quoted_max_cents / 100)) + '">' +
       '<label>Price paid ($)</label><input id="ep" type="number" inputmode="decimal" value="' + (p.price_paid_cents / 100) + '"><label>Notes</label><textarea id="en" rows="2">' + esc(p.notes || '') + '</textarea><div class="err" id="err"></div></div>' +
-      '<button id="save">Save changes</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>' + (m ? '<div class="gap"></div><button class="secondary" id="delbook" style="color:var(--red)">Delete this booking</button>' : ''));
-    if ($('delbook')) $('delbook').onclick = async function () {
-      if (allPhones().some(function (p) { return p.meetup_id === id; })) { alert('A phone has already been logged from this booking, so it can’t be deleted.'); return; }
-      if (!confirm('Delete the booking with ' + m.seller_name + '? This can’t be undone, and no more reminders will go to them.')) return;
-      var r = await sb.from('partner_meetups').delete().eq('id', id).select('id');
-      if (r.error || !r.data || !r.data.length) { alert('Couldn’t delete it. Check your signal and try again.'); return; }
-      await refreshPhones(); go('omeetups');
-    };
+      '<button id="save">Save changes</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>');
     $('cancel').onclick = function () { go('phones'); };
     all('[data-etype]').forEach(function (c) { c.onclick = function () { newType = c.getAttribute('data-etype'); all('[data-etype]').forEach(function (x) { x.classList.toggle('on', x === c); }); }; });
     $('save').onclick = function () {
@@ -3315,8 +3308,15 @@
       '<div id="spkwrap" hidden><label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" id="spk" style="width:auto"> Declan collects it from the seller’s place (pickup fee)</label><div id="spksub" hidden><label>Seller’s street address</label><input id="sadr" autocomplete="off" placeholder="e.g. 12 Example Street" value="' + esc(m && m.pickup && m.location && m.location !== m.pickup_suburb && !/address to come/i.test(m.location) ? m.location : '') + '"><div class="hint">Goes on the meetup card with a Map link. Leave it empty if you don’t have it yet, and add it with Edit later.</div><label>Seller’s suburb</label><input id="ssub" autocomplete="off" placeholder="e.g. Kirwan" value="' + esc(m ? m.pickup_suburb || '' : (window.__bookPrefill && window.__bookPrefill.suburb) || '') + '"><div class="hint" id="spkh"></div></div></div>' +
       '<div id="wherewrap"><label>Where are they meeting?</label><select id="slp" hidden style="margin-bottom:8px"></select><input id="sl" autocomplete="off" placeholder="e.g. Stockland Aitkenvale, food court" value="' + esc(m ? m.location || '' : '') + '"></div>' +
       '<label id="snlabel">Notes for ' + esc(who ? who.name : 'them') + ' (optional)</label><textarea id="sx" rows="2">' + esc(m ? m.notes || '' : '') + '</textarea>' +
-      '<div class="err" id="err"></div></div><button id="save">' + (m ? 'Save changes' : 'Book it') + '</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>');
+      '<div class="err" id="err"></div></div><button id="save">' + (m ? 'Save changes' : 'Book it') + '</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>' + (m ? '<div class="gap"></div><button class="secondary" id="delbook" style="color:var(--red)">Delete this booking</button>' : ''));
     $('cancel').onclick = function () { go('omeetups'); };
+    if ($('delbook')) $('delbook').onclick = async function () {
+      if (allPhones().some(function (p) { return p.meetup_id === id; })) { alert('A phone has already been logged from this booking, so it can’t be deleted.'); return; }
+      if (!confirm('Delete the booking with ' + m.seller_name + '? This can’t be undone, and no more reminders will go to them.')) return;
+      var r = await sb.from('partner_meetups').delete().eq('id', id).select('id');
+      if (r.error || !r.data || !r.data.length) { alert('Couldn’t delete it. Check your signal and try again.'); return; }
+      await refreshPhones(); go('omeetups');
+    };
     // picking the consoles partner swaps to the console form (it keeps Buying or Selling)
     if ($('sp')) $('sp').addEventListener('change', function (e) { if (this.value.indexOf('c:') === 0) { e.stopImmediatePropagation(); window.CONSOLES.book(this.value.slice(2), bookKind); } });
     if (!m && window.__bookPrefill) { var pf = window.__bookPrefill; window.__bookPrefill = null; if ($('sn') && pf.sn) $('sn').value = pf.sn; if ($('sc') && pf.sc) $('sc').value = pf.sc; if ($('sl') && pf.sl) $('sl').value = pf.sl; if ($('sx') && pf.sx) $('sx').value = pf.sx; }
