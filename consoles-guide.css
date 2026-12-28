@@ -1,0 +1,10 @@
+/* Aston's guides: the phone guides' layout in Cash for Consoles colours. Flat fills only. */
+:root { --bg:#0f0f11; --bg2:#0f0f11; --card:#1b1b1f; --card2:#232327; --line:#35353b; --muted:#a9a9b2; --blue:#e8953a; --blue2:#ffab47; --green:#e8953a; --green2:#b66f24; }
+body, body.consoles { background:var(--bg); }
+.num, .badge { background:#ffab47; color:#1a1206; }
+.cta, .hub a.item + .cta { background:#ffab47; color:#1a1206; }
+.card svg.art, .hub .ico, .vs > div, select { background:#111114; }
+.tip { background:#232327; border-color:#ffab47; }
+.good { background:#13301f; border-color:#2f8a52; }
+.checks input { accent-color:#ffab47; }
+.say { overflow-wrap:anywhere; }

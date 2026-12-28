@@ -168,7 +168,7 @@
   };
 
   function render() {
-    [].forEach.call(document.querySelectorAll('[data-bubbles]'), function (el) { var o = {}; try { o = JSON.parse(el.getAttribute('data-bubbles') || '{}'); } catch (e) { /* default pose */ } el.innerHTML = bubbles(o); });
+    [].forEach.call(document.querySelectorAll('[data-bubbles]'), function (el) { var o = {}; try { o = JSON.parse(el.getAttribute('data-bubbles') || '{}'); } catch (e) { /* default pose */ } var s = bubbles(o); if (document.body.classList.contains('consoles')) s = s.replace(/#1a9221/g, '#e8953a').replace(/#25c24d/g, '#ffab47').replace(/#126e18/g, '#b66f24').replace(/<rect x="75" y="44"[^>]*\/><rect x="77" y="46"[^>]*\/>/, '<path d="M74 47h12c3 0 4 8 2 9s-3-3-4-3h-8c-1 0-2 4-4 3s-1-9 2-9z" fill="#1a1206"/>'); el.innerHTML = s; });
     [].forEach.call(document.querySelectorAll('[data-art]'), function (el) { var f = A[el.getAttribute('data-art')]; if (f) el.innerHTML = f(); });
     // checklists remember what has been ticked
     [].forEach.call(document.querySelectorAll('.checks[data-key]'), function (box) {
