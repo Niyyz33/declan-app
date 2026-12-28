@@ -76,7 +76,7 @@
     var games = String(x.games || '').trim();
     if (games) inc.push('games: ' + games);
     var list = inc.length > 1 ? inc.slice(0, -1).join(', ') + ' and ' + inc[inc.length - 1] : inc[0];
-    return name + ' for sale.\n\nWorks properly, factory reset and ready to set up.' + (list ? '\nComes with ' + list + '.' : '') + '\n\nGot an old iPhone? Happy to take it as a trade-in. Message me the model and what condition it’s in.\n\nCash or bank transfer.';
+    return name + ' for sale.\n\nWorks properly, factory reset and ready to set up.' + (list ? '\nComes with ' + list + '.' : '') + '\n\nHappy to take an old iPhone as a trade-in too.\n\nCash or bank transfer.';
   }
   // the text Aston sends the seller an hour before: no name and no business, so it reads like a private buyer
   function confirmText(r, now) {
@@ -409,7 +409,7 @@
         picksHtml(p, 'Nothing to pick up. You’ll get an alert when Ethan books one.');
     });
   };
-  VIEWS.csell = function () { loadTrade(); page('Sell', function (p) { return '<button type="button" class="secondary" id="ctgo">Someone wants to trade in a phone</button><div class="gap"></div>' + heldHtml(p) + soldHtml(p); }); if ($('ctgo')) $('ctgo').onclick = function () { go('ctrade'); }; };
+  VIEWS.csell = function () { loadTrade(); page('Sell', function (p) { return heldHtml(p) + soldHtml(p) + '<p style="text-align:center;margin-top:18px"><button type="button" class="link" id="ctgo">Buyer offering a phone as a trade-in?</button></p>'; }); if ($('ctgo')) $('ctgo').onclick = function () { go('ctrade'); }; };
   VIEWS.cmoney = function () {
     page('Money', function (p) {
       var n = String((A.settings() || {}).ethan_phone || '').replace(/[^\d+]/g, ''), tel = n ? A.telFor(n) : '';
@@ -420,7 +420,7 @@
   var STEPS = [['bank', 'Open a bank account just for Ethan’s money'], ['home', 'Add this app to your Home Screen'], ['alerts', 'Turn on alerts'], ['groups', 'Join Townsville buy and sell groups: at least 15, as many as you can'], ['review', 'Learn the review question and ask it every time']];
   var HOW = [
     ['Picking one up', ['Send the confirmation message 1 hour before. No number? Ethan confirms for you.', 'You’ll nearly always go to their address. Press I’m here when you arrive: it tells Ethan and writes the text to the seller.', 'If they change the address last minute to somewhere odd, don’t go. Message Ethan.', 'Ask about stick drift. If anything seems off, ask to see it turned on.', 'Never pay more than the number in the app.', 'Press Bought it and type what you paid.']],
-    ['Selling it', ['Sell it as fast as you can. Factory reset it, then list it the same day.', 'Only clean it if it needs it.', 'Use the price in the app. Not sure? Ask Ethan.', 'Take the photos in the order under Taking the photos.', 'Copy the title and the description with the buttons.', 'Someone wants to trade in an iPhone? Sell tab, then Someone wants to trade in a phone.', 'Reply as quick as you can.', 'Don’t hold it for anyone. “No worries, happy to do that day. But if someone else comes first, it goes to them.”', 'Transfer: see it in your own bank app before they leave. Cash: count it. A screenshot or email is not money.', 'Never post it to anyone.', 'Press Sold it the same day.']],
+    ['Selling it', ['Sell it as fast as you can. Factory reset it, then list it the same day.', 'Only clean it if it needs it.', 'Use the price in the app. Not sure? Ask Ethan.', 'Take the photos in the order under Taking the photos.', 'Copy the title and the description with the buttons.', 'Buyer offers an iPhone as a trade-in? Sell tab, bottom of the screen.', 'Reply as quick as you can.', 'Don’t hold it for anyone. “No worries, happy to do that day. But if someone else comes first, it goes to them.”', 'Transfer: see it in your own bank app before they leave. Cash: count it. A screenshot or email is not money.', 'Never post it to anyone.', 'Press Sold it the same day.']],
     ['Facebook groups', ['Search Townsville buy swap sell. The best ones come up first.', 'Join the ones with the most people: at least 15, as many as you can.', 'If Facebook slows you down, do the rest tomorrow.']],
     ['Google reviews', ['Ask after every sale, before they leave. Not when you’re buying: the seller only knows you as a private buyer.', 'Say: “Just quickly before you go, is there any chance I can walk you through a quick Google review? We buy a lot of electronics and it really does go a long way.”', 'Can’t do it then? Use the review button on the console to send the link.', 'Never offer money or a discount for a review, and never write one yourself.']],
     ['Money', ['It is Ethan’s money until you pay it back. It is not for you to spend.', 'Keep it in its own account. It should always match Keep this in cash.', 'Check the Money screen against your bank after every buy and sale. If it doesn’t match, tell Ethan the same day.', 'Pay back when Ethan asks: the exact amount, to the account Ethan gives you. Check the name, then send the receipt.']]
