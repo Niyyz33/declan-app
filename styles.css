@@ -445,3 +445,10 @@ summary:active { opacity: .6; }
 /* 24 Dec: price and issues on every meetup */
 .dealline { margin-top:8px; font-size:19px; font-weight:800; line-height:1.25; overflow-wrap:anywhere; }
 .issueline { margin-top:2px; font-size:14px; overflow-wrap:anywhere; }
+
+/* listing photos, the photo guide and the written-out words */
+.cover { display:block; width:100%; max-width:261px; aspect-ratio:1; object-fit:cover; border-radius:14px; margin:10px auto 0; }
+.lthumb { flex:none; width:56px; height:56px; object-fit:cover; border-radius:10px; }
+.shots { list-style:none; padding:0 !important; margin:10px 0 0; } .shots li { background:var(--card2); border-radius:12px; padding:10px; margin-bottom:10px; overflow-wrap:anywhere; }
+.shots svg { display:block; width:100%; max-width:240px; height:auto; margin:0 auto 8px; fill:none; stroke:var(--blue2); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.words { background:#111114; border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:8px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }

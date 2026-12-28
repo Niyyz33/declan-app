@@ -8,8 +8,11 @@ const t = C.listingText('Switch OLED', { pads: 1, cables: true, dock: true, box:
 assert.ok(t.startsWith('Nintendo Switch OLED for sale.') && t.includes('the Joy-Cons, the dock, the charger and games: Mario Kart') && !/[—–]/.test(t));
 assert.ok(!C.listingText('PS5 Disc', { pads: 0, games: '' }).includes('Comes with'));
 const now = new Date('2026-12-23T01:00:00Z'), msg = C.confirmText({ model: 'PS5 Disc', seller_name: 'Sam Lee', location: 'Stockland', pickup_at: '2026-12-23T05:00:00Z' }, now);
-assert.ok(msg.startsWith('Hi Sam, just confirming I’m still good to pick up the PS5 Disc today at 3:00pm at Stockland.') && msg.endsWith('Cash for Phones Townsville') && !/Aston|Ethan|[—–]|reset/.test(msg), msg);
-assert.strictEqual(C.hereText('PS5 Disc', false, 'Sam Lee'), 'Hi Sam, I’m here for the PS5 Disc now.');
+assert.ok(msg.startsWith('Hi Sam, just confirming I’m still good to pick up the PS5 Disc today at 3:00pm at Stockland.') && !/Cash for|Aston|Ethan|[—–]|reset/.test(msg), msg);
+assert.strictEqual(C.hereText('PS5 Disc', false, 'Sam Lee'), 'Hey, I’m here for the PS5.');
+assert.strictEqual(C.hereText('PS5 Disc', true, 'Sam Lee'), 'Hi Sam, I’m here with the PS5 Disc now.');
+assert.ok(C.listingText('PS5 Disc', { pads: 1 }).includes('trade-in') && !/Cash for/.test(C.listingText('PS5 Disc', { pads: 1 })));
+assert.strictEqual(C.tradeOffer(39000, [5000, 6000]), 28000); assert.strictEqual(C.tradeOffer(5000, [10000]), 0); assert.strictEqual(C.tradeOffer(13500, []), 13000);
 assert.strictEqual(C.listingTitle('PS5 Disc', { pads: 2, games: 'FC 27' }), 'PS5 Disc with 2 controllers and games');
 assert.strictEqual(C.listingTitle('Switch OLED', { pads: 1, dock: true }), 'Nintendo Switch OLED with dock');
 assert.ok(!/pick ?up/i.test(C.listingText('PS5 Disc', { pads: 1 })));

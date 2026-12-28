@@ -477,6 +477,9 @@
   // 24 Dec (Ethan): the time is typed in the time of the place they meet, whatever the phone is set to. Sydney spots = Sydney time, everyone else = their own city's time.
   function typedTz(loc, tz) { return meetTz(loc, tz); }
   function tzHint(value, loc) { return meetTz(loc, '') ? 'Type the Sydney time. It’s saved exactly as you type it.' : ''; }
+  // A partner buying a Marketplace listing Ethan found: the seller only knows a private person is buying. No name, no business, no review link.
+  function privateBuy(m) { return !!m && m.kind !== 'sell' && m.via === 'marketplace' && !forOwnerMeetup(m); }
+  function theItem(m) { var n = phonesOf(m); return n ? 'the phones' : /playstation|ps5/i.test(m.model) ? 'the PS5' : /xbox/i.test(m.model) ? 'the Xbox' : /switch/i.test(m.model) ? 'the Switch' : 'the phone'; }
   // the "you're booked in" text for a seller or buyer
   function bookedText(m) {
     var pt = partnerById(m.partner_id), mine = !!(pt && pt.role === 'owner'), tz = meetTz(m.location, (pt && pt.timezone) || 'Australia/Brisbane');
@@ -487,6 +490,7 @@
     var day = key(d) === key(new Date()) ? 'today' : key(d) === key(new Date(Date.now() + 86400000)) ? 'tomorrow' : d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz });
     var model = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model, first = String(m.seller_name || '').split(' ')[0] || 'there';
     var place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') || !m.location ? '' : ' at ' + m.location;
+    if (privateBuy(m)) return 'Hey ' + first + ', you’re all set for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + (m.pickup ? '' : place) + '. I’ll message you on the day to confirm. If anything changes, just let me know.';
     return 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + place + '. ' + (mine || !isStaff() ? 'I’ll' : 'We’ll') + ' message you on the day to confirm. If anything changes, just let me know.';
   }
   function bookedKey(m) { return 'c4p_bk_' + m.id + '_' + new Date(m.starts_at).getTime(); }
@@ -789,7 +793,7 @@
       else if (['dnew', 'dchase', 'dhist', 'dmore', 'dcard', 'obook', 'dealsblock', 'consoles', 'cbook'].indexOf(view) < 0) view = 'dnew';
     }
     if (view === 'dcard' && !isOwner() && !DEALS_APP) view = 'home';
-    if (CONSOLE_APP && view !== 'login' && ['cpick', 'csell', 'cmoney', 'chow'].indexOf(view) < 0) view = 'cpick';
+    if (CONSOLE_APP && view !== 'login' && ['cpick', 'csell', 'cmoney', 'chow', 'ctrade'].indexOf(view) < 0) view = 'cpick';
     current = view;
     if (!keepScroll) window.scrollTo(0, 0);
     var scroll = window.scrollY;
@@ -826,7 +830,7 @@
     var hide = !session || current === 'login' || current === 'log' || current === 'edit' || current === 'sold' || current === 'fbdesc' || current === 'avail' || current === 'details' || current === 'dealsblock' || !current;
     $tabs.hidden = hide;
     if (hide) return;
-    var active = current === 'buyers' ? (isOwner() ? 'otoday' : 'home') : current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'ooutreach' || current === 'oship' || (isOwner() && (current === 'consoles' || current === 'cbook')) ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current;
+    var active = current === 'buyers' ? (isOwner() ? 'otoday' : 'home') : current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'ooutreach' || current === 'oship' || (isOwner() && (current === 'consoles' || current === 'cbook')) ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current === 'ctrade' ? 'csell' : current;
     var ready = readyToShip().length;
     function tab(id, label, icon, extra) { return '<button class="tab ' + id + (active === id ? ' on' : '') + '" data-tab="' + id + '">' + icon + (extra || '') + '<span>' + label + '</span></button>'; }
     if (CONSOLE_APP) { if (window.CONSOLES) window.CONSOLES.tabs(setTabs, tab, ICON); }
@@ -2118,6 +2122,10 @@
     var phoneWord = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model;
     if (m.pickup) place = ''; // we go to them, so no meeting spot
     var times = opts.length ? (m.pickup ? ' We can come to you ' : own ? ' I can do ' : ' We can do ') + opts.map(function (o) { return o.label + ' between ' + o.text; }).join(', or ') + (place ? ' at ' + place : '') + '. Which suits you best?' : (fromKey ? ' What day and time next week suits you' : ' What day and time suits you') + (place ? ' to meet at ' + place : '') + '?';
+    if (privateBuy(m)) {
+      var mine = opts.length ? (m.pickup ? ' I can come to you ' : ' I can do ') + opts.map(function (o) { return o.label + ' between ' + o.text; }).join(', or ') + (place ? ' at ' + place : '') + '. Which suits you best?' : ' What day and time suits you?';
+      return why === 'noshow' ? 'Hey ' + first + ', looks like we missed each other, no stress! I’m still keen on your ' + phoneWord + '.' + mine : 'Hey ' + first + ', no worries at all.' + mine;
+    }
     return why === 'noshow' ? 'Hey ' + first + ', it’s ' + brand + '. Looks like we missed each other, no stress! ' + (isSale(m) ? 'The ' + phoneWord + ' is still available.' : (own ? 'I’m still keen to buy your ' : 'We’re still keen to buy your ') + phoneWord + '.') + times : 'Hey ' + first + ', no worries at all, it’s ' + brand + '.' + times;
   }
   // TEMPORARY, Ethan's Sydney trip (Burwood meetups before TEMP_SPOT_UNTIL): people are booked back to back, so his texts say he may be with someone else, exactly where to wait and what he is wearing.
@@ -2195,6 +2203,12 @@
       morningTxt = 'Morning ' + first + '! It’s ' + me + ' from Marketplace about the ' + phoneWord + '. Just confirming I’m still good to pick it up ' + day + ' at ' + clock + spot + '.' + pin + ' I’ll have the cash ready' + mpPrice + '.' + resetLine + ' Reply YES to confirm, or message me if the time needs to change.';
       hourTxt = 'Hey ' + first + ', it’s ' + me + ' from Marketplace. See you in about an hour, ' + clock + spot + '. Message me if anything changes.';
       arriveTxt = 'Hey ' + first + ', it’s ' + me + ' from Marketplace. I’ve just arrived' + spot + '.';
+    }
+    if (privateBuy(m)) {
+      var at = m.pickup ? '' : spot;
+      morningTxt = 'Morning ' + first + '! Just confirming I’m still good to pick up ' + theItem(m) + ' ' + day + ' at ' + clock + at + '.' + (m.pickup ? '' : pin) + ' I’ll have the cash ready.' + resetLine + ' Reply YES to confirm, or message me if the time needs to change.';
+      hourTxt = 'Hey ' + first + ', see you in about an hour, ' + clock + at + '. Message me if anything changes.';
+      arriveTxt = 'Hey, I’m here for ' + theItem(m) + '.';
     }
     if (busyDay(m)) {
       var bt = busyTexts(m, first, me, clock, day, place, pin, phonesOf(m) ? (phonesOf(m).length === 2 ? 'both phones' : 'all ' + phonesOf(m).length + ' phones') + ' (' + phonesOf(m).map(function (x) { return x.model; }).join(', ') + ')' : 'your ' + phoneWord, resetLine);
@@ -2394,7 +2408,7 @@
     if (booked && outcomeMissing(m)) st = ['shipped', 'Outcome missing'];
     var sale = isSale(m), acts = '';
     if (owner && booked) acts = '<div class="acts">' + (forOwnerMeetup(m) ? '<button class="small" data-mans="bought" data-id="' + m.id + '">' + (sale ? '✓ Sold' : '✓ Bought') + '</button><button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' : chaseButton(m) + (new Date(m.starts_at) < new Date() ? '<button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' : '') + (m.reschedule_requested_at ? '' : '<button class="secondary small" data-resched="' + m.id + '">' + (sale ? 'Buyer wants to reschedule' : 'Seller wants to reschedule') + '</button>')) + '<button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">' + (sale ? 'Cancel sale' : 'Cancel meetup') + '</button></div>';
-    if (!owner && booked) acts = '<div class="acts">' + (sale ? '<button class="small" data-mans="bought" data-id="' + m.id + '">✓ Sold</button>' : many ? '' : '<button class="small" data-mlog="' + m.id + '">Log this phone</button>') + '<button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' + (reviewUrl() ? '<button class="secondary small" data-review="share">Review link</button>' : '') + '</div>' + (m.reschedule_requested_at ? '' : '<div class="acts" style="margin-top:8px"><button class="secondary small" data-resched="' + m.id + '">' + (sale ? 'Buyer wants to reschedule' : 'Seller wants to reschedule') + '</button></div>') + (sale ? '<div class="acts" style="margin-top:8px"><button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">Cancel sale</button></div>' : '');
+    if (!owner && booked) acts = '<div class="acts">' + (sale ? '<button class="small" data-mans="bought" data-id="' + m.id + '">✓ Sold</button>' : many ? '' : '<button class="small" data-mlog="' + m.id + '">Log this phone</button>') + '<button class="secondary small" data-mans="no_sale" data-id="' + m.id + '">No sale</button><button class="secondary small" data-mans="no_show" data-id="' + m.id + '">No show</button>' + (reviewUrl() && !privateBuy(m) ? '<button class="secondary small" data-review="share">Review link</button>' : '') + '</div>' + (m.reschedule_requested_at ? '' : '<div class="acts" style="margin-top:8px"><button class="secondary small" data-resched="' + m.id + '">' + (sale ? 'Buyer wants to reschedule' : 'Seller wants to reschedule') + '</button></div>') + (sale ? '<div class="acts" style="margin-top:8px"><button class="secondary small" data-medit="' + m.id + '">Edit</button><button class="secondary small" data-mcancel="' + m.id + '" style="color:var(--red)">Cancel sale</button></div>' : '');
     // marked No show by mistake (or they turned up late): put the booking back so the phones can be logged
     if (!sale && m.status === 'no_show' && Date.now() - new Date(m.starts_at).getTime() < 7 * 86400000) acts = '<div class="acts"><button class="secondary small" data-mans="booked" data-id="' + m.id + '">They did show up</button></div>';
     return '<div class="card phonecard" id="mu-' + m.id + '"><div class="top"><div><div class="name">' + fmtWhen(m.starts_at, m.partner_id, m.location) + '</div><div class="meta">' + (late ? '<span style="color:var(--amber)">Did this happen? </span>' : '') + (many ? many.length + ' phones' : esc(m.model)) + '</div></div><span class="pill ' + st[0] + '">' + st[1] + '</span></div>' +
@@ -2416,7 +2430,7 @@
   }
   // ---- after a phone is bought: "did you ask for a Google review?" (one tap to say yes, or a drafted text with the link)
   function reviewBox(m) {
-    if (m.status !== 'bought' || forOwnerMeetup(m)) return '';
+    if (m.status !== 'bought' || forOwnerMeetup(m) || privateBuy(m)) return '';
     if (m.review_sent_at) return '<div class="muted" style="margin-top:8px">Review ' + (m.review_how === 'texted' ? 'link texted' : 'asked') + ' ✓</div>';
     if (isStaff()) return '<div class="muted" style="margin-top:8px">No review asked yet</div>';
     if (!reviewUrl()) return '';
@@ -2767,7 +2781,7 @@
         window.__bookFor = null;
         if (window.DealsRule && window.DealsRule.isConsole(d) && window.CONSOLES && window.CONSOLES.bookFromDeal(d)) return;
         if (tv) { var dp = partnerOptions().filter(function (p) { return /townsville/i.test((p.price_city || '') + ' ' + (p.city_name || '')); })[0]; if (dp) { viewing = dp.id; save('viewing', viewing); } } else window.__bookFor = 'me';
-        window.__bookKindNext = tv ? 'buy' : 'buy_mp';
+        window.__bookKindNext = 'buy_mp';
         var offer = d.suggested_offer ? Number(d.suggested_offer) : null;
         // the quote on the booking is the most Declan may pay, so his Log screen lets him enter the agreed price (and he can pay less)
         window.__bookPrefill = { pickup: tv, suburb: tv ? String(d.suburb || '').replace(/^~/, '') : '', sn: d.seller_name || '', phone: { model: (d.model || '') + (d.storage_gb ? ' ' + d.storage_gb + 'GB' : ''), issues: faults, quoted_min_cents: offer ? offer * 100 : null, quoted_max_cents: offer ? offer * 100 : null },
@@ -3298,8 +3312,8 @@
       '<div id="pblocks">' + (m ? (phonesOf(m) || [m]) : [window.__bookPrefill && window.__bookPrefill.phone && window.__bookPrefill.phone.model ? window.__bookPrefill.phone : null]).map(phoneBlock).join('') + '</div>' +
       '<button type="button" class="secondary" id="addphone" style="margin-top:10px">＋ Add another phone</button>' +
       '<label id="swlabel">' + esc(whenLabel(who)) + '</label><input id="sw" type="datetime-local" value="' + (m ? toZonedInput(m.starts_at, typedTz(m.location, tz)) : '') + '"><div class="hint" id="tzh"></div><div class="hint" id="avh"></div>' +
-      '<div id="spkwrap" hidden><label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" id="spk" style="width:auto"> Declan collects it from the seller’s place (pickup fee)</label><div id="spksub" hidden><label>Seller’s suburb</label><input id="ssub" autocomplete="off" placeholder="e.g. Kirwan" value="' + esc(m ? m.pickup_suburb || '' : (window.__bookPrefill && window.__bookPrefill.suburb) || '') + '"><div class="hint" id="spkh"></div></div></div>' +
-      '<label>Where are they meeting?</label><select id="slp" hidden style="margin-bottom:8px"></select><input id="sl" autocomplete="off" placeholder="e.g. Stockland Aitkenvale, food court" value="' + esc(m ? m.location || '' : '') + '">' +
+      '<div id="spkwrap" hidden><label style="display:flex;gap:10px;align-items:center;margin-top:12px"><input type="checkbox" id="spk" style="width:auto"> Declan collects it from the seller’s place (pickup fee)</label><div id="spksub" hidden><label>Seller’s street address</label><input id="sadr" autocomplete="off" placeholder="e.g. 12 Example Street" value="' + esc(m && m.pickup && m.location && m.location !== m.pickup_suburb && !/address to come/i.test(m.location) ? m.location : '') + '"><div class="hint">Goes on the meetup card with a Map link. Leave it empty if you don’t have it yet, and add it with Edit later.</div><label>Seller’s suburb</label><input id="ssub" autocomplete="off" placeholder="e.g. Kirwan" value="' + esc(m ? m.pickup_suburb || '' : (window.__bookPrefill && window.__bookPrefill.suburb) || '') + '"><div class="hint" id="spkh"></div></div></div>' +
+      '<div id="wherewrap"><label>Where are they meeting?</label><select id="slp" hidden style="margin-bottom:8px"></select><input id="sl" autocomplete="off" placeholder="e.g. Stockland Aitkenvale, food court" value="' + esc(m ? m.location || '' : '') + '"></div>' +
       '<label id="snlabel">Notes for ' + esc(who ? who.name : 'them') + ' (optional)</label><textarea id="sx" rows="2">' + esc(m ? m.notes || '' : '') + '</textarea>' +
       '<div class="err" id="err"></div></div><button id="save">' + (m ? 'Save changes' : 'Book it') + '</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>');
     $('cancel').onclick = function () { go('omeetups'); };
@@ -3328,7 +3342,8 @@
       all('.pm-issues').forEach(function (q) { q.placeholder = sale ? 'e.g. battery 90%, comes with case.' : 'e.g. cracked screen, battery 82%'; });
       all('.pm-ql').forEach(function (l) { l.textContent = sale ? 'Price you’re selling it for ($)' : mp ? 'Price you agreed to pay ($)' : 'Quote for this phone ($)'; });
       all('.pm-quote').forEach(function (q) { q.placeholder = sale ? 'e.g. 400' : mp ? 'e.g. 230' : 'e.g. 230-260'; });
-      if ($('hsc') && mp) $('hsc').textContent = 'The reminder texts go out as you (Ethan from Marketplace) and say you are picking the phone up. A meetup can’t be booked without a number.';
+      var mpp = $('sp') ? partnerById($('sp').value) : who;
+      if ($('hsc') && mp) $('hsc').textContent = mpp && mpp.role !== 'owner' ? 'The texts for the seller have no name and no business on them, so it reads like a private buyer. A meetup can’t be booked without a number.' : 'The reminder texts go out as you (Ethan from Marketplace) and say you are picking the phone up. A meetup can’t be booked without a number.';
       if ($('spkwrap')) $('spkwrap').hidden = sale || !isPickupPartner();
       if ($('mk')) $('mk').value = bookKind === 'sell' ? 'sell' : bookVia === 'marketplace' ? 'buy_mp' : 'buy';
       var pk = $('sp') ? partnerById($('sp').value) : who, wantStock = sale && !!(pk && pk.role === 'owner');
@@ -3375,8 +3390,15 @@
     function fillSpot() { var p = $('sp') ? partnerById($('sp').value) : who; if (!m && p && p.meet_location && (!$('sl').value || $('sl').value === lastSpot)) { $('sl').value = p.meet_location; } lastSpot = p && p.meet_location || ''; }
     function spotPerson() { return $('sp') ? partnerById($('sp').value) : who; }
     // where they're meeting as it will be saved ("somewhere else in Sydney" gets ", Sydney" on the end)
-    function spot() { var v = $('sl').value.trim(); if (!$('slp').hidden && $('slp').value === 'syd' && v && !meetTz(v, '')) v += ', Sydney'; return v; }
-    function spotTz() { return !$('slp').hidden && $('slp').value === 'syd' ? 'x, Sydney' : spot(); }
+    // on a pickup the place is the seller's own address (or their suburb until Ethan has it)
+    function collecting() { return !!($('spk') && $('spk').checked && !$('spksub').hidden); }
+    function sellerPlace() {
+      var a = $('sadr').value.trim(), sub = $('ssub').value.trim();
+      if (!a) return sub;
+      return sub && a.toLowerCase().indexOf(sub.toLowerCase()) < 0 ? a + ', ' + sub : a;
+    }
+    function spot() { if (collecting()) return sellerPlace() || 'Seller’s place (address to come)'; var v = $('sl').value.trim(); if (!$('slp').hidden && $('slp').value === 'syd' && v && !meetTz(v, '')) v += ', Sydney'; return v; }
+    function spotTz() { if (collecting()) return spot(); return !$('slp').hidden && $('slp').value === 'syd' ? 'x, Sydney' : spot(); }
     function timeLabel() {
       var loc = spotTz(), syd = !!meetTz(loc, '');
       $('swlabel').textContent = syd ? 'Date and time (Sydney time)' : whenLabel(spotPerson());
@@ -3402,7 +3424,7 @@
     var pickFee = 5000, pickMin = null;
     function isPickupPartner() { var p = $('sp') ? partnerById($('sp').value) : who; return !!p && p.role !== 'owner' && /townsville/i.test((p.price_city || '') + ' ' + (p.city_name || '')); }
     function pickupUi() {
-      var on = isPickupPartner() && bookKind !== 'sell'; $('spkwrap').hidden = !on; $('spksub').hidden = !on || !$('spk').checked;
+      var on = isPickupPartner() && bookKind !== 'sell'; $('spkwrap').hidden = !on; $('spksub').hidden = !on || !$('spk').checked; $('wherewrap').hidden = on && $('spk').checked;
     }
     async function pickupCalc() {
       var sub = $('ssub').value.trim(); pickFee = 5000; pickMin = null;
@@ -3415,6 +3437,11 @@
     if (m ? m.pickup : pf0.pickup) $('spk').checked = true;
     $('spk').onchange = function () { pickupUi(); if ($('spk').checked) pickupCalc(); };
     $('ssub').onchange = pickupCalc;
+    // an address with the suburb on the end fills the suburb in, so the pickup fee is still worked out
+    $('sadr').onchange = function () {
+      var bits = this.value.split(',').map(function (x) { return x.replace(/\b(QLD|Queensland|\d{4})\b/gi, '').trim(); }).filter(Boolean);
+      if (bits.length > 1 && !$('ssub').value.trim()) { $('ssub').value = bits[bits.length - 1]; pickupCalc(); }
+    };
     if ($('sp')) { var oldSp = $('sp').onchange; $('sp').onchange = function () { oldSp.call(this); pickupUi(); applyKind(); }; }
     pickupUi(); if ($('spk').checked && !$('spksub').hidden) pickupCalc();
     $('save').onclick = async function () {
@@ -3428,7 +3455,8 @@
       else if (noModel > -1) err = sellMode ? 'Choose what you’re selling' + which(noModel) + ', or pick “Not a phone” and type it.' : 'Choose the phone model' + which(noModel) + '.';
       else if (noQuote > -1) err = sellMode ? 'Enter the price' + which(noQuote) + ', like 400.' : 'Enter the quote' + which(noQuote) + ', like 230-260.';
       else if (!when || isNaN(when)) err = 'Pick the date and time.';
-      else if (!$('sl').value.trim()) err = 'Enter where they’re meeting.';
+      else if (!collecting() && !$('sl').value.trim()) err = 'Enter where they’re meeting.';
+      else if (collecting() && !sellerPlace()) err = 'Enter the seller’s address or suburb.';
       else if (!declan) err = 'Their login isn’t set up yet.';
       else if (!navigator.onLine) err = 'You need signal to book a meetup.';
       if (err) { $('err').textContent = err; return; }
