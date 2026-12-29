@@ -2219,6 +2219,17 @@
       '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" data-arrive="1" href="' + smsTo(tel, arriveTxt) + '">I’ve arrived</a><a class="btnlink" href="tel:' + tel + '">Call</a></div>' + phoneLine;
   }
   // tapping a drafted-message button records that it was sent (so the card shows a tick and Ethan can see who is being reminded)
+  // Aston: a last look at who it goes to and what it says before any seller message opens (wrong taps have happened)
+  document.addEventListener('click', function (e) {
+    var l = e.target && e.target.closest ? e.target.closest('a[href^="sms:"]') : null;
+    if (!l || !isVA()) return;
+    var m = String(l.getAttribute('href')).match(/^sms:([^?&]*)[?&]body=(.*)$/);
+    if (!m) return;
+    var last9 = function (n) { return String(n || '').replace(/\D/g, '').slice(-9); };
+    if (last9(settings.ethan_phone) && last9(m[1]) === last9(settings.ethan_phone)) return;
+    var text = ''; try { text = decodeURIComponent(m[2]); } catch (x) { text = m[2]; }
+    if (!confirm('Check the name and time before you send.\n\nTo: ' + m[1] + '\n\n' + text)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('[data-msent]') : null;
     if (!b) return;
