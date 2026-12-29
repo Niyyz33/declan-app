@@ -480,6 +480,15 @@
   // A partner buying a Marketplace listing Ethan found: the seller only knows a private person is buying. No name, no business, no review link.
   function privateBuy(m) { return !!m && m.kind !== 'sell' && m.via === 'marketplace' && !forOwnerMeetup(m); }
   function theItem(m) { var n = phonesOf(m); return n ? 'the phones' : /playstation|ps5/i.test(m.model) ? 'the PS5' : /xbox/i.test(m.model) ? 'the Xbox' : /switch/i.test(m.model) ? 'the Switch' : 'the phone'; }
+  // Declan's meetups only: the calendar link and the shorter texts
+  function forDeclan(m) { var pt = partnerById(m.partner_id); return /^declan/i.test(String((pt && pt.name) || (isStaff() ? '' : profile.name) || '')); }
+  // a link the seller taps once so their own phone reminds them: time and place only, no names or numbers
+  function calLine(m, business) {
+    if (!forDeclan(m)) return '';
+    var pt = partnerById(m.partner_id), tz = meetTz(m.location, (pt && pt.timezone) || profile.timezone || 'Australia/Brisbane'), place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') ? '' : (m.location || '');
+    var q = 't=' + Math.round(new Date(m.starts_at).getTime() / 1000) + (place ? '&p=' + encodeURIComponent(place) : '') + (business ? '&b=1' : '') + (tz !== 'Australia/Brisbane' ? '&z=' + encodeURIComponent(tz) : '');
+    return '\n\nTap to add it to your calendar, so your phone reminds you: https://niyyz33.github.io/declan-app/add.html?' + q;
+  }
   // the "you're booked in" text for a seller or buyer
   function bookedText(m) {
     var pt = partnerById(m.partner_id), mine = !!(pt && pt.role === 'owner'), tz = meetTz(m.location, (pt && pt.timezone) || 'Australia/Brisbane');
@@ -491,8 +500,8 @@
     var model = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model, first = String(m.seller_name || '').split(' ')[0] || 'there';
     var place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') || !m.location ? '' : ' at ' + m.location;
     var pw = !sale && /iphone/i.test(model) ? ' It’ll need to be factory reset before we meet, so check you know your Apple ID password.' : '';
-    if (privateBuy(m)) return 'Hey ' + first + ', you’re all set for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + (m.pickup ? '' : place) + '. I’ll message you on the day to confirm.' + pw + ' If anything changes, just let me know.';
-    return 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + place + '. ' + (mine || !isStaff() ? 'I’ll' : 'We’ll') + ' message you on the day to confirm.' + pw + ' If anything changes, just let me know.';
+    if (privateBuy(m)) return 'Hey ' + first + ', you’re all set for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + (m.pickup ? '' : place) + '. I’ll message you on the day to confirm.' + pw + ' If anything changes, just let me know.' + calLine(m, false);
+    return 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + place + '. ' + (mine || !isStaff() ? 'I’ll' : 'We’ll') + ' message you on the day to confirm.' + pw + ' If anything changes, just let me know.' + calLine(m, m.via !== 'marketplace');
   }
   function bookedKey(m) { return 'c4p_bk_' + m.id + '_' + new Date(m.starts_at).getTime(); }
   function markBooked(key) { try { localStorage.setItem(key, '1'); } catch (e) { } }
@@ -2206,6 +2215,13 @@
       arriveTxt = 'Hey, I’m here for ' + theItem(m) + '.';
     }
     if (isPhone && !isSale(m)) hourTxt += ' Please make sure ' + (phonesOf(m) ? 'they’re' : 'it’s') + ' factory reset before you leave home.';
+    // Declan's normal buying texts, shorter: every detail still there, one thing per line
+    if (forDeclan(m) && !isSale(m) && !privateBuy(m)) {
+      var when = clock + (place ? ', ' + place : ''), many = phonesOf(m);
+      var bring = many ? (many.length === 2 ? 'both phones' : 'all ' + many.length + ' phones') + ' (' + many.map(function (x) { return x.model; }).join(', ') + ')' : 'your ' + phoneWord;
+      morningTxt = 'Morning ' + first + ', it’s ' + me + ' from Cash for Phones.\n' + (isToday ? 'Today' : day.slice(3)) + ' ' + when + '.\n' + pin.trim() + '\n\nBring ' + bring + ', charged. Cash on the spot after a quick check.\n' + (isPhone ? 'Important: factory reset ' + them + ' at home first (Settings > General > Transfer or Reset iPhone).' : 'Please factory reset it at home first if you can.') + '\n\nReply YES, or send me another time.';
+      hourTxt = 'Hey ' + first + ', it’s ' + me + '. See you in about an hour: ' + when + '.' + (isPhone ? '\nPlease make sure ' + (many ? 'they’re' : 'it’s') + ' factory reset before you leave home.' : '') + '\nMessage me when you’re close and I’ll find you.';
+    }
     if (busyDay(m)) {
       var bt = busyTexts(m, first, me, clock, day, place, pin, phonesOf(m) ? (phonesOf(m).length === 2 ? 'both phones' : 'all ' + phonesOf(m).length + ' phones') + ' (' + phonesOf(m).map(function (x) { return x.model; }).join(', ') + ')' : 'your ' + phoneWord, resetLine);
       morningTxt = bt.morning; hourTxt = bt.hour; arriveTxt = bt.arrive;

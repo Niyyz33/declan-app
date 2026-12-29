@@ -35,3 +35,34 @@ export function buildIcs(meetups, nowMs, who = { name: 'Declan', city: 'Townsvil
   lines.push('END:VCALENDAR');
   return lines.map(fold).join('\r\n') + '\r\n';
 }
+
+// ---- one meetup for the SELLER to add to their own calendar, from the link in the booking text.
+// Only a time and a place: no names, no numbers, and nothing is read from the database.
+function tzOffset(ms, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+}
+// 7 pm the evening before, in the meetup's own time zone
+export function nightBefore(startMs, tz) {
+  const off = tzOffset(startMs, tz), d = new Date(startMs + off);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - 1, 19) - off;
+}
+export function buildSellerIcs(q, nowMs) {
+  const t = Number(q.t), start = t * 1000;
+  if (!/^\d{10}$/.test(String(q.t)) || Math.abs(start - nowMs) > 400 * 86400000) return null;
+  const tz = /^Australia\/[A-Za-z_]+$/.test(q.z || '') ? q.z : 'Australia/Brisbane';
+  const place = String(q.p || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 120);
+  let night;
+  try { night = nightBefore(start, tz); } catch { return null; }
+  const title = q.b === '1' ? 'Cash for Phones meetup' : 'Phone meetup';
+  const alarm = (trigger, text) => ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(text), trigger, 'END:VALARM'];
+  let hash = 0; for (const c of place) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Phone meetup//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VEVENT', 'UID:meetup-' + t + '-' + hash + '@phonemeetup', 'DTSTAMP:' + stamp(nowMs), 'DTSTART:' + stamp(start), 'DTEND:' + stamp(start + 15 * 60000),
+    'SUMMARY:' + esc(title), ...(place ? ['LOCATION:' + esc(place)] : []), 'DESCRIPTION:' + esc('Need to change the time? Just reply to the text message.'), 'STATUS:CONFIRMED',
+    ...(night > nowMs ? alarm('TRIGGER;VALUE=DATE-TIME:' + stamp(night), 'Phone meetup tomorrow') : []),
+    ...alarm('TRIGGER:-PT2H', 'Phone meetup in 2 hours'),
+    'END:VEVENT', 'END:VCALENDAR',
+  ].map(fold).join('\r\n') + '\r\n';
+}
