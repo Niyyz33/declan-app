@@ -125,6 +125,20 @@ Deno.serve(async (req: Request) => {
     }
     await db.from('partner_meetups').update({ morning_reminded_at: new Date().toISOString() }).eq('id', m.id);
   }
+  // 1c. the afternoon before (Declan, 29 Dec 2026): most no-shows had simply forgotten. 3pm to 8pm the partner's time; the app has the drafted text.
+  let sentEve = 0;
+  const { data: eve } = await db.from('partner_meetups').select('*').eq('status', 'booked').is('day_before_reminded_at', null).gt('starts_at', new Date(now).toISOString()).lte('starts_at', new Date(now + 48 * 3600000).toISOString());
+  for (const m of eve ?? []) {
+    const w = who(m.partner_id), tz = mtz(m);
+    if (!/^declan/i.test(w?.name ?? '') || m.kind === 'sell' || m.via === 'marketplace') continue;
+    const dayIn = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: tz });
+    const hour = parseInt(new Date(now).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), 10);
+    if (dayIn(Date.parse(m.starts_at)) !== dayIn(now + 86400000) || hour < 15 || hour >= 20) continue;
+    if (now - Date.parse(m.change_at ?? m.created_at) < 2 * 3600000) continue; // only just booked: the confirmation has only just gone
+    const first = String(m.seller_name || '').split(' ')[0] || 'the seller', clock = new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+    sentEve += await send(m.partner_id, { title: `Ethan: remind ${first} about tomorrow`, body: `${clock}${m.location ? ' at ' + m.location : ''}. ${m.model}. Tap to send the day-before message.`, url: link(m, false), tag: 'eve-' + m.id, dedupe: 'eve-' + m.id + m.starts_at });
+    await db.from('partner_meetups').update({ day_before_reminded_at: new Date().toISOString() }).eq('id', m.id);
+  }
   // 2a. Ethan or the VA moved, relocated or cancelled a meetup the partner already knew about -> tell the partner (90s after the last edit, so a few quick edits are one alert)
   let sentChanged = 0;
   const { data: changed } = await db.from('partner_meetups').select('*').not('change_at', 'is', null).is('change_alerted_at', null).lt('change_at', new Date(now - 90000).toISOString()).gt('change_at', new Date(now - 86400000).toISOString());
@@ -137,7 +151,9 @@ Deno.serve(async (req: Request) => {
     const was = m.moved_from_at ?? m.starts_at, who2 = m.seller_name ?? 'the seller';
     let title = '', body = '';
     // a meetup whose time has already passed (e.g. an old one tidied away) is not worth an alert: nobody is turning up to it
-    if (new Date(was).getTime() < now) { await db.from('partner_meetups').update({ change_alerted_at: new Date().toISOString() }).eq('id', m.id); continue; }
+    // (but an old one REBOOKED to a time still to come is: 29 Dec 2026, Ben and Mark's new times were skipped silently)
+    const rebooked = m.status === 'booked' && new Date(m.starts_at).getTime() > now;
+    if (new Date(was).getTime() < now && !rebooked) { await db.from('partner_meetups').update({ change_alerted_at: new Date().toISOString() }).eq('id', m.id); continue; }
     if (m.change_kind === 'cancelled' || m.status === 'cancelled') {
       title = 'Meetup cancelled'; body = `Your ${clockOf(was)} meetup ${dayWord(was)} with ${who2} (${m.model}) has been cancelled.`;
     } else if (m.status === 'booked') {
@@ -420,5 +436,5 @@ Deno.serve(async (req: Request) => {
       await db.from('partners').update({ avail_asked_on: today }).eq('id', p.id);
     }
   }
-  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, toInventory, reminders, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeReminders2: sentOutcome2, soldSynced: sentSold, noShowAlerts: sentNoShow, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
+  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, dayBefore: sentEve, toInventory, reminders, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeReminders2: sentOutcome2, soldSynced: sentSold, noShowAlerts: sentNoShow, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
 });
