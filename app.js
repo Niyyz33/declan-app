@@ -862,7 +862,7 @@
     var hide = !session || current === 'login' || current === 'log' || current === 'edit' || current === 'sold' || current === 'fbdesc' || current === 'avail' || current === 'details' || current === 'dealsblock' || !current;
     $tabs.hidden = hide;
     if (hide) return;
-    var active = current === 'buyers' ? (isOwner() ? 'otoday' : 'home') : current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'ooutreach' || current === 'oship' || (isOwner() && (current === 'consoles' || current === 'cbook')) ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current === 'ctrade' ? 'csell' : current;
+    var active = current === 'buyers' ? (isOwner() ? 'otoday' : 'home') : current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'omoney' || current === 'osearch' || current === 'ooutreach' || current === 'oship' || (isOwner() && (current === 'consoles' || current === 'cbook')) ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current === 'ctrade' ? 'csell' : current;
     var ready = readyToShip().length;
     function tab(id, label, icon, extra) { return '<button class="tab ' + id + (active === id ? ' on' : '') + '" data-tab="' + id + '">' + icon + (extra || '') + '<span>' + label + '</span></button>'; }
     if (CONSOLE_APP) { if (window.CONSOLES) window.CONSOLES.tabs(setTabs, tab, ICON); }
@@ -3399,9 +3399,12 @@
     var todayRest = rest(d.today).map(meetRow).join('') + con0, tomorrowRest = rest(d.tomorrow).map(meetRow).join('') + con1;
     var stat = function (id, n, label) { return '<button type="button" class="stat' + (n ? '' : ' zero') + '" id="' + id + '"><b>' + n + '</b><span>' + label + '</span></button>'; };
     var tool = function (id, icon, label) { return '<button type="button" class="secondary tool" id="' + id + '">' + ic(icon) + '<span>' + label + '</span></button>'; };
-    shell('<h1 style="margin-bottom:0">Today</h1><div class="today-date">' + esc(new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })) + '</div><div id="pushcard"></div>' +
+    var plus = window.HQPLUS;
+    var stops = d.today.filter(function (r) { return r.p.role === 'owner' && r.m.status === 'booked' && r.m.location && new Date(r.m.starts_at).getTime() > now - 45 * 60000; }).map(function (r) { return r.m.location; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+    var route = stops.length > 1 ? '<a class="btnlink" style="margin-top:10px" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(stops[stops.length - 1]) + '&waypoints=' + encodeURIComponent(stops.slice(0, -1).join('|')) + '">' + ic('map-pin') + 'Route for your ' + stops.length + ' meetups</a>' : '';
+    shell('<div class="row between"><h1 style="margin-bottom:0">Today</h1>' + (plus ? plus.searchButton() : '') + '</div><div class="today-date">' + esc(new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })) + '</div><div id="pushcard"></div>' +
       '<div class="stats">' + stat('st-todo', todoShown.length, 'to do') + stat('st-meet', d.today.length, d.today.length === 1 ? 'meetup today' : 'meetups today') + stat('st-deals', freshDeals().length, 'new deals') + '</div>' +
-      (upNext ? '<h2>Next up · ' + until(upNext) + '</h2>' + meetRow(upNext) : '') +
+      (upNext ? '<h2>Next up · ' + until(upNext) + '</h2>' + meetRow(upNext) : '') + route + (plus ? plus.strip() : '') +
       '<h2 id="h-needs">Needs you</h2>' + (todoShown.length ? todoShown.map(needCard).join('') + '<div class="hint swipehint">Swipe one left to hide it.</div>' : '<div class="empty slim">All clear. Nothing waiting on you.</div>') +
       '<h2 id="h-meet">' + (upNext && d.today.indexOf(upNext) > -1 ? 'Later today' : 'Meetups today') + '</h2>' + (todayRest || '<div class="empty slim">' + (upNext && d.today.indexOf(upNext) > -1 ? 'Nothing else today.' : 'None today.') + '</div>') +
       (tomorrowRest || !d.tomorrow.length ? '<h2>Tomorrow</h2>' + (tomorrowRest || '<div class="empty slim">None booked yet.</div>') : '') +
@@ -3434,6 +3437,7 @@
     fillBuyersCard();
     $('toutreach').onclick = function () { go('ooutreach'); };
     renderPushCard();
+    if (plus) plus.bindToday();
   };
   // Ethan's own meetups, all in one place (cards with the texts, call, map and outcome buttons)
   function ownerMeetups() {
@@ -3604,7 +3608,8 @@
     var who = m ? partnerById(m.partner_id) : viewingPartner(), forMe = window.__bookFor === 'me'; window.__bookFor = null;
     if (!m && forMe) who = partnersList.filter(function (p) { return p.role === 'owner'; })[0] || who;
     var tz = who ? (who.timezone || 'Australia/Brisbane') : 'Australia/Brisbane';
-    shell('<h1>' + (m ? 'Edit meetup' : 'Book a meetup') + '</h1><div class="card">' +
+    var canPaste = !m && !!window.HQPLUS;
+    shell('<h1>' + (m ? 'Edit meetup' : 'Book a meetup') + '</h1>' + (canPaste ? '<div class="card"><label>Paste their message (optional)</label><textarea id="chat" rows="3" placeholder="e.g. tomorrow 4pm at Stockland, 0412 345 678, $250"></textarea><div class="hint" id="chath">It fills in the time, number, phone, price and place for you.</div></div>' : '') + '<div class="card">' +
       (!m && (bookOptions().length > 1 || consoleBookList().length) ? '<label>Booking for</label><select id="sp">' + bookOptions().map(function (p) { return '<option value="' + p.id + '"' + (who && who.id === p.id ? ' selected' : '') + '>' + esc(bookName(p)) + (p.role !== 'owner' && p.city_name ? ' · ' + esc(p.city_name) : '') + '</option>'; }).join('') + consoleBookList().map(function (p) { return '<option value="c:' + p.id + '">' + esc(p.name) + ' · consoles</option>'; }).join('') + '</select>' : '') +
       (!m ? '<label>Buying or selling?</label><select id="mk"><option value="buy">Buying</option><option value="buy_mp"' + (bookKind === 'buy' && bookVia === 'marketplace' ? ' selected' : '') + '>Buying off Marketplace</option><option value="sell"' + (bookKind === 'sell' ? ' selected' : '') + '>Selling</option></select>' : '') +
       '<div id="stockwrap" hidden><label>Which item from your stock?</label><select id="stk"><option value="">Loading your stock…</option></select><div class="hint" id="stkh">Only items marked for Marketplace are listed. Pick one so tapping Sold marks it sold in your app. Picking a console fills in what you’re selling.</div></div>' +
@@ -3678,6 +3683,25 @@
     }
     if ($('mk')) $('mk').onchange = function () { bookKind = this.value === 'sell' ? 'sell' : 'buy'; bookVia = this.value === 'buy_mp' ? 'marketplace' : 'lead'; applyKind(); };
     bindPhoneBlocks(); applyKind();
+    if ($('chat')) $('chat').oninput = function () {
+      var got = window.HQPLUS.readChat(this.value), did = [], set = function (el, v) { if (!el || v == null) return false; el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return true; };
+      if (got.when && set($('sw'), got.when)) did.push('time');
+      if (got.phone && set($('sc'), got.phone)) did.push('number');
+      var blk = document.querySelector('.pblock');
+      if (blk && got.model) {
+        // use the price list's own spelling (mini / Mini), and type it in if the list doesn't have that model
+        var known = catalogue.models.filter(function (x) { return x.name.toLowerCase() === got.model.toLowerCase(); })[0];
+        if (known && setBlockModel(blk, known.name)) { did.push('phone'); if (got.storage) set(blk.querySelector('.pm-gb'), String(got.storage)); }
+        else {
+          var ser = blk.querySelector('.pm-ser'), ms = blk.querySelector('.pm-sel'), sr = (got.model.match(/iPhone (\d+)/) || [])[1];
+          var fam = sr && ser ? Array.prototype.filter.call(ser.options, function (o) { return o.value.indexOf('iPhone ' + sr + ' ') === 0; })[0] : null;
+          if (fam && ms) { set(ser, fam.value); if (set(ms, '__other') && set(blk.querySelector('.pm-other'), got.model)) did.push('phone'); }
+        }
+      }
+      if (blk && got.price && set(blk.querySelector('.pm-quote'), got.price)) did.push('price');
+      if (got.place && set($('sl'), got.place)) did.push('place');
+      $('chath').textContent = did.length ? 'Filled in: ' + did.join(', ') + '. Check them before you book.' : 'It fills in the time, number, phone, price and place for you.';
+    };
     $('addphone').onclick = function () { $('pblocks').insertAdjacentHTML('beforeend', phoneBlock(null)); bindPhoneBlocks(); };
     // the best free times, one tap each (Declan and Ethan's own; the 1 pm finding comes from Declan's numbers)
     function slotChips(p, v) {
@@ -3913,6 +3937,7 @@
     meetups: function () { return meetups; }, allMeetups: allMeetups, partners: function () { return partnersList; }, setPartners: function (l) { partnersList = l; save('partners', l); },
     avail: function () { return avail; }, availFor: availFor, inWins: inWins, dayKey: dayKey, hmText: hmText, inputMin: inputMin, partnerById: partnerById, viewingPartner: viewingPartner,
     timesTable: timesTable, forOwnerMeetup: forOwnerMeetup, zonedToUtc: zonedToUtc, toZonedInput: toZonedInput, meetTz: meetTz, typedTz: typedTz, tzHint: tzHint, askConfirm: askConfirm, tzParts: tzParts, fmtWhen: fmtWhen, meetupSections: meetupSections, bindMeetupActions: bindMeetupActions, availOwnerCard: availOwnerCard,
+    ic: ic, deals: function () { return deals; }, phones: function () { return serverPhones; }, isOwner: isOwner,
     refreshPhones: refreshPhones, renderPushCard: renderPushCard, typingNow: typingNow, current: function () { return current; }, renderBanner: renderBanner, versionText: function () { return versionText(VERSION); },
     logout: async function () { try { await sb.auth.signOut(); } catch (e) { /* offline */ } session = null; current = ''; clearCaches(); go('login'); }
   };

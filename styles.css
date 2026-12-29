@@ -476,3 +476,29 @@ button.tool .ic { width: 22px; height: 22px; margin: 0; color: var(--blue2); }
 .dealline.none { font-size: 14px; font-weight: 500; color: var(--muted); }
 .wk .wk-day.quiet { flex-direction: row; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; margin-top: 0; }
 .ptr--ptr .ptr--text, .ptr--ptr .ptr--icon { color: var(--muted); }
+
+/* 29 Dec 2026: Money screen, search */
+.searchbtn { width: 44px; min-height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.searchbtn .ic { width: 20px; height: 20px; margin: 0; }
+.card.strip { display: flex; align-items: flex-end; gap: 14px; }
+.strip-l { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; font-size: 13px; }
+.strip-n { font-size: 28px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.bars { display: flex; align-items: flex-end; gap: 4px; height: 56px; width: 110px; flex: none; }
+.bars > i { flex: 1; border-radius: 3px; background: #2b3f6b; transform-origin: bottom; animation: grow .5s var(--ease) both; }
+.bars > i.now { background: var(--green); }
+.bars.tall { width: auto; height: 140px; gap: 6px; margin-top: 12px; }
+button.barcol { flex: 1; min-width: 0; height: 100%; padding: 0; margin: 0; min-height: 0; background: none; border: 0; border-radius: 0; box-shadow: none; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 6px; color: var(--muted); font-size: 11px; font-weight: 500; }
+.barcol i { display: block; border-radius: 5px; background: #2b3f6b; transform-origin: bottom; animation: grow .5s var(--ease) both; }
+.barcol.now i { background: var(--green); }
+.barcol.now span { color: var(--text); }
+@keyframes grow { from { transform: scaleY(0); } }
+.card.hero .hero-n { font-size: 44px; font-weight: 800; line-height: 1.1; margin: 4px 0; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.hero .muted, .hero .ok, .hero .err { font-size: 13px; }
+number-flow { line-height: 1; }
+.stats.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 10px; }
+div.stat { display: flex; flex-direction: column; gap: 2px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.oldrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); margin-top: 8px; }
+.oldrow span { min-width: 0; } .oldrow small { display: block; color: var(--muted); font-size: 12px; } .oldrow b { flex: none; font-variant-numeric: tabular-nums; }
+button.hit { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; margin-bottom: 8px; min-width: 0; overflow-wrap: anywhere; }
+button.hit b { font-size: 15px; } button.hit span { font-size: 13px; color: var(--muted); font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { .bars > i, .barcol i { animation: none; } }

@@ -18,7 +18,15 @@ Deno.serve(async (req: Request) => {
   if (!me || me.role !== 'owner') return json({ error: 'Not allowed' }, 403);
   const url = Deno.env.get('APP_SYNC_URL'), key = Deno.env.get('APP_SYNC_KEY');
   if (!url || !key) return json({ error: 'Stock link is not set up' }, 500);
-  const r = await fetch(`${url}/inventory_items?select=id,phone_model,storage_gb,colour,battery_health_percent,issues,purchase_cost_cents,purchased_at&status=eq.in_stock&sell_advice=ilike.Marketplace*&order=purchased_at.desc&limit=200`, { headers: { apikey: key, Authorization: `Bearer ${key}`, 'x-c4p-key': Deno.env.get('APP_SYNC_SECRET') ?? '' } });
+  const headers = { apikey: key, Authorization: `Bearer ${key}`, 'x-c4p-key': Deno.env.get('APP_SYNC_SECRET') ?? '' };
+  // HQ's Money screen: what was bought and sold. No seller names or notes leave the database.
+  const body = await req.json().catch(() => ({}));
+  if (body?.action === 'money') {
+    const m = await fetch(`${url}/inventory_items?select=id,phone_model,storage_gb,colour,battery_health_percent,purchase_cost_cents,purchased_at,sold_price_cents,sold_at,sold_paid,sold_platform,status,shipped_at&status=in.(in_stock,sold,shipped)&order=purchased_at.desc&limit=2000`, { headers });
+    if (!m.ok) return json({ error: 'Could not read sales' }, 502);
+    return json({ rows: await m.json() });
+  }
+  const r = await fetch(`${url}/inventory_items?select=id,phone_model,storage_gb,colour,battery_health_percent,issues,purchase_cost_cents,purchased_at&status=eq.in_stock&sell_advice=ilike.Marketplace*&order=purchased_at.desc&limit=200`, { headers });
   if (!r.ok) return json({ error: 'Could not read stock' }, 502);
   return json({ items: await r.json() });
 });
