@@ -490,8 +490,9 @@
     var day = key(d) === key(new Date()) ? 'today' : key(d) === key(new Date(Date.now() + 86400000)) ? 'tomorrow' : d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz });
     var model = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model, first = String(m.seller_name || '').split(' ')[0] || 'there';
     var place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') || !m.location ? '' : ' at ' + m.location;
-    if (privateBuy(m)) return 'Hey ' + first + ', you’re all set for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + (m.pickup ? '' : place) + '. I’ll message you on the day to confirm. If anything changes, just let me know.';
-    return 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + place + '. ' + (mine || !isStaff() ? 'I’ll' : 'We’ll') + ' message you on the day to confirm. If anything changes, just let me know.';
+    var pw = !sale && /iphone/i.test(model) ? ' It’ll need to be factory reset before we meet, so check you know your Apple ID password.' : '';
+    if (privateBuy(m)) return 'Hey ' + first + ', you’re all set for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + (m.pickup ? '' : place) + '. I’ll message you on the day to confirm.' + pw + ' If anything changes, just let me know.';
+    return 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + place + '. ' + (mine || !isStaff() ? 'I’ll' : 'We’ll') + ' message you on the day to confirm.' + pw + ' If anything changes, just let me know.';
   }
   function bookedKey(m) { return 'c4p_bk_' + m.id + '_' + new Date(m.starts_at).getTime(); }
   function markBooked(key) { try { localStorage.setItem(key, '1'); } catch (e) { } }
@@ -2180,7 +2181,8 @@
     var spot = place ? ' at ' + place : '', pin = myMap ? ' Pin: ' + myMap : place ? ' Pin: https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(place) : ' I’ll send you the exact spot.';
     var phoneWord = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model;
     // asked in the morning so it is done at home: away from home an iPhone can make them wait an hour to sign out
-    var resetLine = ' If ' + (phonesOf(m) ? 'they' : 'it') + ' could be factory reset and charged before you leave home, that’d be great.';
+    var isPhone = !!phonesOf(m) || /iphone|^\s*\d/i.test(String(m.model)), them = phonesOf(m) ? 'them' : 'it';
+    var resetLine = isPhone ? ' Important: please factory reset ' + them + ' at home before you come (Settings > General > Transfer or Reset iPhone), and bring ' + them + ' charged.' : ' If it could be factory reset before you leave home, that’d be great.';
     var morningTxt = 'Morning ' + first + '! It’s ' + me + ' from Cash for Phones. Just confirming your meetup ' + day + ' at ' + clock + spot + '.' + pin + ' Bring ' + (phonesOf(m) ? (phonesOf(m).length === 2 ? 'both phones' : 'all ' + phonesOf(m).length + ' phones') + ' (' + phonesOf(m).map(function (x) { return x.model; }).join(', ') + ')' : 'your ' + phoneWord) + ' and I’ll pay cash on the spot after a quick check.' + resetLine + ' Reply YES to confirm, or message me if the time needs to change.';
     var hourTxt = 'Hey ' + first + ', it’s ' + me + '. See you in about an hour, ' + clock + spot + '. Message me when you’re close and I’ll come and find you.';
     var arriveTxt = 'Hey ' + first + ', it’s ' + me + '. I’ve just arrived' + spot + '.';
@@ -2203,6 +2205,7 @@
       hourTxt = 'Hey ' + first + ', see you in about an hour, ' + clock + at + '. Message me if anything changes.';
       arriveTxt = 'Hey, I’m here for ' + theItem(m) + '.';
     }
+    if (isPhone && !isSale(m)) hourTxt += ' Please make sure ' + (phonesOf(m) ? 'they’re' : 'it’s') + ' factory reset before you leave home.';
     if (busyDay(m)) {
       var bt = busyTexts(m, first, me, clock, day, place, pin, phonesOf(m) ? (phonesOf(m).length === 2 ? 'both phones' : 'all ' + phonesOf(m).length + ' phones') + ' (' + phonesOf(m).map(function (x) { return x.model; }).join(', ') + ')' : 'your ' + phoneWord, resetLine);
       morningTxt = bt.morning; hourTxt = bt.hour; arriveTxt = bt.arrive;
