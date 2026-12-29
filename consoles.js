@@ -56,18 +56,23 @@
     var who = String(name || '').trim().split(/\s+/)[0];
     return (kind === 'buy' ? 'Hi ' + (who || 'there') + ', thanks again for today.' : 'Thanks for buying, hope you enjoy it.') + ' If you were happy with how it went, a quick Google review would really help us out:\n' + link + '\n\nCash for Phones Townsville';
   }
-  function consoleName(model) { return isSwitch(model) ? 'Nintendo ' + model : model; }
-  function listingTitle(model, x) {
-    var plus = [];
-    if (x.pads === 2) plus.push(isSwitch(model) ? 'extra controller' : '2 controllers');
-    else if (x.pads === 1 && !isSwitch(model)) plus.push('controller');
-    if (x.dock && model !== 'Switch Lite' && isSwitch(model)) plus.push('dock');
-    if (String(x.games || '').trim()) plus.push('games');
-    var last = plus.pop();
-    return consoleName(model) + (last ? ' with ' + (plus.length ? plus.join(', ') + ' and ' + last : last) : '');
+  // Listing wording dictated by Ethan 29 Dec, same shape as the phone ones. Keep this structure.
+  function fullName(model) {
+    if (isSwitch(model)) return 'Nintendo ' + model;
+    if (/^PS5/.test(model)) return 'PlayStation 5' + model.slice(3).replace(/Disc$/, 'Disc Edition').replace(/Digital$/, 'Digital Edition');
+    return model.replace(/ (512GB|1TB)$/, '').replace(/Digital$/, 'Digital Edition');
   }
+  function storageChoices(model) { return /^PS5/.test(model) ? (model === 'PS5 Pro' ? [] : ['825GB', '1TB']) : /Series S/.test(model) ? ['512GB', '1TB'] : /Series X/.test(model) ? ['1TB', '2TB'] : []; }
+  function storageOf(model, x) {
+    if (x.storage) return x.storage;
+    if (model === 'PS5 Pro') return '2TB';
+    if (/^PS5/.test(model)) return /Slim/.test(model) ? '1TB' : '825GB';
+    var named = / (512GB|1TB)$/.exec(model);
+    return named ? named[1] : /Series X/.test(model) ? '1TB' : '';
+  }
+  function listingTitle(model, x) { var st = storageOf(model, x); return fullName(model) + (st ? ' - ' + st : ''); }
   function listingText(model, x) {
-    var name = consoleName(model), inc = [];
+    var inc = [];
     if (x.pads === 2) inc.push(isSwitch(model) ? 'an extra controller' : '2 controllers');
     else if (x.pads === 1) inc.push(isSwitch(model) ? 'the Joy-Cons' : '1 controller');
     if (x.dock && model !== 'Switch Lite') inc.push('the dock');
@@ -75,10 +80,12 @@
     if (x.box) inc.push('the original box');
     var extra = String(x.extra || '').trim().replace(/[.,\s]+$/, '');
     if (extra) inc.push(extra);
-    var games = String(x.games || '').trim();
+    var games = String(x.games || '').trim().replace(/[.,\s]+$/, '');
     if (games) inc.push('games: ' + games);
-    var list = inc.length > 1 ? inc.slice(0, -1).join(', ') + ' and ' + inc[inc.length - 1] : inc[0];
-    return name + ' for sale.\n\nWorks properly, factory reset and ready to set up.' + (list ? '\nComes with ' + list + '.' : '') + '\n\nHappy to take an old iPhone as a trade-in too.\n\nCash or bank transfer.';
+    var lines = [listingTitle(model, x) + '.', ''];
+    if (inc.length) lines.push('Comes with ' + (inc.length > 1 ? inc.slice(0, -1).join(', ') + ' and ' + inc[inc.length - 1] : inc[0]) + '.', '');
+    lines.push('Has been factory reset and ready for the next user.', 'Will take your old iPhone as trade-in value towards it 🔄', '', 'Pickup located in Kirwan 4817.', 'Feel free to message me with any questions 😊');
+    return lines.join('\n');
   }
   // the text Aston sends the seller an hour before: no name and no business, so it reads like a private buyer
   function confirmText(r, now) {
@@ -338,7 +345,8 @@
       '<div style="margin-top:6px">List it around <b>' + money(ask) + '</b></div><div class="muted">' + (isSelf(partner()) ? 'Profit at that price ' + money(ask - r.paid_cents) : 'Ethan’s commission ' + money(r.commission_cents) + ', owed once it sells') + '</div>' +
       '<label>What comes with it?</label><div class="chips">' + chip(r.id, 'pads', 1, sw ? 'Joy-Cons' : '1 controller', o.pads === 1) + chip(r.id, 'pads', 2, sw ? 'Extra controller' : '2 controllers', o.pads === 2) +
       chip(r.id, 'cables', 1, sw ? 'Charger' : 'Cables', o.cables) + (sw && r.model !== 'Switch Lite' ? chip(r.id, 'dock', 1, 'Dock', o.dock) : '') + chip(r.id, 'box', 1, 'Box', o.box) + '</div>' +
-      '<label>Anything else with it? (optional)</label><input data-cextra="' + r.id + '" autocomplete="off" value="' + esc(o.extra || '') + '" placeholder="e.g. a headset, charging dock">' +
+      (storageChoices(r.model).length ? '<label>Storage</label><div class="chips">' + storageChoices(r.model).map(function (g) { return chip(r.id, 'storage', g, g, storageOf(r.model, o) === g); }).join('') + '</div>' : '') +
+      '<label>Accessories (optional)</label><input data-cextra="' + r.id + '" autocomplete="off" value="' + esc(o.extra || '') + '" placeholder="e.g. a headset, charging dock">' +
       '<label>Games (optional)</label><input data-cgames="' + r.id + '" autocomplete="off" value="' + esc(o.games) + '" placeholder="e.g. Mario Kart, Zelda">' +
       (sw ? '<div class="hint">Put 2 games at most with it. Sell any others on their own, about $40 to $50 each with the case.</div>' : '') +
       '<details class="how" style="margin-top:12px"><summary><b>Photos to take</b></summary>' + photoGuide(r.model) + '</details>' +
@@ -486,7 +494,7 @@
       b.onclick = function () {
         var x = b.getAttribute('data-copt').split('|'), r = D.rows.filter(function (y) { return y.id === x[0]; })[0];
         var o = opts[x[0]] || { pads: 1, cables: true, dock: isSwitch(r.model), box: false, games: '' };
-        if (x[1] === 'pads') o.pads = o.pads === +x[2] ? 0 : +x[2]; else o[x[1]] = !o[x[1]];
+        if (x[1] === 'pads') o.pads = o.pads === +x[2] ? 0 : +x[2]; else if (x[1] === 'storage') o.storage = x[2]; else o[x[1]] = !o[x[1]];
         opts[x[0]] = o; A.save('consoleopts', opts); redraw();
       };
     });

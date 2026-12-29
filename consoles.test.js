@@ -5,7 +5,7 @@ assert.strictEqual(C.tally([], []).owed, 0);
 const m = { 'PS5 Pro 2TB': 'PS5 Pro', 'PS5 slim digital edition': 'PS5 Slim Digital', 'Ps5 Slim 1tb': 'PS5 Slim Disc', 'PlayStation 5 console': 'PS5 Disc', 'PS5 digital': 'PS5 Digital', 'Xbox series X - 1TB plus headset': 'Xbox Series X', 'Xbox Series S 1TB black': 'Xbox Series S 1TB', 'Xbox series s': 'Xbox Series S 512GB', 'Nintendo Switch 2 Console (UNOPENED)': 'Switch 2', 'Nintendo Switch Lite': 'Switch Lite', 'Switch OLED white': 'Switch OLED', 'Nintendo Switch Console Bundle': 'Switch', 'Xbox One': '', 'iPhone 13': '' };
 for (const k in m) assert.strictEqual(C.modelFromText(k), m[k], k);
 const t = C.listingText('Switch OLED', { pads: 1, cables: true, dock: true, box: false, games: 'Mario Kart' });
-assert.ok(t.startsWith('Nintendo Switch OLED for sale.') && t.includes('the Joy-Cons, the dock, the charger and games: Mario Kart') && !/[—–]/.test(t));
+assert.ok(t.startsWith('Nintendo Switch OLED.') && t.includes('the Joy-Cons, the dock, the charger and games: Mario Kart') && !/[—–]/.test(t));
 assert.ok(!C.listingText('PS5 Disc', { pads: 0, games: '' }).includes('Comes with'));
 const now = new Date('2026-12-23T01:00:00Z'), msg = C.confirmText({ model: 'PS5 Disc', seller_name: 'Sam Lee', location: 'Stockland', pickup_at: '2026-12-23T05:00:00Z' }, now);
 assert.ok(msg.startsWith('Hi Sam, just confirming I’m still good to pick up the PS5 Disc today at 3:00pm at Stockland.') && !/Cash for|Aston|Ethan|[—–]|reset/.test(msg), msg);
@@ -13,9 +13,12 @@ assert.strictEqual(C.hereText('PS5 Disc', false, 'Sam Lee'), 'Hey, I’m here fo
 assert.strictEqual(C.hereText('PS5 Disc', true, 'Sam Lee'), 'Hi Sam, I’m here with the PS5 Disc now.');
 assert.ok(C.listingText('PS5 Disc', { pads: 1 }).includes('trade-in') && !/Cash for/.test(C.listingText('PS5 Disc', { pads: 1 })));
 assert.strictEqual(C.tradeOffer(39000, [5000, 6000]), 28000); assert.strictEqual(C.tradeOffer(5000, [10000]), 0); assert.strictEqual(C.tradeOffer(13500, []), 13000);
-assert.strictEqual(C.listingTitle('PS5 Disc', { pads: 2, games: 'FC 27' }), 'PS5 Disc with 2 controllers and games');
-assert.strictEqual(C.listingTitle('Switch OLED', { pads: 1, dock: true }), 'Nintendo Switch OLED with dock');
-assert.ok(!/pick ?up/i.test(C.listingText('PS5 Disc', { pads: 1 })));
+assert.strictEqual(C.listingTitle('PS5 Disc', { pads: 2, games: 'FC 27' }), 'PlayStation 5 Disc Edition - 825GB');
+assert.strictEqual(C.listingTitle('Switch OLED', { pads: 1, dock: true }), 'Nintendo Switch OLED');
+assert.strictEqual(C.listingText('PS5 Disc', { pads: 1, cables: true, extra: 'a headset' }), 'PlayStation 5 Disc Edition - 825GB.\n\nComes with 1 controller, all cables and a headset.\n\nHas been factory reset and ready for the next user.\nWill take your old iPhone as trade-in value towards it 🔄\n\nPickup located in Kirwan 4817.\nFeel free to message me with any questions 😊');
+assert.strictEqual(C.listingTitle('PS5 Slim Digital', { storage: '825GB' }), 'PlayStation 5 Slim Digital Edition - 825GB');
+assert.strictEqual(C.listingTitle('PS5 Pro', {}), 'PlayStation 5 Pro - 2TB');
+assert.strictEqual(C.listingTitle('Xbox Series S 512GB', {}), 'Xbox Series S - 512GB');
 // $2,000 budget, a $600 PS5 bought, sold for $750, $655 paid back
 const sent = { id: 'a', kind: 'lent', cents: 200000, at: '2026-12-01' }, ps5 = { model: 'PS5 Disc', status: 'bought', paid_cents: 60000, commission_cents: 5500, bought_at: '2026-12-02' };
 let x = C.tally([ps5], [sent]); assert.deepStrictEqual([x.owed, x.cash, x.held, x.toCome], [200000, 140000, 60000, 5500]);
