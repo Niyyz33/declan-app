@@ -480,11 +480,12 @@
   // A partner buying a Marketplace listing Ethan found: the seller only knows a private person is buying. No name, no business, no review link.
   function privateBuy(m) { return !!m && m.kind !== 'sell' && m.via === 'marketplace' && !forOwnerMeetup(m); }
   function theItem(m) { var n = phonesOf(m); return n ? 'the phones' : /playstation|ps5/i.test(m.model) ? 'the PS5' : /xbox/i.test(m.model) ? 'the Xbox' : /switch/i.test(m.model) ? 'the Switch' : 'the phone'; }
-  // Declan's meetups only: the calendar link and the shorter texts
+  // the calendar link, shorter texts and day-before message: Declan's meetups (Townsville) and Ethan's own (Brisbane)
   function forDeclan(m) { var pt = partnerById(m.partner_id); return /^declan/i.test(String((pt && pt.name) || (isStaff() ? '' : profile.name) || '')); }
+  function newTexts(m) { return forDeclan(m) || forOwnerMeetup(m); }
   // a link the seller taps once so their own phone reminds them: time and place only, no names or numbers
   function calLine(m, business) {
-    if (!forDeclan(m)) return '';
+    if (!newTexts(m)) return '';
     var pt = partnerById(m.partner_id), tz = meetTz(m.location, (pt && pt.timezone) || profile.timezone || 'Australia/Brisbane'), place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') ? '' : (m.location || '');
     var q = 't=' + Math.round(new Date(m.starts_at).getTime() / 1000) + (place ? '&p=' + encodeURIComponent(place) : '') + (business ? '&b=1' : '') + (tz !== 'Australia/Brisbane' ? '&z=' + encodeURIComponent(tz) : '');
     return '\n\nTap to add it to your calendar, so your phone reminds you: https://niyyz33.github.io/declan-app/add.html?' + q;
@@ -501,7 +502,7 @@
     var place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') || !m.location ? '' : ' at ' + m.location;
     var pw = !sale && /iphone/i.test(model) ? ' It’ll need to be factory reset before we meet, so check you know your Apple ID password.' : '';
     if (privateBuy(m)) return 'Hey ' + first + ', you’re all set for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + (m.pickup ? '' : place) + '. I’ll message you on the day to confirm.' + pw + ' If anything changes, just let me know.' + calLine(m, false);
-    return 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + place + '. ' + (mine || !isStaff() ? 'I’ll' : 'We’ll') + ' message you on the day to confirm.' + pw + ' If anything changes, just let me know.' + calLine(m, m.via !== 'marketplace');
+    return 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + place + '. ' + (mine || !isStaff() ? 'I’ll' : 'We’ll') + ' message you on the day to confirm.' + pw + ' If anything changes, just let me know.' + calLine(m, m.via !== 'marketplace' && !(sale && forOwnerMeetup(m)));
   }
   function bookedKey(m) { return 'c4p_bk_' + m.id + '_' + new Date(m.starts_at).getTime(); }
   function markBooked(key) { try { localStorage.setItem(key, '1'); } catch (e) { } }
@@ -1389,6 +1390,8 @@
     all('[data-pview]').forEach(function (b) { b.onclick = function () { phonesView = b.getAttribute('data-pview'); go('phones', undefined, true); }; });
     all('[data-skind]').forEach(function (b) { b.onclick = function () { stockKind = b.getAttribute('data-skind'); go('phones', undefined, true); }; });
   }
+  var LABELS_ON = false; // Ethan, 29 Dec: off until Declan has the label printer
+  function labelBtn(p) { return LABELS_ON ? '<button class="secondary small" data-label="' + p.id + '">Label</button>' : ''; }
   function viewStock() {
     var mint = inStock('mint'), dmg = inStock('damaged'), list = stockKind === 'damaged' ? dmg : mint;
     Object.keys(sentTick).forEach(function (id) { if (!dmg.some(function (p) { return p.id === id; })) delete sentTick[id]; });
@@ -1399,8 +1402,8 @@
       var faults = (p.issues || []).length ? '<div style="margin-top:6px;overflow-wrap:anywhere">' + esc(p.issues.join(', ')) + '</div>' : '';
       var note = p.notes ? '<div class="muted" style="margin-top:4px;overflow-wrap:anywhere">' + esc(p.notes) + '</div>' : '';
       var acts = stockKind === 'damaged'
-        ? '<button type="button" class="chip' + (sentTick[p.id] ? ' on good' : '') + '" style="width:100%;margin-top:10px;text-align:center" data-tick="' + p.id + '">' + (sentTick[p.id] ? 'In this parcel' : 'Tick if you’ve sent it') + '</button><div class="acts"><button class="secondary small" data-label="' + p.id + '">Label</button><button class="secondary small" data-edit="' + p.id + '">Edit</button></div>'
-        : '<div class="acts"><button class="small" data-sold="' + p.id + '">Mark sold</button><button class="secondary small" data-label="' + p.id + '">Label</button><button class="secondary small" data-fb="' + p.id + '">Facebook description</button><button class="secondary small" data-edit="' + p.id + '">Edit</button></div>';
+        ? '<button type="button" class="chip' + (sentTick[p.id] ? ' on good' : '') + '" style="width:100%;margin-top:10px;text-align:center" data-tick="' + p.id + '">' + (sentTick[p.id] ? 'In this parcel' : 'Tick if you’ve sent it') + '</button><div class="acts">' + labelBtn(p) + '<button class="secondary small" data-edit="' + p.id + '">Edit</button></div>'
+        : '<div class="acts"><button class="small" data-sold="' + p.id + '">Mark sold</button>' + labelBtn(p) + '<button class="secondary small" data-fb="' + p.id + '">Facebook description</button><button class="secondary small" data-edit="' + p.id + '">Edit</button></div>';
       return '<div class="card phonecard"><div class="name">' + esc(phoneName(p)) + '</div><div class="meta">' + esc(line) + '</div>' + faults + note + (b ? '<div class="muted" style="margin-top:4px">' + (b.label_sent_at ? 'Label ready, not sent yet' : 'Waiting for label') + '</div>' : '') + acts + '</div>';
     }).join('');
     var bottom = stockKind === 'damaged' && dmg.length
@@ -2251,11 +2254,11 @@
     var opts = openTimes(m.partner_id, m.id, fromKey), place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') ? '' : (m.location || '');
     var phoneWord = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model;
     if (m.pickup) place = ''; // we go to them, so no meeting spot
-    // Declan's sellers get two real times to choose between, not a wide window
-    var picks = forDeclan(m) && !m.pickup && !privateBuy(m) ? nextSlots(m.partner_id, m.id, fromKey, 2, 1) : [];
+    // two real times to choose between, not a wide window (Ethan's own only when he has put his free times in)
+    var picks = (forDeclan(m) || (forOwnerMeetup(m) && opts.length)) && !m.pickup && !privateBuy(m) ? nextSlots(m.partner_id, m.id, fromKey, 2, 1) : [];
     if (picks.length) {
       var offer = ' Does ' + picks.map(function (o) { return o.label; }).join(' or ') + ' work' + (place ? ' at ' + place : '') + '? Or send me another time.';
-      return why === 'noshow' ? 'Hey ' + first + ', it’s ' + brand + '. Looks like we missed each other, no stress! ' + (isSale(m) ? 'The ' + phoneWord + ' is still available.' : 'We’re still keen to buy your ' + phoneWord + '.') + offer : 'Hey ' + first + ', no worries at all, it’s ' + brand + '.' + offer;
+      return why === 'noshow' ? 'Hey ' + first + ', it’s ' + brand + '. Looks like we missed each other, no stress! ' + (isSale(m) ? 'The ' + phoneWord + ' is still available.' : (own ? 'I’m' : 'We’re') + ' still keen to buy your ' + phoneWord + '.') + offer : 'Hey ' + first + ', no worries at all, it’s ' + brand + '.' + offer;
     }
     var times = opts.length ? (m.pickup ? ' We can come to you ' : own ? ' I can do ' : ' We can do ') + opts.map(function (o) { return o.label + ' between ' + o.text; }).join(', or ') + (place ? ' at ' + place : '') + '. Which suits you best?' : (fromKey ? ' What day and time next week suits you' : ' What day and time suits you') + (place ? ' to meet at ' + place : '') + '?';
     if (privateBuy(m)) {
@@ -2348,8 +2351,8 @@
       arriveTxt = 'Hey, I’m here for ' + theItem(m) + '.';
     }
     if (isPhone && !isSale(m)) hourTxt += ' Please make sure ' + (phonesOf(m) ? 'they’re' : 'it’s') + ' factory reset before you leave home.';
-    // Declan's normal buying texts, shorter: every detail still there, one thing per line
-    if (forDeclan(m) && !isSale(m) && !privateBuy(m)) {
+    // normal buying texts, shorter: every detail still there, one thing per line (Ethan's Marketplace ones keep their own wording)
+    if (newTexts(m) && !isSale(m) && !privateBuy(m) && !(forOwnerMeetup(m) && m.via === 'marketplace')) {
       var when = clock + (place ? ', ' + place : ''), many = phonesOf(m);
       var bring = many ? (many.length === 2 ? 'both phones' : 'all ' + many.length + ' phones') + ' (' + many.map(function (x) { return x.model; }).join(', ') + ')' : 'your ' + phoneWord;
       morningTxt = 'Morning ' + first + ', it’s ' + me + ' from Cash for Phones.\n' + (isToday ? 'Today' : day.slice(3)) + ' ' + when + '.\n' + pin.trim() + '\n\nBring ' + bring + ', charged. Cash on the spot after a quick check.\n' + (isPhone ? 'Important: factory reset ' + them + ' at home first (Settings > General > Transfer or Reset iPhone).' : 'Please factory reset it at home first if you can.') + '\n\nReply YES, or send me another time.';
@@ -2366,16 +2369,28 @@
       bookedBtn = '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink ' + (was ? '' : 'green') + '" data-booked="' + bookedKey(m) + '" href="' + smsTo(tel, bookedText(m)) + '">Booking confirmation' + (was ? ' ✓' : '') + '</a></div>';
     }
     var sentAt = function (iso) { return iso ? ' ✓' : ''; };
-    var msgBtn = function (kind, txt, label, at) { return '<a class="btnlink ' + (at || (ahead && forDeclan(m) && kind !== 'daybefore') ? '' : 'green') + '" data-msent="' + kind + '" data-mid="' + m.id + '" href="' + smsTo(tel, txt) + '">' + label + sentAt(at) + '</a>'; };
+    var msgBtn = function (kind, txt, label, at) { return '<a class="btnlink ' + (at || (ahead && newTexts(m) && kind !== 'daybefore') ? '' : 'green') + '" data-msent="' + kind + '" data-mid="' + m.id + '" href="' + smsTo(tel, txt) + '">' + label + sentAt(at) + '</a>'; };
     // the afternoon before a meetup (Declan, 29 Dec): most no-shows had simply forgotten
     var tomorrow = d.toLocaleDateString('en-CA', { timeZone: tz }) === dayKey(1, tz);
-    if (tomorrow && forDeclan(m) && !isSale(m) && !privateBuy(m)) {
-      var eveTxt = 'Hey ' + first + ', it’s ' + me + ' from Cash for Phones. Just a reminder about tomorrow:\n' + clock + (place ? ', ' + place : '') + '.\n' + pin.trim() + '\n\n' + (isPhone ? 'Tonight, back ' + them + ' up to iCloud (your new phone can restore from it), then factory reset ' + them + ' before you come.\n\n' : '') + 'Reply YES to lock it in, or send me another time.';
-      bookedBtn += '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + msgBtn('daybefore', eveTxt, 'Day-before message', m.day_before_sent_at) + '</div>';
+    if (tomorrow && newTexts(m)) {
+      var ownEve = forOwnerMeetup(m), saleEve = isSale(m), cityEve = String((staff ? pt && pt.city_name : profile.city_name) || '').trim();
+      var fromEve = privateBuy(m) ? '' : ownEve && (saleEve || m.via === 'marketplace') ? me + ' from Marketplace' : saleEve ? 'Cash for Phones' + (cityEve ? ' ' + cityEve : '') : me + ' from Cash for Phones';
+      var eveFor = function (hello) {
+        return hello + ' ' + first + (fromEve ? ', it’s ' + fromEve : '') + '. Just a reminder about tomorrow' + (saleEve ? ', you’re collecting the ' + phoneWord : '') + ':\n' + clock + (place ? ', ' + place : '') + '.\n' + pin.trim() + '\n\n' +
+          (isPhone && !saleEve ? 'Tonight, back ' + them + ' up to iCloud (your new phone can restore from it), then factory reset ' + them + ' before you come.\n\n' : '') + 'Reply YES to lock it in, or send me another time.';
+      };
+      var pmHref = smsTo(tel, eveFor('Afternoon')), nightHref = smsTo(tel, eveFor('Evening')), night = isNight(tz);
+      bookedBtn += '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink ' + (m.day_before_sent_at ? '' : 'green') + '" data-msent="daybefore" data-mid="' + m.id + '" data-tz="' + esc(tz || '') + '" data-pm="' + esc(pmHref) + '" data-night="' + esc(nightHref) + '" href="' + esc(night ? nightHref : pmHref) + '">' + (night ? 'Night message' : 'Afternoon message') + sentAt(m.day_before_sent_at) + '</a></div>';
     }
     return (m.reschedule_requested_at ? '' : bookedBtn + '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + msgBtn('morning', morningTxt, 'Morning message', m.morning_sent_at) + msgBtn('hour', hourTxt, '⏰ 1-hour message', m.hour_sent_at) + '</div>') +
       '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" data-arrive="1" href="' + smsTo(tel, arriveTxt) + '">I’ve arrived</a><a class="btnlink" href="tel:' + tel + '">Call</a></div>' + phoneLine;
   }
+  function isNight(tz) { var t = tzParts(Date.now(), tz || 'Australia/Brisbane'); return (+t.hour % 24) * 60 + +t.minute >= 17 * 60 + 30; }
+  // the card may have been drawn before 5:30pm: pick the wording at the moment it is tapped
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[data-night]') : null;
+    if (a) a.setAttribute('href', a.getAttribute(isNight(a.getAttribute('data-tz')) ? 'data-night' : 'data-pm'));
+  }, true);
   // tapping a drafted-message button records that it was sent (so the card shows a tick and Ethan can see who is being reminded)
   // Aston: a last look at who it goes to and what it says before any seller message opens (wrong taps have happened)
   document.addEventListener('click', function (e) {
@@ -3594,10 +3609,10 @@
     if ($('mk')) $('mk').onchange = function () { bookKind = this.value === 'sell' ? 'sell' : 'buy'; bookVia = this.value === 'buy_mp' ? 'marketplace' : 'lead'; applyKind(); };
     bindPhoneBlocks(); applyKind();
     $('addphone').onclick = function () { $('pblocks').insertAdjacentHTML('beforeend', phoneBlock(null)); bindPhoneBlocks(); };
-    // the best free times, one tap each (Declan only: the numbers come from Declan's meetups)
+    // the best free times, one tap each (Declan and Ethan's own; the 1 pm finding comes from Declan's numbers)
     function slotChips(p, v) {
       var el = $('slots'); if (!el) return;
-      if (!p || !/^declan/i.test(p.name || '')) { el.innerHTML = ''; return; }
+      if (!p || !(p.role === 'owner' || /^declan/i.test(p.name || ''))) { el.innerHTML = ''; return; }
       var day = v ? v.slice(0, 10) : '', list = day ? bestSlots(p.id, day, m && m.id, 4).map(function (t) { return { day: day, min: t, label: hmText(t) }; }) : nextSlots(p.id, m && m.id, dayKey(1, p.timezone), 3, 1);
       el.innerHTML = list.map(function (o) { return '<button type="button" class="chip" data-bslot="' + o.day + 'T' + hmInput(o.min) + '">' + esc(o.label) + '</button>'; }).join('');
       all('[data-bslot]', el).forEach(function (b) { b.onclick = function () { $('sw').value = b.getAttribute('data-bslot'); availHint(); }; });
