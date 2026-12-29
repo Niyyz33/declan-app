@@ -314,6 +314,7 @@
         var mine = me && m.partner_id === me.id, p = tzParts(new Date(m.starts_at).getTime(), tz);
         return '<div class="wk-m" data-wkm="' + m.id + '"><span class="wk-time">' + esc(hmText((+p.hour % 24) * 60 + +p.minute)) + '</span><span class="wk-tag ' + (mine ? 'you' : 'them') + '">' + (mine ? 'You' : esc(first)) + '</span><span class="wk-who">' + esc(m.seller_name || '') + (m.location ? ' · ' + esc(m.location) : '') + '</span></div>';
       }).join('');
+      if (d > 1 && !list.length && !a) { rows += '<div class="wk-day quiet"><b>' + esc(lab) + '</b>' + askTimesLink(v, key, 'maplink') + '</div>'; continue; }
       rows += '<div class="wk-day"><div class="wk-h"><b>' + esc(lab) + '</b>' + (d === 0 ? '<span class="muted">today</span>' : d === 1 ? '<span class="muted">tomorrow</span>' : '') + '</div>' + avl + meet +
         (a && a.ok && open.length ? '<div class="wk-open">' + esc(first) + ' still open: <b>' + esc(winsText(open)) + '</b></div>' : '') + (!list.length ? '<div class="muted wk-none">Nothing booked</div>' : '') + '</div>';
     }
@@ -545,6 +546,26 @@
   function mapsLink(place) { return androidLinks() ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(place) : 'https://maps.apple.com/?q=' + encodeURIComponent(place); }
   var MEETUP_STATUS = { booked: ['bought', 'Booked'], bought: ['received', '✓ Bought'], no_sale: ['kept', 'No sale'], no_show: ['damaged', 'No show'], cancelled: ['kept', 'Cancelled'] };
 
+  // Line icons in place of emoji: Lucide (github.com/lucide-icons/lucide, ISC licence)
+  var LU = {
+    'bot': '<path d="M12 8V4H8" /><rect width="16" height="12" x="4" y="8" rx="2" /><path d="M2 14h2" /><path d="M20 14h2" /><path d="M15 13v2" /><path d="M9 13v2" />',
+    'circle-help': '<circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" />',
+    'clock': '<circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />',
+    'flame': '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />',
+    'gamepad-2': '<line x1="6" x2="10" y1="11" y2="11" /><line x1="8" x2="8" y1="9" y2="13" /><line x1="15" x2="15.01" y1="12" y2="12" /><line x1="18" x2="18.01" y1="10" y2="10" /><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z" />',
+    'gem': '<path d="M6 3h12l4 6-10 13L2 9Z" /><path d="M11 3 8 9l4 13 4-13-3-6" /><path d="M2 9h20" />',
+    'hourglass': '<path d="M5 22h14" /><path d="M5 2h14" /><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" /><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />',
+    'map-pin': '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" />',
+    'message-circle': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />',
+    'package': '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /><path d="M12 22V12" /><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" /><path d="m7.5 4.27 9 5.15" />',
+    'piggy-bank': '<path d="M19 5c-1.5 0-2.8 1.4-3 2-3.5-1.5-11-.3-11 5 0 1.8 0 3 2 4.5V20h4v-2h3v2h4v-4c1-.5 1.7-1 2-2h2v-4h-2c0-1-.5-1.5-1-2V5z" /><path d="M2 9v1c0 1.1.9 2 2 2h1" /><path d="M16 11h.01" />',
+    'send': '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z" /><path d="m21.854 2.147-10.94 10.939" />',
+    'smartphone': '<rect width="14" height="20" x="5" y="2" rx="2" ry="2" /><path d="M12 18h.01" />',
+    'triangle-alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" />',
+    'users': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />',
+    'wrench': '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />'
+  };
+  function ic(n) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (LU[n] || '') + '</svg>'; }
   var ICON = {
     home: '<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg>',
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -2369,7 +2390,8 @@
       bookedBtn = '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink ' + (was ? '' : 'green') + '" data-booked="' + bookedKey(m) + '" href="' + smsTo(tel, bookedText(m)) + '">Booking confirmation' + (was ? ' ✓' : '') + '</a></div>';
     }
     var sentAt = function (iso) { return iso ? ' ✓' : ''; };
-    var msgBtn = function (kind, txt, label, at) { return '<a class="btnlink ' + (at || (ahead && newTexts(m) && kind !== 'daybefore') ? '' : 'green') + '" data-msent="' + kind + '" data-mid="' + m.id + '" href="' + smsTo(tel, txt) + '">' + label + sentAt(at) + '</a>'; };
+    var soon = d.getTime() - Date.now() <= 75 * 60000; // only the text that is due next is green
+    var msgBtn = function (kind, txt, label, at) { return '<a class="btnlink ' + (at || (ahead && newTexts(m) && kind !== 'daybefore') || (kind === 'morning' && soon) || (kind === 'hour' && !soon) ? '' : 'green') + '" data-msent="' + kind + '" data-mid="' + m.id + '" href="' + smsTo(tel, txt) + '">' + label + sentAt(at) + '</a>'; };
     // the afternoon before a meetup (Declan, 29 Dec): most no-shows had simply forgotten
     var tomorrow = d.toLocaleDateString('en-CA', { timeZone: tz }) === dayKey(1, tz);
     if (tomorrow && newTexts(m)) {
@@ -2382,7 +2404,7 @@
       var pmHref = smsTo(tel, eveFor('Afternoon')), nightHref = smsTo(tel, eveFor('Evening')), night = isNight(tz);
       bookedBtn += '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink ' + (m.day_before_sent_at ? '' : 'green') + '" data-msent="daybefore" data-mid="' + m.id + '" data-tz="' + esc(tz || '') + '" data-pm="' + esc(pmHref) + '" data-night="' + esc(nightHref) + '" href="' + esc(night ? nightHref : pmHref) + '">' + (night ? 'Night message' : 'Afternoon message') + sentAt(m.day_before_sent_at) + '</a></div>';
     }
-    return (m.reschedule_requested_at ? '' : bookedBtn + '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + msgBtn('morning', morningTxt, 'Morning message', m.morning_sent_at) + msgBtn('hour', hourTxt, '⏰ 1-hour message', m.hour_sent_at) + '</div>') +
+    return (m.reschedule_requested_at ? '' : bookedBtn + '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + msgBtn('morning', morningTxt, 'Morning message', m.morning_sent_at) + msgBtn('hour', hourTxt, '1-hour message', m.hour_sent_at) + '</div>') +
       '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" data-arrive="1" href="' + smsTo(tel, arriveTxt) + '">I’ve arrived</a><a class="btnlink" href="tel:' + tel + '">Call</a></div>' + phoneLine;
   }
   function isNight(tz) { var t = tzParts(Date.now(), tz || 'Australia/Brisbane'); return (+t.hour % 24) * 60 + +t.minute >= 17 * 60 + 30; }
@@ -2577,7 +2599,7 @@
   // 24 Dec: what is being paid and what is wrong with it, big enough to read at a glance (Ethan and partners see the same)
   function dealLines(m) {
     var sale = isSale(m), many = phonesOf(m), price = m.quoted_max_cents ? (sale ? 'Selling for ' : 'Pay ') + quoteRange(m) + (many ? ' total' : '') : 'No price saved';
-    return '<div class="dealline">' + price + '</div>' + (many ? '' : m.issues ? '<div class="issueline"><b>' + (sale ? 'About:' : 'Issues:') + '</b> ' + esc(m.issues) + '</div>' : sale ? '' : '<div class="issueline muted">Issues: none noted</div>');
+    return '<div class="dealline' + (m.quoted_max_cents ? '' : ' none') + '">' + price + '</div>' + (many ? '' : m.issues ? '<div class="issueline"><b>' + (sale ? 'About:' : 'Issues:') + '</b> ' + esc(m.issues) + '</div>' : sale ? '' : '<div class="issueline muted">Issues: none noted</div>');
   }
   function meetupCard(m) {
     var st = MEETUP_STATUS[m.status] || ['bought', m.status], owner = isStaff(), booked = m.status === 'booked', late = booked && !m.reschedule_requested_at && new Date(m.starts_at) < new Date(), many = phonesOf(m);
@@ -2879,7 +2901,7 @@
     var h = Math.round(m / 60); if (h < 24) return h + ' hr ago';
     var d = Math.round(h / 24); return d + (d === 1 ? ' day ago' : ' days ago');
   }
-  var DH = { esc: esc, money: dealMoney, ago: dealAgo, booked: function (d) {
+  var DH = { ic: ic, esc: esc, money: dealMoney, ago: dealAgo, booked: function (d) {
     var who = String(d.seller_name || '').trim().toLowerCase(); if (!who) return '';
     var m = meetups.filter(function (x) { return x.status === 'booked' && !isSale(x) && String(x.seller_name || '').trim().toLowerCase() === who; }).sort(function (a, b) { return new Date(b.starts_at) - new Date(a.starts_at); })[0];
     return m ? '<div class="muted">' + esc(fmtWhen(m.starts_at, m.partner_id, m.location)) + '</div>' + dealLines(m) : '';
@@ -2899,15 +2921,18 @@
   function dealActive(d) { return d.status === 'messaged' || d.status === 'replied' || d.status === 'booked' || (d.status === 'new' && !!d.opened_at && !dealUnbuyable(d)); }
   function dealFresh(d) { return d.status === 'new' && !dealStale(d) && !d.availability && !dealUnbuyable(d); }
   // the card at the top of Today: the broken phones worth a message, right there
-  function dealsCard() {
-    var fresh = deals.filter(function (d) { return dealAny(d) && d.status === 'new' && !d.availability && Date.now() - new Date(d.found_at).getTime() < 8 * 3600000; })
+  function freshDeals() {
+    return deals.filter(function (d) { return dealAny(d) && d.status === 'new' && !d.availability && Date.now() - new Date(d.found_at).getTime() < 8 * 3600000; })
       .sort(function (a, b) { return (dealHot(b) ? 1 : 0) - (dealHot(a) ? 1 : 0) || new Date(b.found_at) - new Date(a.found_at); });
+  }
+  function dealsCard() {
+    var fresh = freshDeals();
     var nB = fresh.filter(dealBroken).length, nM = fresh.filter(dealMint).length, nC = fresh.filter(dealConsole).length;
     var last = deals.filter(dealAny).sort(function (a, b) { return new Date(b.found_at) - new Date(a.found_at); })[0];
     var rows = fresh.slice(0, 3).map(function (d) { return window.DealsUI.row(d, DH); }).join('');
     var active = deals.filter(function (d) { return dealAny(d) && dealActive(d) && !d.availability && Date.now() - new Date(d.found_at).getTime() < 7 * 86400000; });
     var activeLine = active.length ? '<div class="dl-active" data-openactive="1"><b>' + active.length + ' in progress:</b> ' + esc(active.slice(0, 3).map(function (d) { return (d.seller_name || 'Seller').split(' ')[0] + ' (' + String(d.model || 'iPhone').replace('iPhone ', '') + ')'; }).join(', ')) + (active.length > 3 ? ' + ' + (active.length - 3) + ' more' : '') + ' ›</div>' : '';
-    return '<div class="card dl" data-opendeals="1"><div class="row between"><b style="font-size:18px">Deals</b><span class="pill ' + (fresh.length ? 'bought' : 'kept') + ' fixed">' + (fresh.length ? fresh.length + ' new' : 'none right now') + '</span></div>' + (fresh.length ? '<div class="muted" style="margin-top:4px">' + [nB ? '' + nB : '', nM ? '' + nM : '', nC ? '' + nC : ''].filter(Boolean).join(' · ') + '</div>' : '') +
+    return '<div class="card dl" data-opendeals="1"><div class="row between"><b style="font-size:18px">Deals</b><span class="pill ' + (fresh.length ? 'bought' : 'kept') + ' fixed">' + (fresh.length ? fresh.length + ' new' : 'none right now') + '</span></div>' + (fresh.length ? '<div class="muted" style="margin-top:4px">' + [nB ? nB + ' broken' : '', nM ? nM + ' mint' : '', nC ? nC + (nC === 1 ? ' console' : ' consoles') : ''].filter(Boolean).join(' · ') + '</div>' : '') +
       (rows || '<div class="muted" style="margin-top:8px">Nothing new in the last day.' + (last ? ' Last one ' + esc(dealAgo(last.found_at)) + '.' : '') + '</div>') +
       (fresh.length > 3 ? '<div class="muted" style="margin-top:6px">+ ' + (fresh.length - 3) + ' more</div>' : '') + activeLine + '<div class="muted" style="margin-top:8px">Tap to see them all ›</div></div>';
   }
@@ -3071,6 +3096,25 @@
     var i = $('dsearch'); if (!i) return;
     i.oninput = function () { var q = i.value.trim().toLowerCase(); all('.dc').forEach(function (c) { c.parentNode && (c.style.display = !q || c.textContent.toLowerCase().indexOf(q) > -1 ? '' : 'none'); }); };
   }
+  // swipe a card to the left to clear it; up and down still scrolls the page
+  function swipeAway(card, done) {
+    var x0 = null, y0 = 0, dx = 0, on = false, swallow = false;
+    card.addEventListener('touchstart', function (e) { var t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; dx = 0; on = false; swallow = false; }, { passive: true });
+    card.addEventListener('touchmove', function (e) {
+      if (x0 === null) return;
+      var t = e.touches[0], mx = t.clientX - x0, my = t.clientY - y0;
+      if (!on) { if (Math.abs(my) > 10) { x0 = null; return; } if (mx > -12) return; on = true; card.style.transition = 'none'; }
+      e.preventDefault(); dx = Math.min(0, mx); card.style.transform = 'translateX(' + dx + 'px)'; card.style.opacity = String(Math.max(.35, 1 + dx / 260));
+    }, { passive: false });
+    var end = function () {
+      x0 = null; if (!on) return;
+      swallow = true; card.style.transition = 'transform .2s cubic-bezier(.23,1,.32,1), opacity .2s';
+      if (dx < -90) { card.style.transform = 'translateX(-110%)'; card.style.opacity = '0'; setTimeout(done, 190); }
+      else { card.style.transform = ''; card.style.opacity = ''; }
+    };
+    card.addEventListener('touchend', end); card.addEventListener('touchcancel', end);
+    card.addEventListener('click', function (e) { if (swallow) { e.preventDefault(); e.stopPropagation(); swallow = false; } }, true); // a swipe is not a tap
+  }
   function toastUndo(text, fn) {
     try {
       var old = document.querySelector('.toast'); if (old) old.remove();
@@ -3145,7 +3189,7 @@
     var groups = [
       ['Opened, not marked as sent', function (d) { return d.status === 'new'; }],
       ['They replied', function (d) { return d.status === 'replied'; }],
-      ['⏰ Time to chase', function (d) { return d.status === 'messaged' && Date.now() - lastTouch(d) > CHASE_AFTER; }],
+      ['Time to chase', function (d) { return d.status === 'messaged' && Date.now() - lastTouch(d) > CHASE_AFTER; }],
       ['Meetup booked', function (d) { return d.status === 'booked'; }],
       ['⏳ Waiting for a reply', function (d) { return d.status === 'messaged' && Date.now() - lastTouch(d) <= CHASE_AFTER; }]
     ];
@@ -3334,27 +3378,53 @@
     var textKey = function (t) { return t.sm.id + t.why + (t.sm.reschedule_requested_at || ''); };
     var needCard = function (t, i) {
       var tick = '<button type="button" class="needs-x fixed" data-dismiss="' + i + '" aria-label="Done, hide this">✓</button>';
-      if (!t.sm) return '<div class="card tap needs"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span>' + tick + '</div></div>';
+      if (!t.sm) return '<div class="card tap needs" data-need="' + i + '"' + go1(t.p, t.view) + '><div class="row between"><span style="overflow-wrap:anywhere">' + esc(t.text) + '</span>' + tick + '</div></div>';
       var m = t.sm, moved = t.why === 'resched', first = String(m.seller_name || '').split(' ')[0] || 'them', sent = texted[textKey(t)];
-      return '<div class="card tap needs" data-smscard="' + i + '" style="cursor:pointer"><div class="row between"><b style="overflow-wrap:anywhere">' + esc(t.text.replace('. Send the reschedule text or rebook', '')) + '</b>' + tick + '</div>' +
+      return '<div class="card tap needs" data-need="' + i + '" data-smscard="' + i + '" style="cursor:pointer"><div class="row between"><b style="overflow-wrap:anywhere">' + esc(t.text.replace('. Send the reschedule text or rebook', '')) + '</b>' + tick + '</div>' +
         '<div class="muted" style="margin-top:4px;overflow-wrap:anywhere">Booked ' + esc(fmtWhen(m.starts_at, t.p.id, m.location)) + (moved && m.reschedule_note ? ' · They said “' + esc(m.reschedule_note) + '”' : '') + '</div>' +
         (m.seller_contact ? '<a class="btnlink' + (sent ? '' : ' green') + '" data-smsgo="' + i + '" style="margin-top:10px" href="' + smsTo(telFor(m.seller_contact), rescheduleTxt(m, t.why)) + '">1. Text ' + esc(first) + (sent ? ' again' : ' new times') + '</a>' : '') +
         '<button type="button" class="' + (sent || !m.seller_contact ? '' : 'secondary') + '" style="margin-top:8px" ' + (moved ? 'data-newtime="' + m.id + '"' : 'data-mrebook="' + m.id + '"') + '>2. Put in the new time</button>' +
         '<div class="muted" style="margin-top:8px">' + (sent ? '✓ Message opened. When they pick a time, tap 2.' : 'The message is written for you, just press send.') + '</div></div>';
     };
-    shell('<h1>Today</h1><div id="pushcard"></div>' +
-      dealsCard() + (window.CONSOLES ? window.CONSOLES.card() : '') + buyersCardHtml() + '<div class="row tiles3" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="secondary" id="tmsgs">Seller messages</button><button class="secondary" id="toutreach">Partner outreach</button></div>' +
-      '<h2>Needs you' + (todoShown.length ? ' (' + todoShown.length + ')' : '') + '</h2>' + (todoShown.length ? todoShown.map(needCard).join('') : '<div class="empty">All clear. Nothing waiting on you.</div>') +
-      '<h2>Meetups today</h2>' + (d.today.map(meetRow).join('') + (window.CONSOLES ? window.CONSOLES.dayCards(0) : '') || '<div class="empty">None today.</div>') +
-      '<h2>Tomorrow</h2>' + (d.tomorrow.map(meetRow).join('') + (window.CONSOLES ? window.CONSOLES.dayCards(1) : '') || '<div class="empty">None booked yet.</div>') +
-      '<div class="gap"></div><button id="tbook">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tship">Parcels from partners</button><div class="gap"></div><button class="secondary" id="task">AI helper and partner questions</button>');
+    // what's next sits on top, then what needs doing; deals and tools come after
+    var now = Date.now(), upNext = d.today.concat(d.tomorrow).filter(function (r) { return r.m.status === 'booked' && new Date(r.m.starts_at).getTime() > now - 45 * 60000; })[0];
+    var rest = function (list) { return list.filter(function (r) { return r !== upNext; }); };
+    var until = function (r) {
+      var mins = Math.round((new Date(r.m.starts_at).getTime() - Date.now()) / 60000);
+      if (mins <= 0) return 'now';
+      if (d.tomorrow.indexOf(r) > -1) return 'tomorrow';
+      return mins < 60 ? 'in ' + mins + ' min' : 'in ' + Math.floor(mins / 60) + ' h' + (mins % 60 ? ' ' + (mins % 60) + ' min' : '');
+    };
+    var con0 = window.CONSOLES ? window.CONSOLES.dayCards(0) : '', con1 = window.CONSOLES ? window.CONSOLES.dayCards(1) : '';
+    var todayRest = rest(d.today).map(meetRow).join('') + con0, tomorrowRest = rest(d.tomorrow).map(meetRow).join('') + con1;
+    var stat = function (id, n, label) { return '<button type="button" class="stat' + (n ? '' : ' zero') + '" id="' + id + '"><b>' + n + '</b><span>' + label + '</span></button>'; };
+    var tool = function (id, icon, label) { return '<button type="button" class="secondary tool" id="' + id + '">' + ic(icon) + '<span>' + label + '</span></button>'; };
+    shell('<h1 style="margin-bottom:0">Today</h1><div class="today-date">' + esc(new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })) + '</div><div id="pushcard"></div>' +
+      '<div class="stats">' + stat('st-todo', todoShown.length, 'to do') + stat('st-meet', d.today.length, d.today.length === 1 ? 'meetup today' : 'meetups today') + stat('st-deals', freshDeals().length, 'new deals') + '</div>' +
+      (upNext ? '<h2>Next up · ' + until(upNext) + '</h2>' + meetRow(upNext) : '') +
+      '<h2 id="h-needs">Needs you</h2>' + (todoShown.length ? todoShown.map(needCard).join('') + '<div class="hint swipehint">Swipe one left to hide it.</div>' : '<div class="empty slim">All clear. Nothing waiting on you.</div>') +
+      '<h2 id="h-meet">' + (upNext && d.today.indexOf(upNext) > -1 ? 'Later today' : 'Meetups today') + '</h2>' + (todayRest || '<div class="empty slim">' + (upNext && d.today.indexOf(upNext) > -1 ? 'Nothing else today.' : 'None today.') + '</div>') +
+      (tomorrowRest || !d.tomorrow.length ? '<h2>Tomorrow</h2>' + (tomorrowRest || '<div class="empty slim">None booked yet.</div>') : '') +
+      '<h2>Deals and buyers</h2>' + dealsCard() + (window.CONSOLES ? window.CONSOLES.card() : '') + buyersCardHtml() +
+      '<h2>Tools</h2><div class="tools">' + tool('tmsgs', 'message-circle', 'Seller messages') + tool('toutreach', 'users', 'Partner outreach') + tool('tship', 'package', 'Parcels from partners') + tool('task', 'bot', 'AI helper') + '</div>');
+    var jump = function (id) { var el = $(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    $('st-todo').onclick = function () { jump('h-needs'); };
+    $('st-meet').onclick = function () { jump('h-meet'); };
+    $('st-deals').onclick = function () { dealFilter = 'all'; dealCity = 'all'; go('odeals'); };
     bindMeetupActions();
-    all('[data-dismiss]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var t = todoShown[+b.getAttribute('data-dismiss')]; if (!t) return; var dd = load('needsDismissed', {}); dd[t.text] = Date.now() + 3 * 86400000; save('needsDismissed', dd); var card = b.closest('.card'); if (card) { card.classList.add('leaving'); setTimeout(function () { go('otoday', undefined, true); }, 220); } else go('otoday', undefined, true); toast('Hidden for 3 days'); }; });
+    var hideTodo = function (i, card) {
+      var t = todoShown[i]; if (!t) return;
+      var dd = load('needsDismissed', {}); dd[t.text] = Date.now() + 3 * 86400000; save('needsDismissed', dd);
+      var redraw = function () { if (current === 'otoday') go('otoday', undefined, true); };
+      if (card) { card.classList.add('leaving'); setTimeout(redraw, 220); } else redraw();
+      toastUndo('Hidden for 3 days', function () { var x = load('needsDismissed', {}); delete x[t.text]; save('needsDismissed', x); redraw(); });
+    };
+    all('[data-dismiss]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); hideTodo(+b.getAttribute('data-dismiss'), b.closest('.card')); }; });
+    all('[data-need]').forEach(function (card) { swipeAway(card, function () { hideTodo(+card.getAttribute('data-need'), null); }); });
     all('[data-smsgo]').forEach(function (a) { a.onclick = function (e) { e.stopPropagation(); var t = todoShown[+a.getAttribute('data-smsgo')]; if (!t) return; var all2 = load('sellerTexted', {}); all2[textKey(t)] = Date.now(); save('sellerTexted', all2); setTimeout(function () { if (current === 'otoday') go('otoday', undefined, true); }, 800); }; });
     all('[data-smscard]').forEach(function (c) { c.onclick = function (e) { if (e.target.closest('a,button')) return; var a = c.querySelector('[data-smsgo]'); if (a) a.click(); }; });
     all('[data-newtime]').forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var m = meetups.filter(function (x) { return x.id === b.getAttribute('data-newtime'); })[0]; if (!m) return; viewing = m.partner_id; save('viewing', viewing); go('obook', m.id); }; });
     all('[data-gop]').forEach(function (c) { c.onclick = function () { var x = c.getAttribute('data-gop').split('|'); viewing = x[0]; save('viewing', viewing); go(x[1]); }; });
-    $('tbook').onclick = function () { window.__bookFor = 'me'; go('obook'); };
     $('tship').onclick = function () { go('oship'); };
     $('task').onclick = function () { go('ask'); };
     all('[data-opendeals]').forEach(function (c) { c.onclick = function () { dealFilter = 'all'; dealCity = 'all'; go('odeals'); }; });
@@ -3783,6 +3853,13 @@
     if (isVA() && !(window.BRAND && window.BRAND.va) && !CONSOLE_APP) { try { await sb.auth.signOut(); } catch (e) { /* offline */ } session = null; clearCaches(); renderBanner(); return go('login', 'This browser was logged in as the VA. Log in below with your buying login. (The VA app on its own Home Screen icon keeps its own login.)'); }
     routeToMyCity();
     go(homeView());
+    // HQ only: a home screen app has no browser pull-to-refresh, so add it (the library is only loaded by hq.html)
+    if (window.PullToRefresh) window.PullToRefresh.init({
+      mainElement: '#app', distThreshold: 70, distMax: 90, distReload: 55,
+      instructionsPullToRefresh: 'Pull to refresh', instructionsReleaseToRefresh: 'Let go to refresh', instructionsRefreshing: 'Refreshing',
+      shouldPullToRefresh: function () { return isOwner() && window.scrollY <= 0 && ['otoday', 'omine', 'omeetups', 'phones', 'oship', 'odeals'].indexOf(current) > -1 && !typingNow(); },
+      onRefresh: function () { return Promise.all([refreshPhones(), window.CONSOLES ? window.CONSOLES.refresh() : null]); }
+    });
     var deepQs = new URLSearchParams(location.search), deep = deepQs.get('go');
     runDeep(deepQs);
     // the saved profile can be missing at the very first moment (new install, cleared storage): a tapped alert must still open its screen once we know it is Ethan

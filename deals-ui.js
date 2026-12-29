@@ -3,7 +3,8 @@
 (function (root) {
   var R = root.DealsRule || (typeof require !== 'undefined' ? require('./deals-rule.js') : null);
 
-  var KIND = { deal: ['🔥', 'Deal'], damaged: ['🔧', 'Broken'], review: ['⚠️', 'Check it'], near: ['💰', 'Near miss'], check: ['❓', 'Too cheap?'] };
+  var KIND = { deal: ['flame', 'Deal'], damaged: ['wrench', 'Broken'], review: ['triangle-alert', 'Check it'], near: ['piggy-bank', 'Near miss'], check: ['circle-help', 'Too cheap?'] };
+  function ic(h, n) { return h.ic ? h.ic(n) : ''; } // Lucide line icons, drawn by the app
 
   function name(d) { return [d.model || d.title || 'iPhone', d.storage_gb ? d.storage_gb + 'GB' : ''].filter(Boolean).join(' '); }
   function faultsOf(d) { return Array.isArray(d.faults) ? d.faults.map(String) : []; }
@@ -23,7 +24,7 @@
   function photo(d, h, size) {
     var ok = d.image_url && /^https:\/\//.test(d.image_url);
     return '<a class="dc-photo" style="width:' + size + 'px;height:' + size + 'px" href="' + h.esc(d.url) + '" target="_blank" rel="noopener" aria-label="Open the listing">' +
-      (ok ? '<img src="' + h.esc(d.image_url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '<span class="dc-ph">📱</span></a>';
+      (ok ? '<img src="' + h.esc(d.image_url) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '<span class="dc-ph">' + ic(h, 'smartphone') + '</span></a>';
   }
 
   // "today" until 5:15 pm Brisbane, then "tomorrow"
@@ -71,14 +72,14 @@
   // one full card. opts.message is the current opening text (so the offer stepper survives a redraw).
   function card(d, h, hotFlag) {
     var n = numbers(d), faults = shownFaults(d), k = KIND[d.kind] || KIND.deal, hot = hotFlag !== undefined ? hotFlag : !!d.hot, broken = R.isBroken(d);
-    var isCon = R.isConsole ? R.isConsole(d) : false, cat = isCon ? ['🎮', 'Console'] : broken ? KIND.damaged : (d.kind === 'deal' || d.kind === 'near') ? ['💎', 'Mint'] : k; // 17 Dec: categories, no 'worth a message'
+    var isCon = R.isConsole ? R.isConsole(d) : false, cat = isCon ? ['gamepad-2', 'Console'] : broken ? KIND.damaged : (d.kind === 'deal' || d.kind === 'near') ? ['gem', 'Mint'] : k; // 17 Dec: categories, no 'worth a message'
     var finished = d.status === 'bought' || d.status === 'skipped' || d.status === 'gone';
     var o = '<div class="dc' + (hot ? ' hot' : '') + (d.status !== 'new' ? ' done' : '') + '" id="dl-' + h.esc(d.listing_id) + '">';
     var hasPhoto = d.image_url && /^https:\/\//.test(d.image_url);
     o += '<div class="dc-top' + (hasPhoto ? '' : ' nophoto') + '">' + (hasPhoto ? photo(d, h, 64) : '') + '<div class="dc-main">' +
-      '<div class="dc-tags">' + (d._new ? '<span class="dc-newpill">NEW</span>' : '') + (d.availability === 'pending' ? '<span class="dc-kind">⏳ Pending</span>' : '<span class="dc-kind">' + (cat[0] + ' ' + cat[1]) + '</span>') +
-      '<span class="dc-where">' + h.esc(d.city || '') + ' · ' + h.esc(h.ago(d.found_at)) + '</span>' + (d.status === 'new' && Date.now() - new Date(d.found_at).getTime() > 2 * 3600000 ? '<span class="dc-old">⏰ may be sold</span>' : '') + '</div>' +
-      '<div class="dc-name">' + h.esc(name(d)) + '</div>' + (d.suburb ? '<div class="dc-sub">📍 ' + h.esc(d.suburb) + (d.drive_km != null ? ' · ' + h.esc(Math.round(+d.drive_km)) + ' km · ' + h.esc(d.drive_min) + (/townsville/i.test(d.city || '') ? ' min from Declan · pickup fee $' + pickupFee(d) : ' min via tolls') : '') + '</div>' : '') +
+      '<div class="dc-tags">' + (d._new ? '<span class="dc-newpill">NEW</span>' : '') + (d.availability === 'pending' ? '<span class="dc-kind">' + ic(h, 'hourglass') + 'Pending</span>' : '<span class="dc-kind">' + ic(h, cat[0]) + cat[1] + '</span>') +
+      '<span class="dc-where">' + h.esc(d.city || '') + ' · ' + h.esc(h.ago(d.found_at)) + '</span>' + (d.status === 'new' && Date.now() - new Date(d.found_at).getTime() > 2 * 3600000 ? '<span class="dc-old">' + ic(h, 'clock') + 'may be sold</span>' : '') + '</div>' +
+      '<div class="dc-name">' + h.esc(name(d)) + '</div>' + (d.suburb ? '<div class="dc-sub">' + ic(h, 'map-pin') + h.esc(d.suburb) + (d.drive_km != null ? ' · ' + h.esc(Math.round(+d.drive_km)) + ' km · ' + h.esc(d.drive_min) + (/townsville/i.test(d.city || '') ? ' min from Declan · pickup fee $' + pickupFee(d) : ' min via tolls') : '') + '</div>' : '') +
       (showsNums(d) ? '' : '<div class="dc-price"><b>' + h.money(d.asking) + '</b>' + (d.prior_asking ? ' <span class="dc-drop">↓ was ' + h.money(d.prior_asking) + '</span>' : '') + '</div>') + '</div></div>';
 
     if (d.availability === 'pending') o += '<div class="dc-gap">Marked pending on Facebook. You get a buzz if it comes back.</div>';
@@ -125,7 +126,7 @@
     var id = h.esc(d.listing_id);
     var btn = function (st, label, cls) { return '<button type="button" class="' + (cls || 'secondary') + ' small" data-ds="' + id + '|' + st + '">' + label + '</button>'; };
     if (d.status === 'new') {
-      o += (/^https:\/\//.test(d.url || '') ? '<a class="btnlink green dc-go" data-dgo="' + id + '" href="' + h.esc(d.url) + '" target="_blank" rel="noopener">' + (d.message ? '💬 Copy opener and open Facebook' : 'Open on Facebook') + '</a>' : '') +
+      o += (/^https:\/\//.test(d.url || '') ? '<a class="btnlink green dc-go" data-dgo="' + id + '" href="' + h.esc(d.url) + '" target="_blank" rel="noopener">' + (d.message ? ic(h, 'send') + 'Copy opener and open Facebook' : 'Open on Facebook') + '</a>' : '') +
         '<div class="dc-row">' + btn('messaged', '✓ I sent it') + btn('skipped', 'Skip') + btn('gone', 'Gone') + '</div>';
     } else if (d.status === 'messaged' || d.status === 'replied' || d.status === 'booked') {
       var step = { messaged: 'Sent ' + h.ago(d.messaged_at || d.status_at), replied: 'They replied', booked: 'Meetup booked' }[d.status];
