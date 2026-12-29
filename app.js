@@ -501,9 +501,10 @@
     var day = key(d) === key(new Date()) ? 'today' : key(d) === key(new Date(Date.now() + 86400000)) ? 'tomorrow' : d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz });
     var model = /^\d/.test(String(m.model).trim()) ? 'iPhone ' + m.model : m.model, first = String(m.seller_name || '').split(' ')[0] || 'there';
     var place = /for you to choose|tbc|to be confirmed/i.test(m.location || '') || !m.location ? '' : ' at ' + m.location;
+    var later = day === 'today' ? '' : ' message you on the day to confirm.'; // on the day itself there is nothing left to promise
     var pw = !sale && /iphone/i.test(model) ? ' It’ll need to be factory reset before we meet, so check you know your Apple ID password.' : '';
-    if (privateBuy(m)) return 'Hey ' + first + ', you’re all set for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + (m.pickup ? '' : place) + '. I’ll message you on the day to confirm.' + pw + ' If anything changes, just let me know.' + calLine(m, false);
-    return 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + place + '. ' + (mine || !isStaff() ? 'I’ll' : 'We’ll') + ' message you on the day to confirm.' + pw + ' If anything changes, just let me know.' + calLine(m, m.via !== 'marketplace' && !(sale && forOwnerMeetup(m)));
+    if (privateBuy(m)) return 'Hey ' + first + ', you’re all set for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + (m.pickup ? '' : place) + '.' + (later ? ' I’ll' + later : '') + pw + ' If anything changes, just let me know.' + calLine(m, false);
+    return 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + place + '.' + (later ? ' ' + (mine || !isStaff() ? 'I’ll' : 'We’ll') + later : '') + pw + ' If anything changes, just let me know.' + calLine(m, m.via !== 'marketplace' && !(sale && forOwnerMeetup(m)));
   }
   function bookedKey(m) { return 'c4p_bk_' + m.id + '_' + new Date(m.starts_at).getTime(); }
   function markBooked(key) { try { localStorage.setItem(key, '1'); } catch (e) { } }
@@ -2383,11 +2384,11 @@
       var bt = busyTexts(m, first, me, clock, day, place, pin, phonesOf(m) ? (phonesOf(m).length === 2 ? 'both phones' : 'all ' + phonesOf(m).length + ' phones') + ' (' + phonesOf(m).map(function (x) { return x.model; }).join(', ') + ')' : 'your ' + phoneWord, resetLine);
       morningTxt = bt.morning; hourTxt = bt.hour; arriveTxt = bt.arrive;
     }
-    // meetups a day or more away also get a "you're booked in" text to send straight after booking
+    // every meetup still to come keeps its "you're booked in" text (it carries the calendar link); it's only green a day or more out
     var ahead = d.toLocaleDateString('en-CA', { timeZone: tz }) > new Date().toLocaleDateString('en-CA', { timeZone: tz }), bookedBtn = '';
-    if (ahead) {
+    if (ahead || d.getTime() > Date.now()) {
       var was = false; try { was = !!localStorage.getItem(bookedKey(m)); } catch (e) { }
-      bookedBtn = '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink ' + (was ? '' : 'green') + '" data-booked="' + bookedKey(m) + '" href="' + smsTo(tel, bookedText(m)) + '">Booking confirmation' + (was ? ' ✓' : '') + '</a></div>';
+      bookedBtn = '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink ' + (was || !ahead ? '' : 'green') + '" data-booked="' + bookedKey(m) + '" href="' + smsTo(tel, bookedText(m)) + '">Booking confirmation' + (was ? ' ✓' : '') + '</a></div>';
     }
     var sentAt = function (iso) { return iso ? ' ✓' : ''; };
     var soon = d.getTime() - Date.now() <= 75 * 60000; // only the text that is due next is green
