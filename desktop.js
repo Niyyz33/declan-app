@@ -122,7 +122,8 @@
     if (!active) return;
     var cur = A.current(), v = $app.querySelector(':scope > .view');
     drawSide();
-    $app.classList.toggle('desk-wide', WIDE.indexOf(cur) > -1);
+    var broad = WIDE.indexOf(cur) > -1; // only when it differs, or the observer below would loop
+    if ($app.classList.contains('desk-wide') !== broad) $app.classList.toggle('desk-wide', broad);
     if (!v || v.dataset.desk) return;
     v.dataset.desk = '1';
     setTimeout(function () { if (v.isConnected) { if (cur === 'otoday') shelf(v); decorate(v); } }, 0);
@@ -287,7 +288,8 @@
   window.addEventListener('keydown', function (e) { if ((e.metaKey || e.ctrlKey) && e.key === 'f' && on()) { e.preventDefault(); A.go('osearch'); } });
   window.C4PDesk = { go: function (v) { if (on()) A.go(v); }, book: function () { if (on()) { window.__bookFor = 'me'; A.go('obook'); } }, refresh: function () { refresh(true); } };
 
-  new MutationObserver(arrange).observe($app, { childList: true });
+  // the app resets the class on every redraw, even one that leaves the screen as it was
+  new MutationObserver(arrange).observe($app, { childList: true, attributes: true, attributeFilter: ['class'] });
   new MutationObserver(arrange).observe(document.getElementById('tabs'), { childList: true, attributes: true });
   wide.addEventListener('change', function () { if (A.session() && A.current()) { document.body.classList.toggle('desk', on()); A.go(A.current()); } });
   arrange();
