@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Phone check</title>
+<style>
+:root{--bg:#00091a;--card:#0a1b3a;--card2:#0f2550;--line:#1b376a;--text:#f4f7fc;--muted:#9fb1cf;--blue:#2a6fd6;--green:#25c24d;--red:#ff5a5f;--amber:#f5b942}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%;overflow-x:hidden}
+main{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 24px);animation:in .22s ease both}
+@keyframes in{from{opacity:.001;transform:translateX(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){main{animation:none}}
+h1{font-size:24px;margin:2px 0 6px;font-weight:800}
+p{margin:6px 0 12px;color:var(--muted);overflow-wrap:anywhere}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+select,input,textarea{width:100%;font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:11px}
+button{font:inherit;font-weight:700;width:100%;border:0;border-radius:12px;padding:14px;margin-top:10px;background:var(--blue);color:#fff;transition:transform .1s}
+button:active{transform:scale(.97)}
+.row{display:flex;gap:10px}.row>button{flex:1;min-width:0}
+.pass{background:var(--green);color:#04200c}.fail{background:var(--red);color:#2b0305}.quiet{background:var(--card2)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{width:auto;margin:0;padding:10px 12px;background:var(--card2);font-weight:600;font-size:14px}
+.chips button.on{background:var(--amber);color:#231800}
+.step{font-size:13px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.bar{height:5px;background:var(--card2);border-radius:4px;margin:6px 0 14px;overflow:hidden}.bar i{display:block;height:100%;background:var(--green)}
+video{width:100%;max-height:44vh;background:#000;border-radius:14px;object-fit:cover}
+#full{position:fixed;inset:0;z-index:9;touch-action:none;user-select:none;-webkit-user-select:none}
+#full .tip{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 14px);text-align:center;font-size:13px;color:#888;pointer-events:none}
+.grid{display:grid;width:100%;height:100%}.grid div{border:1px solid #234}.grid div.hit{background:var(--green)}
+.tilt{position:relative;height:190px;border:2px solid var(--line);border-radius:14px}
+.dot{position:absolute;width:30px;height:30px;border-radius:50%;background:var(--amber);left:calc(50% - 15px);top:calc(50% - 15px)}
+.res div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.res div span:first-child{min-width:0;overflow-wrap:anywhere}.res b{white-space:nowrap}
+.qr{background:#fff;border-radius:12px;padding:6px;max-width:260px;margin:0 auto}.qr svg{display:block;width:100%;height:auto}
+</style></head>
+<body><main id="app"></main>
+<script src="qrcode.min.js"></script>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); }, app = $('#app');
+  var MODELS = ['11', '11 Pro', '11 Pro Max', '12 mini', '12', '12 Pro', '12 Pro Max', '13 mini', '13', '13 Pro', '13 Pro Max', '14', '14 Plus', '14 Pro', '14 Pro Max', '15', '15 Plus', '15 Pro', '15 Pro Max', '16e', '16', '16 Plus', '16 Pro', '16 Pro Max', '17e', '17', 'Air', '17 Pro', '17 Pro Max'];
+  var BODY = ['Screen scratched', 'Screen cracked', 'Lines on screen', 'Back cracked', 'Frame chips', 'Frame scratched', 'Bad mid frame', 'Lens cracked', 'Lens exposed', 'Bent'];
+  var fresh = function () { return { phone: {}, results: {}, body: [], note: '', step: -1 }; };
+  var S; try { S = JSON.parse(sessionStorage.getItem('check')) || fresh(); } catch (e) { S = fresh(); }
+  var save = function () { try { sessionStorage.setItem('check', JSON.stringify(S)); } catch (e) { /* private mode */ } };
+  var stream = null, cleanup = null;
+  var stop = function () { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; if (cleanup) cleanup(); cleanup = null; };
+  var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var view = function (html) { var m = app.cloneNode(false); app.parentNode.replaceChild(m, app); app = m; app.innerHTML = html; window.scrollTo(0, 0); };
+  var on = function (id, fn) { var e = document.getElementById(id); if (e) e.onclick = fn; };
+
+  // ---------- the tests ----------
+  var TESTS = [
+    { id: 'screen', name: 'Screen colours', run: screenTest },
+    { id: 'touch', name: 'Touch', run: touchTest },
+    { id: 'speaker', name: 'Speaker', run: speakerTest },
+    { id: 'mic', name: 'Microphone', run: micTest },
+    { id: 'front', name: 'Front camera', run: function (t) { cameraTest(t, 'user'); } },
+    { id: 'back', name: 'Back cameras', run: function (t) { cameraTest(t, 'environment'); } },
+    { id: 'tilt', name: 'Motion sensor', run: tiltTest },
+    ask('torch', 'Flashlight', 'Swipe down from the top right and turn the flashlight on. Is it bright and even?'),
+    ask('buttons', 'Buttons and switch', 'Press volume up, volume down, the side button and the silent switch or Action button. Do they all click and respond?'),
+    ask('vibrate', 'Vibration', 'Flick the silent switch, or hold an app icon. Do you feel it buzz?'),
+    ask('charge', 'Charging', 'Plug in a cable. Does it show charging without wiggling it?'),
+    ask('faceid', 'Face ID', 'Settings, then Face ID and Passcode, then Set Up Face ID. Does it finish?'),
+    { id: 'battery', name: 'Battery health', run: batteryTest },
+    ask('parts', 'Replaced parts', 'Settings, General, About. Look for Parts and Service History. Press Problem if anything says "Unknown Part" or it cannot verify the screen or battery.'),
+    ask('lock', 'Carrier lock', 'Settings, General, About. Does Carrier Lock say "No SIM restrictions"?'),
+    ask('sim', 'SIM tray', 'Is there a SIM tray on the side? US iPhones from the 14 on have none. The iPhone Air never has one, so press All good for an Air.'),
+    ask('icloud', 'Signed out of iCloud', 'Open Settings. Does the top say "Sign in" (not a person\'s name)?'),
+    { id: 'body', name: 'Body and glass', run: bodyTest }
+  ];
+  function ask(id, name, text) { return { id: id, name: name, run: function (t) { page(t, '<div class="card">' + esc(text) + '</div>' + verdict()); wire(t); } }; }
+
+  function page(t, inner) {
+    var i = TESTS.indexOf(t);
+    view('<div class="step"><span>' + (i + 1) + ' of ' + TESTS.length + '</span><span>' + esc(S.phone.model ? 'iPhone ' + S.phone.model : '') + '</span></div><div class="bar"><i style="width:' + Math.round(i / TESTS.length * 100) + '%"></i></div><h1>' + esc(t.name) + '</h1>' + inner +
+      '<div class="row"><button class="quiet" id="prev">Back</button><button class="quiet" id="skip">Skip</button></div>');
+    on('prev', function () { go(i - 1); });
+    on('skip', function () { done(t, 'skip'); });
+  }
+  var verdict = function () { return '<div class="row"><button class="fail" id="no">Problem</button><button class="pass" id="yes">All good</button></div>'; };
+  function wire(t) { on('yes', function () { done(t, 'ok'); }); on('no', function () { done(t, 'bad'); }); }
+  function done(t, r) { S.results[t.id] = r; go(TESTS.indexOf(t) + 1); }
+  function go(i) { stop(); S.step = i; save(); if (i < 0) return start(); if (i >= TESTS.length) return results(); TESTS[i].run(TESTS[i]); }
+
+  function overlay(html) { var f = document.createElement('div'); f.id = 'full'; f.innerHTML = html; document.body.appendChild(f); cleanup = function () { f.remove(); }; return f; }
+
+  function screenTest(t) {
+    page(t, '<p>The screen fills with one colour at a time. Look for dead dots, lines, dark patches, yellow tint or a faded keyboard shape. Tap to move on. Turn brightness right up first.</p><button id="begin">Start</button>' + verdict());
+    wire(t);
+    on('begin', function () {
+      var cols = ['#ffffff', '#000000', '#ff0000', '#00ff00', '#0000ff', '#777777'], i = 0, f = overlay('<div class="tip">Tap for the next colour</div>');
+      f.style.background = cols[0];
+      f.onclick = function () { i++; if (i >= cols.length) { f.remove(); return; } f.style.background = cols[i]; f.firstChild.textContent = ''; };
+    });
+  }
+
+  function touchTest(t) {
+    page(t, '<p>Drag one finger over every square until the whole screen is green. A square that will not turn green is a dead spot.</p><button id="begin">Start</button>' + verdict());
+    wire(t);
+    on('begin', function () {
+      var cols = 6, rows = Math.max(10, Math.round(window.innerHeight / window.innerWidth * cols)), cells = '';
+      for (var i = 0; i < cols * rows; i++) cells += '<div data-c="' + i + '"></div>';
+      var f = overlay('<div class="grid" style="grid-template-columns:repeat(' + cols + ',1fr);grid-template-rows:repeat(' + rows + ',1fr)">' + cells + '</div><div class="tip">Two fingers to leave</div>'), left = cols * rows;
+      f.style.background = '#000';
+      var hit = function (x, y) {
+        var el = document.elementFromPoint(x, y);
+        if (el && el.hasAttribute('data-c') && !el.classList.contains('hit')) { el.classList.add('hit'); if (!--left) setTimeout(function () { done(t, 'ok'); }, 300); }
+      };
+      var move = function (e) { e.preventDefault(); if (e.touches && e.touches.length > 1) { f.remove(); return; } var p = e.touches ? e.touches[0] : e; if (e.type !== 'mousemove' || e.buttons) hit(p.clientX, p.clientY); };
+      ['touchstart', 'touchmove', 'mousedown', 'mousemove'].forEach(function (n) { f.addEventListener(n, move, { passive: false }); });
+    });
+  }
+
+  function speakerTest(t) {
+    page(t, '<p>Turn the volume up. You should hear a clean tone that gets higher, with no crackle or buzz.</p><button id="begin">Play sound</button>' + verdict());
+    wire(t);
+    on('begin', function () {
+      var C = window.AudioContext || window.webkitAudioContext, a = new C(), o = a.createOscillator(), g = a.createGain(), n = a.currentTime;
+      if (navigator.audioSession) navigator.audioSession.type = 'playback'; // still sounds with the silent switch on
+      o.connect(g); g.connect(a.destination); g.gain.value = 0.5; o.frequency.setValueAtTime(200, n); o.frequency.exponentialRampToValueAtTime(5000, n + 3); o.start(); o.stop(n + 3);
+      o.onended = function () { a.close(); };
+    });
+  }
+
+  function micTest(t) {
+    page(t, '<p>Press record and say something. It plays back after 4 seconds. It should sound clear.</p><button id="begin">Record</button><p id="msg"></p>' + verdict());
+    wire(t);
+    on('begin', function () {
+      var msg = $('#msg');
+      if (navigator.audioSession) navigator.audioSession.type = 'play-and-record';
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+        stream = s; var rec = new MediaRecorder(s), bits = [];
+        rec.ondataavailable = function (e) { bits.push(e.data); };
+        rec.onstop = function () { s.getTracks().forEach(function (x) { x.stop(); }); if (navigator.audioSession) navigator.audioSession.type = 'playback'; msg.textContent = 'Playing it back'; var au = new Audio(URL.createObjectURL(new Blob(bits, { type: rec.mimeType }))); au.play().catch(function () { msg.textContent = 'Tap Record again to hear it.'; }); };
+        rec.start(); msg.textContent = 'Recording, talk now'; setTimeout(function () { if (rec.state === 'recording') rec.stop(); }, 4000);
+      }).catch(function () { msg.textContent = 'The microphone did not open. Allow it, or mark it as a problem.'; });
+    });
+  }
+
+  function cameraTest(t, facing) {
+    page(t, '<p>' + (facing === 'user' ? 'Check the picture is sharp with no dots or fog.' : 'Try every lens button. Point at something close and something far. Check focus, dots, fog and shaking.') + '</p><video id="vid" playsinline muted autoplay></video><div class="chips" id="lenses"></div><p id="msg"></p>' + verdict());
+    wire(t);
+    var mine = S.step;
+    function open(constraint, id) {
+      if (stream) stream.getTracks().forEach(function (x) { x.stop(); });
+      return navigator.mediaDevices.getUserMedia({ video: constraint }).then(function (s) {
+        if (S.step !== mine) { s.getTracks().forEach(function (x) { x.stop(); }); return; }
+        stream = s; var v = $('#vid'); v.srcObject = s; v.play().catch(function () {});
+        [].forEach.call(document.querySelectorAll('[data-lens]'), function (b) { b.classList.toggle('on', b.getAttribute('data-lens') === id); });
+      });
+    }
+    if (!navigator.mediaDevices) { $('#msg').textContent = 'The camera only opens once this page is online. Use the Camera app for now.'; return; }
+    open({ facingMode: facing, width: { ideal: 1920 } }, null).then(function () {
+      if (facing === 'user') return;
+      return navigator.mediaDevices.enumerateDevices().then(function (list) {
+        var backs = list.filter(function (d) { return d.kind === 'videoinput' && /back|rear/i.test(d.label) && !/dual|triple/i.test(d.label); });
+        if (S.step !== mine || backs.length < 2) return;
+        $('#lenses').innerHTML = backs.map(function (d) { return '<button data-lens="' + esc(d.deviceId) + '">' + esc(d.label.replace(/^back\s*/i, '').replace(/camera/i, '').trim() || 'Main') + '</button>'; }).join('');
+        [].forEach.call(document.querySelectorAll('[data-lens]'), function (b) { b.onclick = function () { open({ deviceId: { exact: b.getAttribute('data-lens') }, width: { ideal: 1920 } }, b.getAttribute('data-lens')); }; });
+      });
+    }).catch(function () { var m = $('#msg'); if (m) m.textContent = 'The camera did not open. Allow it, or mark it as a problem.'; });
+  }
+
+  function tiltTest(t) {
+    page(t, '<p>Press start, allow motion, then tip the phone each way. The dot should follow smoothly.</p><div class="tilt"><div class="dot" id="dot"></div></div><button id="begin">Start</button>' + verdict());
+    wire(t);
+    on('begin', function () {
+      var move = function (e) { var d = $('#dot'); if (!d || e.gamma === null) return; var x = Math.max(-45, Math.min(45, e.gamma)) / 45, y = Math.max(-45, Math.min(45, e.beta - 30)) / 45; d.style.left = 'calc(' + (50 + x * 40) + '% - 15px)'; d.style.top = 'calc(' + (50 + y * 40) + '% - 15px)'; };
+      var listen = function () { window.addEventListener('deviceorientation', move); cleanup = function () { window.removeEventListener('deviceorientation', move); }; };
+      var D = window.DeviceOrientationEvent;
+      if (D && D.requestPermission) D.requestPermission().then(function (r) { if (r === 'granted') listen(); }).catch(function () {}); else listen();
+    });
+  }
+
+  function batteryTest(t) {
+    page(t, '<p>Settings, Battery, Battery Health. Type the Maximum Capacity number.</p><label for="bh">Battery health %</label><input id="bh" inputmode="numeric" maxlength="3" value="' + esc(S.phone.battery || '') + '"><p id="msg"></p><button class="pass" id="yes">Next</button><button class="fail" id="no">Shows a service warning</button>');
+    var read = function (r) { var v = parseInt($('#bh').value, 10); if (!(v >= 1 && v <= 100)) { if (r === 'ok') { $('#msg').textContent = 'Type a number from 1 to 100, or press Skip.'; return; } v = null; } S.phone.battery = v; done(t, r); };
+    on('yes', function () { read('ok'); }); on('no', function () { read('bad'); });
+  }
+
+  function bodyTest(t) {
+    page(t, '<p>Look over it under a bright light and tap everything you find.</p><div class="chips">' + BODY.map(function (b) { return '<button data-b="' + b + '" class="' + (S.body.indexOf(b) > -1 ? 'on' : '') + '">' + b + '</button>'; }).join('') + '</div><label for="nt">Anything else</label><textarea id="nt" rows="2">' + esc(S.note) + '</textarea><button class="pass" id="yes">Finish</button>');
+    [].forEach.call(document.querySelectorAll('[data-b]'), function (b) { b.onclick = function () { var k = b.getAttribute('data-b'), i = S.body.indexOf(k); if (i < 0) S.body.push(k); else S.body.splice(i, 1); b.classList.toggle('on'); save(); }; });
+    $('#nt').oninput = function () { S.note = this.value; save(); };
+    on('yes', function () { done(t, S.body.length || S.note.trim() ? 'bad' : 'ok'); });
+  }
+
+  // ---------- start and results ----------
+  function start() {
+    var p = S.phone;
+    var opt = function (list, val) { return '<option value="">Choose</option>' + list.map(function (x) { return '<option' + (String(x) === String(val) ? ' selected' : '') + '>' + x + '</option>'; }).join(''); };
+    view('<h1>Phone check</h1><p>Run this on the phone you are testing. It takes about 3 minutes and keeps nothing once you close it.</p><div class="card"><label for="mo">iPhone model</label><select id="mo">' + opt(MODELS, p.model) + '</select><label for="st">Storage (Settings, General, About)</label><select id="st">' + opt(['64GB', '128GB', '256GB', '512GB', '1TB', '2TB'], p.storage) + '</select><label for="co">Colour</label><input id="co" value="' + esc(p.colour || '') + '" autocomplete="off"></div><p id="msg" style="color:var(--red)"></p><button class="pass" id="go">Start</button>');
+    on('go', function () {
+      S.phone = { model: $('#mo').value, storage: $('#st').value, colour: $('#co').value.trim(), battery: p.battery };
+      if (!S.phone.model || !S.phone.storage || !S.phone.colour) { $('#msg').textContent = 'Fill in model, storage and colour first.'; return; }
+      go(0);
+    });
+  }
+
+  function faults() {
+    var out = TESTS.filter(function (t) { return t.id !== 'body' && t.id !== 'battery' && S.results[t.id] === 'bad'; }).map(function (t) {
+      return { screen: 'screen display fault', touch: 'touch dead spot', speaker: 'bad speaker', mic: 'bad mic', front: 'bad front camera', back: 'bad back camera', tilt: 'bad motion sensor', torch: 'bad flashlight', buttons: 'bad button', vibrate: 'no vibration', charge: 'bad charging port', faceid: 'no Face ID', parts: 'third party part', lock: 'carrier locked', sim: 'US eSIM model', icloud: 'needs signing out' }[t.id];
+    });
+    if (S.results.battery === 'bad') out.push('battery service warning');
+    var body = S.body.slice(), back = body.indexOf('Back cracked'), front = body.indexOf('Screen cracked');
+    if (back > -1 && front > -1) out.push('cracked back + screen'); else if (back > -1) out.push('cracked back'); else if (front > -1) out.push('cracked screen');
+    var say = { 'Lens cracked': 'camera lens cracked', 'Lens exposed': 'camera lens exposed' };
+    body.forEach(function (x) { if (x !== 'Back cracked' && x !== 'Screen cracked') out.push(say[x] || x.toLowerCase()); });
+    if (S.note.trim()) out.push(S.note.trim());
+    return out;
+  }
+  // one line in the same shape as his lists to Eric
+  function summary() {
+    var p = S.phone, f = faults();
+    return p.model + ' ' + p.storage.replace('GB', '') + ' ' + p.colour + (p.battery ? ' ' + p.battery + '%' : '') + ' ' + (f.length ? f.join(', ') : 'no faults');
+  }
+  function skippedTests() { return TESTS.filter(function (t) { return S.results[t.id] !== 'ok' && S.results[t.id] !== 'bad'; }).map(function (t) { return t.name.toLowerCase(); }); }
+  function copyOn(text) { on('copy', function () { var b = document.getElementById('copy'); var no = function () { b.textContent = 'Press and hold the text to copy'; }; if (!navigator.clipboard) return no(); navigator.clipboard.writeText(text).then(function () { b.textContent = 'Copied'; }, no); }); }
+  // what your own phone shows after scanning the code on the tested phone
+  function received(text) {
+    view('<h1>Phone result</h1><div class="card">' + esc(text) + '</div><button id="copy">Copy</button><button class="quiet" id="new">Test a phone</button>');
+    copyOn(text);
+    on('new', function () { history.replaceState(null, '', location.pathname); go(S.step); });
+  }
+  function results() {
+    var text = summary(), missed = skippedTests(), mark = { ok: '<b style="color:var(--green)">OK</b>', bad: '<b style="color:var(--red)">Problem</b>', skip: '<b style="color:var(--muted)">Skipped</b>' };
+    view('<h1>Result</h1><div class="card">' + esc(text) + '</div>' + (missed.length ? '<p style="color:var(--amber)">Not checked: ' + esc(missed.join(', ')) + '</p>' : '') + '<button id="copy">Copy</button><p style="margin-top:14px">Or point your own phone’s camera at this:</p><div class="qr" id="qr"></div><div class="card res">' + TESTS.map(function (t) { return '<div><span>' + t.name + '</span>' + (mark[S.results[t.id]] || mark.skip) + '</div>'; }).join('') + '</div><button class="quiet" id="redo">Change an answer</button><button class="fail" id="clear">Clear and test another</button>');
+    try {
+      qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+      var q = qrcode(0, 'M'); q.addData(location.origin + location.pathname + '#r=' + encodeURIComponent(text)); q.make(); var n = q.getModuleCount(), d = '';
+      for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) d += 'M' + (c + 4) + ',' + (r + 4) + 'h1v1h-1z';
+      $('#qr').innerHTML = '<svg viewBox="0 0 ' + (n + 8) + ' ' + (n + 8) + '" role="img" aria-label="QR code of the result"><path d="' + d + '" fill="#000"/></svg>';
+    } catch (e) { $('#qr').textContent = ''; }
+    copyOn(text);
+    on('redo', function () { go(0); });
+    on('clear', function () { S = fresh(); save(); start(); });
+  }
+
+  var sent = ''; try { if (location.hash.indexOf('#r=') === 0) sent = decodeURIComponent(location.hash.slice(3)); } catch (e) { sent = ''; }
+  if (sent) received(sent); else go(S.step);
+})();
+</script></body></html>
