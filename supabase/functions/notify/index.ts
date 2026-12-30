@@ -4,6 +4,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 import { Statement } from './statement-lib.ts';
+import { matchMeetups, matchSales, matchDeals } from './match.js';
 
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString('en-AU', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
@@ -234,6 +235,42 @@ Deno.serve(async (req: Request) => {
       sentSold += await sendOwners({ title: found ? 'Recorded in your app' : 'Couldn’t record the sale in your app', body: found ? `${m.model} sold to ${m.seller_name} for $${Math.round(m.quoted_max_cents / 100)}.` : `${m.model} sold to ${m.seller_name}: that phone was not in stock in your app. Please check it.`, url: link(m, true), tag: 'sold-' + m.id });
     }
   }
+  // 2h. the other direction: what he logs in his native app ticks itself off in HQ, so he never enters a thing twice.
+  let ticked = 0;
+  if (stockUrl && stockKey) {
+    const read = async (query: string) => {
+      const res = await fetch(`${stockUrl}/inventory_items?select=id,phone_model,storage_gb,purchase_cost_cents,sold_price_cents,status,source,notes,created_at&${query}`, { headers: { apikey: stockKey, Authorization: `Bearer ${stockKey}`, 'x-c4p-key': Deno.env.get('APP_SYNC_SECRET') ?? '' } });
+      return res.ok ? await res.json() : [];
+    };
+    const since = new Date(now - 14 * 86400000).toISOString();
+    const { data: open } = await db.from('partner_meetups').select('*').eq('status', 'booked').gt('starts_at', since);
+    const mine = (open ?? []).filter((m: { partner_id: string }) => forOwner(m.partner_id));
+    const buys = mine.filter((m: { kind: string; starts_at: string }) => m.kind !== 'sell' && Date.parse(m.starts_at) < now);
+    const sales = mine.filter((m: { kind: string; stock_item_id: string | null }) => m.kind === 'sell' && m.stock_item_id);
+    const { data: waiting } = await db.from('deals').select('listing_id,model,storage_gb,asking,found_at,status,bought_item').in('status', ['messaged', 'replied', 'booked']).gt('found_at', new Date(now - 10 * 86400000).toISOString());
+    const recent = buys.length || (waiting ?? []).length ? await read(`created_at=gte.${since}&limit=1000`) : [];
+    if (buys.length && recent.length) {
+      const { data: had } = await db.from('partner_meetups').select('stock_item_id').not('stock_item_id', 'is', null).gt('starts_at', new Date(now - 60 * 86400000).toISOString());
+      for (const hit of matchMeetups(buys, recent, (had ?? []).map((h: { stock_item_id: string }) => h.stock_item_id), now)) {
+        const { error } = await db.from('partner_meetups').update({ status: 'bought', stock_item_id: hit.item }).eq('id', hit.meetup).eq('status', 'booked');
+        if (!error) ticked++;
+      }
+    }
+    if ((waiting ?? []).length && recent.length) {
+      const { data: had } = await db.from('deals').select('bought_item').not('bought_item', 'is', null);
+      for (const hit of matchDeals(waiting ?? [], recent, (had ?? []).map((h: { bought_item: string }) => h.bought_item))) {
+        const { error } = await db.from('deals').update({ status: 'bought', bought_at: hit.at, status_at: hit.at, bought_item: hit.item }).eq('listing_id', hit.listing);
+        if (!error) ticked++;
+      }
+    }
+    if (sales.length) {
+      const rows = await read(`id=in.(${sales.map((m: { stock_item_id: string }) => encodeURIComponent(m.stock_item_id)).join(',')})`);
+      for (const hit of matchSales(sales, rows)) {
+        const { error } = await db.from('partner_meetups').update({ status: 'bought', quoted_min_cents: hit.cents, quoted_max_cents: hit.cents, stock_synced_at: new Date().toISOString() }).eq('id', hit.meetup).eq('status', 'booked');
+        if (!error) ticked++;
+      }
+    }
+  }
   // 3b. damaged phones Ethan now has in hand -> copy into his Cash4Phones app inventory (it imports new in-stock rows by itself).
   // Nothing is sent before "received", so phones that are bought but not in his hand never reach the app or the Eric list.
   let toInventory = 0;
@@ -447,5 +484,5 @@ Deno.serve(async (req: Request) => {
       await db.from('partners').update({ avail_asked_on: today }).eq('id', p.id);
     }
   }
-  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, dayBefore: sentEve, toInventory, reminders, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeReminders2: sentOutcome2, soldSynced: sentSold, noShowAlerts: sentNoShow, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
+  return Response.json({ newBookings: sentNew, oneHour: sentSoon, morning: sentMorning, dayBefore: sentEve, toInventory, reminders, ticked, changed: sentChanged, reschedule: sentResched, outcomeReminders: sentOutcome, outcomeReminders2: sentOutcome2, soldSynced: sentSold, noShowAlerts: sentNoShow, outcomeChase: sentChase, followUps, shipping: ship, checklist, availPings, asked });
 });

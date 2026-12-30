@@ -4,11 +4,38 @@ import AppKit
 import WebKit
 
 let home = URL(string: "https://niyyz33.github.io/declan-app/hq.html")!
+// the price calculator's rules are private: they live on this Mac only and are handed to the page here
+let calcFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Cash4Phones/web-calculator")
+func calcScript() -> String? { try? String(contentsOf: calcFolder.appendingPathComponent("calc-mac.js"), encoding: .utf8) }
 
 final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     var window: NSWindow!
     var web: WKWebView!
     var saved: [ObjectIdentifier: URL] = [:]
+    var lastCalcRefresh = Date.distantPast
+
+    func installCalculator() {
+        let controller = web.configuration.userContentController
+        controller.removeAllUserScripts()
+        if let js = calcScript() { controller.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
+    }
+    // fetch the iPhone's current settings in the background, then update the open page
+    func refreshCalculator() {
+        let script = calcFolder.appendingPathComponent("refresh-calc.sh")
+        if Date().timeIntervalSince(lastCalcRefresh) < 600 || !FileManager.default.fileExists(atPath: script.path) { return }
+        lastCalcRefresh = Date()
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/bash")
+        task.arguments = [script.path]
+        task.terminationHandler = { _ in
+            DispatchQueue.main.async {
+                self.installCalculator()
+                if self.web.url?.host == home.host, let js = calcScript() { self.web.evaluateJavaScript(js + "\nwindow.dispatchEvent(new Event('c4pcalc'));", completionHandler: nil) }
+            }
+        }
+        try? task.run()
+    }
+    func applicationDidBecomeActive(_ note: Notification) { if web != nil { refreshCalculator() } }
 
     func applicationDidFinishLaunching(_ note: Notification) {
         let config = WKWebViewConfiguration()
@@ -34,7 +61,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         window.setFrameAutosaveName("main")
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        installCalculator()
         load()
+        refreshCalculator()
     }
 
     func load() { web.load(URLRequest(url: home, cachePolicy: .reloadRevalidatingCacheData)) }
@@ -163,10 +192,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
             row(m, "Select All", #selector(NSText.selectAll(_:)), "a")
         }
         add("Go") { m in
-            let screens = [("Today", "otoday"), ("My meetups", "omine"), ("Partners", "omeetups"), ("Calendar", "ocal"), ("My stock", "ostock"), ("Partner phones", "phones"), ("Parcels", "oship"), ("Deals", "odeals"), ("Search", "osearch")]
+            let screens = [("Today", "otoday"), ("My meetups", "omine"), ("Partners", "omeetups"), ("Calendar", "ocal"), ("My stock", "ostock"), ("Price calculator", "ocalc"), ("Partner phones", "phones"), ("Parcels", "oship"), ("Deals", "odeals"), ("Search", "osearch")]
             for (i, s) in screens.enumerated() {
                 let item = m.addItem(withTitle: s.0, action: #selector(go(_:)), keyEquivalent: s.1 == "osearch" ? "f" : String(i + 1))
                 item.target = self; item.representedObject = s.1
+                if i > 8 { item.keyEquivalent = s.1 == "osearch" ? "f" : "" }
             }
             m.addItem(.separator())
             row(m, "Book a meetup", #selector(book), "n", mine: true)
