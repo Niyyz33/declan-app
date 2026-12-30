@@ -502,3 +502,5 @@ div.stat { display: flex; flex-direction: column; gap: 2px; padding: 12px; backg
 button.hit { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; margin-bottom: 8px; min-width: 0; overflow-wrap: anywhere; }
 button.hit b { font-size: 15px; } button.hit span { font-size: 13px; color: var(--muted); font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .bars > i, .barcol i { animation: none; } }
+a.btnlink.sendbk { flex: none; width: auto; margin: 0; padding: 10px 18px; min-height: 0; }
+.card > .oldrow:first-child { border-top: 0; margin-top: 0; padding-top: 0; }

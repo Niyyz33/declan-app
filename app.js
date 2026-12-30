@@ -506,7 +506,7 @@
     if (privateBuy(m)) return 'Hey ' + first + ', you’re all set for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + (m.pickup ? '' : place) + '.' + (later ? ' I’ll' + later : '') + pw + calLine(m, false);
     return 'Hey ' + first + ', it’s ' + from + '. You’re booked in' + (sale ? ' to collect the ' + model : '') + ' for ' + day + ' at ' + d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }) + place + '.' + (later ? ' ' + (mine || !isStaff() ? 'I’ll' : 'We’ll') + later : '') + pw + calLine(m, m.via !== 'marketplace' && !(sale && forOwnerMeetup(m)));
   }
-  function bookedKey(m) { return 'c4p_bk_' + m.id + '_' + new Date(m.starts_at).getTime(); }
+  function bookedKey(m) { return 'c4p_cal_' + m.id + '_' + new Date(m.starts_at).getTime(); }
   function markBooked(key) { try { localStorage.setItem(key, '1'); } catch (e) { } }
   // straight after booking: opens the text ready to send, with a button on screen in case the phone doesn't open it by itself
   function askConfirm(name, number, text, key) {
@@ -2440,6 +2440,7 @@
     if (!b) return;
     markBooked(b.getAttribute('data-booked'));
     b.classList.remove('green'); if (b.textContent.indexOf('✓') < 0) b.textContent += ' ✓';
+    if (current === 'otoday') setTimeout(function () { if (current === 'otoday') go('otoday', undefined, true); }, 900);
   });
   // "Outcome missing": a booked meetup that started 30+ minutes ago with no result logged yet
   // a meetup booked for Ethan himself has no outcome to log here (he keeps those in his own app)
@@ -3118,6 +3119,19 @@
     card.addEventListener('touchend', end); card.addEventListener('touchcancel', end);
     card.addEventListener('click', function (e) { if (swallow) { e.preventDefault(); e.stopPropagation(); swallow = false; } }, true); // a swipe is not a tap
   }
+  // one list of everyone still to be sent their booking text (the one with the calendar link); a row goes once it's tapped
+  function confirmList() {
+    var out = meetups.filter(function (m) {
+      if (m.status !== 'booked' || m.reschedule_requested_at || !m.seller_contact || !partnerById(m.partner_id) || !newTexts(m) || new Date(m.starts_at).getTime() < Date.now()) return false;
+      try { return !localStorage.getItem(bookedKey(m)); } catch (e) { return true; }
+    }).sort(function (a, b) { return new Date(a.starts_at) - new Date(b.starts_at); });
+    if (!out.length) return '';
+    return '<h2>Calendar links to send (' + out.length + ')</h2><div class="card">' + out.map(function (m) {
+      var pt = partnerById(m.partner_id), tz = meetTz(m.location, pt.timezone || 'Australia/Brisbane');
+      var when = new Date(m.starts_at).toLocaleString('en-AU', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+      return '<div class="oldrow"><span>' + esc(m.seller_name) + '<small>' + esc(when) + ' · ' + esc(pt.role === 'owner' ? 'you' : String(pt.name).split(' ')[0]) + '</small></span><a class="btnlink green sendbk" data-booked="' + bookedKey(m) + '" href="' + smsTo(telFor(m.seller_contact), bookedText(m)) + '">Send</a></div>';
+    }).join('') + '</div>';
+  }
   function toastUndo(text, fn) {
     try {
       var old = document.querySelector('.toast'); if (old) old.remove();
@@ -3407,7 +3421,7 @@
     var route = stops.length > 1 ? '<a class="btnlink" style="margin-top:10px" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(stops[stops.length - 1]) + '&waypoints=' + encodeURIComponent(stops.slice(0, -1).join('|')) + '">' + ic('map-pin') + 'Route for your ' + stops.length + ' meetups</a>' : '';
     shell('<div class="row between"><h1 style="margin-bottom:0">Today</h1>' + (plus ? plus.searchButton() : '') + '</div><div class="today-date">' + esc(new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })) + '</div><div id="pushcard"></div>' +
       '<div class="stats">' + stat('st-todo', todoShown.length, 'to do') + stat('st-meet', d.today.length, d.today.length === 1 ? 'meetup today' : 'meetups today') + stat('st-deals', freshDeals().length, 'new deals') + '</div>' +
-      (upNext ? '<h2>Next up · ' + until(upNext) + '</h2>' + meetRow(upNext) : '') + route + (plus ? plus.strip() : '') +
+      (upNext ? '<h2>Next up · ' + until(upNext) + '</h2>' + meetRow(upNext) : '') + route + confirmList() + (plus ? plus.strip() : '') +
       '<h2 id="h-needs">Needs you</h2>' + (todoShown.length ? todoShown.map(needCard).join('') + '<div class="hint swipehint">Swipe one left to hide it.</div>' : '<div class="empty slim">All clear. Nothing waiting on you.</div>') +
       '<h2 id="h-meet">' + (upNext && d.today.indexOf(upNext) > -1 ? 'Later today' : 'Meetups today') + '</h2>' + (todayRest || '<div class="empty slim">' + (upNext && d.today.indexOf(upNext) > -1 ? 'Nothing else today.' : 'None today.') + '</div>') +
       (tomorrowRest || !d.tomorrow.length ? '<h2>Tomorrow</h2>' + (tomorrowRest || '<div class="empty slim">None booked yet.</div>') : '') +
