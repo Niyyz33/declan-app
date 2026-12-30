@@ -3432,6 +3432,12 @@
       return mins < 60 ? 'in ' + mins + ' min' : 'in ' + Math.floor(mins / 60) + ' h' + (mins % 60 ? ' ' + (mins % 60) + ' min' : '');
     };
     var con0 = window.CONSOLES ? window.CONSOLES.dayCards(0) : '', con1 = window.CONSOLES ? window.CONSOLES.dayCards(1) : '';
+    // every meetup tomorrow as one short list at the top, so none of them hide further down the page
+    var glance = d.tomorrow.length ? '<h2>Tomorrow · ' + d.tomorrow.length + (d.tomorrow.length === 1 ? ' meetup' : ' meetups') + '</h2><div class="card glance">' + d.tomorrow.map(function (r) {
+      var m = r.m, more = [m.location, r.p.role === 'owner' ? '' : r.first + '’s', m.status === 'booked' ? '' : m.status.replace('_', ' ')].filter(Boolean).join(' · ');
+      return '<button type="button" class="glance-row" data-glance="' + (r === upNext ? 'h-next' : 'h-tom') + '"><b>' + esc(new Date(m.starts_at).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: r.tz })) + '</b><span><strong>' + esc(m.seller_name) + '</strong> · ' + esc(phonesOf(m) ? phonesOf(m).length + ' phones' : m.model) + (more ? '<small>' + esc(more) + '</small>' : '') + '</span></button>';
+    }).join('') + '</div>' : '';
+    var nextCard = upNext ? '<h2 id="h-next">Next up · ' + until(upNext) + '</h2>' + meetRow(upNext) : '', nextIsTomorrow = upNext && d.tomorrow.indexOf(upNext) > -1;
     var todayRest = rest(d.today).map(meetRow).join('') + con0, tomorrowRest = rest(d.tomorrow).map(meetRow).join('') + con1;
     var stat = function (id, n, label) { return '<button type="button" class="stat' + (n ? '' : ' zero') + '" id="' + id + '"><b>' + n + '</b><span>' + label + '</span></button>'; };
     var tool = function (id, icon, label) { return '<button type="button" class="secondary tool" id="' + id + '">' + ic(icon) + '<span>' + label + '</span></button>'; };
@@ -3440,15 +3446,16 @@
     var route = stops.length > 1 ? '<a class="btnlink" style="margin-top:10px" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(stops[stops.length - 1]) + '&waypoints=' + encodeURIComponent(stops.slice(0, -1).join('|')) + '">' + ic('map-pin') + 'Route for your ' + stops.length + ' meetups</a>' : '';
     shell('<div class="row between"><h1 style="margin-bottom:0">Today</h1>' + (plus ? plus.searchButton() : '') + '</div><div class="today-date">' + esc(new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })) + '</div><div id="pushcard"></div>' +
       '<div class="stats">' + stat('st-todo', todoShown.length, 'to do') + stat('st-meet', d.today.length, d.today.length === 1 ? 'meetup today' : 'meetups today') + stat('st-deals', freshDeals().length, 'new deals') + '</div>' +
-      (upNext ? '<h2>Next up · ' + until(upNext) + '</h2>' + meetRow(upNext) : '') + route + confirmList() + (plus ? plus.strip() : '') +
+      (nextIsTomorrow ? glance + nextCard : nextCard + glance) + route + confirmList() + (plus ? plus.strip() : '') +
       '<h2 id="h-needs">Needs you</h2>' + (todoShown.length ? todoShown.map(needCard).join('') + '<div class="hint swipehint">Swipe one left to hide it.</div>' : '<div class="empty slim">All clear. Nothing waiting on you.</div>') +
       '<h2 id="h-meet">' + (upNext && d.today.indexOf(upNext) > -1 ? 'Later today' : 'Meetups today') + '</h2>' + (todayRest || '<div class="empty slim">' + (upNext && d.today.indexOf(upNext) > -1 ? 'Nothing else today.' : 'None today.') + '</div>') +
-      (tomorrowRest || !d.tomorrow.length ? '<h2>Tomorrow</h2>' + (tomorrowRest || '<div class="empty slim">None booked yet.</div>') : '') +
+      (tomorrowRest || !d.tomorrow.length ? '<h2 id="h-tom">Tomorrow' + (d.tomorrow.length ? ' · texts and details' : '') + '</h2>' + (tomorrowRest || '<div class="empty slim">None booked yet.</div>') : '') +
       '<h2>Deals and buyers</h2>' + dealsCard() + (window.CONSOLES ? window.CONSOLES.card() : '') + buyersCardHtml() +
       '<h2>Tools</h2><div class="tools">' + tool('tmsgs', 'message-circle', 'Seller messages') + tool('toutreach', 'users', 'Partner outreach') + tool('tship', 'package', 'Parcels from partners') + tool('task', 'bot', 'AI helper') + '</div>');
     var jump = function (id) { var el = $(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     $('st-todo').onclick = function () { jump('h-needs'); };
     $('st-meet').onclick = function () { jump('h-meet'); };
+    all('[data-glance]').forEach(function (b) { b.onclick = function () { jump(b.getAttribute('data-glance')); }; });
     $('st-deals').onclick = function () { dealFilter = 'all'; dealCity = 'all'; go('odeals'); };
     bindMeetupActions();
     var hideTodo = function (i, card) {
