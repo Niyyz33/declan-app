@@ -509,16 +509,16 @@
   function bookedKey(m) { return 'c4p_cal_' + m.id + '_' + new Date(m.starts_at).getTime(); }
   function markBooked(key) { try { localStorage.setItem(key, '1'); } catch (e) { } }
   // straight after booking: opens the text ready to send, with a button on screen in case the phone doesn't open it by itself
-  function askConfirm(name, number, text, key) {
+  function askConfirm(name, number, text, key, title) {
     var old = document.getElementById('bkask'); if (old) old.remove();
     var tel = telFor(number), href = smsTo(tel, text), box = document.createElement('div');
     box.id = 'bkask'; box.setAttribute('role', 'dialog');
     box.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;background:var(--bg);overflow:auto;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))';
-    box.innerHTML = '<div style="max-width:520px;margin:0 auto"><h1>Booked ✓</h1><div class="card"><b>Send ' + esc(String(name || '').split(' ')[0] || 'them') + ' the confirmation</b><div class="muted" style="margin-top:8px;overflow-wrap:anywhere">' + esc(text) + '</div></div>' +
+    box.innerHTML = '<div style="max-width:520px;margin:0 auto"><h1>' + (title || 'Booked ✓') + '</h1><div class="card"><b>Send ' + esc(String(name || '').split(' ')[0] || 'them') + ' the confirmation</b><div class="muted" style="margin-top:8px;overflow-wrap:anywhere">' + esc(text) + '</div></div>' +
       '<a class="btnlink green" id="bkgo" href="' + esc(href) + '">Send confirmation text</a><div class="gap"></div><button type="button" class="secondary" id="bkdone">Done</button></div>';
     document.body.appendChild(box);
     box.querySelector('#bkgo').onclick = function () { markBooked(key); };
-    box.querySelector('#bkdone').onclick = function () { box.remove(); if (current === 'omeetups') go('omeetups', undefined, true); };
+    box.querySelector('#bkdone').onclick = function () { box.remove(); if (['omeetups', 'omine', 'ocal', 'otoday'].indexOf(current) > -1) go(current, undefined, true); };
     var opened = function () { if (document.visibilityState === 'hidden') markBooked(key); };
     document.addEventListener('visibilitychange', opened);
     setTimeout(function () { document.removeEventListener('visibilitychange', opened); }, 4000);
@@ -727,7 +727,7 @@
       if (!isVA()) await loadSellerTicks();
       if (isVA() && window.VA) window.VA.refresh();
       if (dataSig() === before) { var sl = $('syncline'); if (sl) sl.innerHTML = syncLine(); return; }
-      if (['home', 'phones', 'ship', 'oship', 'meetups', 'omeetups', 'omine', 'ostatement', 'otoday'].indexOf(current) > -1 && !typingNow()) softRefresh();
+      if (['home', 'phones', 'ship', 'oship', 'meetups', 'omeetups', 'omine', 'ostatement', 'otoday', 'ocal'].indexOf(current) > -1 && !typingNow()) softRefresh();
       rerenderVA();
     } catch (e) { /* offline */ }
   }
@@ -827,6 +827,7 @@
     }
     if (view === 'dcard' && !isOwner() && !DEALS_APP) view = 'home';
     if (CONSOLE_APP && view !== 'login' && ['cpick', 'csell', 'cmoney', 'chow', 'ctrade'].indexOf(view) < 0) view = 'cpick';
+    if (view === 'obook' && current !== 'obook') backTo = current;
     current = view;
     if (!keepScroll) window.scrollTo(0, 0);
     var scroll = window.scrollY;
@@ -841,6 +842,15 @@
     all('[data-trk],[data-pship],[data-parr]').forEach(function (el) { var k = el.outerHTML.match(/data-(trk|pship|parr)="[^"]*"/)[0]; if (typed[k] !== undefined) el.value = typed[k]; });
     if (keepScroll) window.scrollTo(0, scroll);
     renderTabs();
+  }
+  var backTo = '';
+  // after changing or closing a booking, land back where it was opened from, on that booking
+  function backFromBooking(m) {
+    var to = ['omine', 'omeetups', 'otoday', 'ocal'].indexOf(backTo) > -1 ? backTo : 'omeetups';
+    if (!m) return go(to);
+    if (to === 'omeetups' && !forOwnerMeetup(m)) { viewing = m.partner_id; save('viewing', viewing); }
+    if (to === 'ocal') window.__calDay = new Date(m.starts_at).toLocaleDateString('en-CA', { timeZone: meetTz(m.location, (partnerById(m.partner_id) || {}).timezone || 'Australia/Brisbane') });
+    go(to); focusMeetupCard(m.id);
   }
   var noAnim = false, lastShellHtml = '', lastShellView = '', renderPinned = false, lastTabsHtml = '', softTimer = null;
   // several data loads finish within a second of opening: draw once, not once each
@@ -863,7 +873,7 @@
     var hide = !session || current === 'login' || current === 'log' || current === 'edit' || current === 'sold' || current === 'fbdesc' || current === 'avail' || current === 'details' || current === 'dealsblock' || !current;
     $tabs.hidden = hide;
     if (hide) return;
-    var active = current === 'buyers' ? (isOwner() ? 'otoday' : 'home') : current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'omoney' || current === 'osearch' || current === 'ooutreach' || current === 'oship' || (isOwner() && (current === 'consoles' || current === 'cbook')) ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current === 'ctrade' ? 'csell' : current;
+    var active = current === 'buyers' ? (isOwner() ? 'otoday' : 'home') : current === 'dcard' ? 'odeals' : current === 'omsgs' || current === 'ocal' || current === 'omoney' || current === 'osearch' || current === 'ooutreach' || current === 'oship' || (isOwner() && (current === 'consoles' || current === 'cbook')) ? 'otoday' : current === 'sold' || current === 'fbdesc' ? 'phones' : current === 'avail' || current === 'details' ? 'home' : current === 'orates' ? 'omeetups' : current === 'pbook' ? 'meetups' : current === 'issues' || current === 'help' ? 'home' : current === 'edit' ? 'phones' : current === 'obook' ? 'obook' : current === 'ctrade' ? 'csell' : current;
     var ready = readyToShip().length;
     function tab(id, label, icon, extra) { return '<button class="tab ' + id + (active === id ? ' on' : '') + '" data-tab="' + id + '">' + icon + (extra || '') + '<span>' + label + '</span></button>'; }
     if (CONSOLE_APP) { if (window.CONSOLES) window.CONSOLES.tabs(setTabs, tab, ICON); }
@@ -3132,6 +3142,7 @@
       return '<div class="oldrow"><span>' + esc(m.seller_name) + '<small>' + esc(when) + ' · ' + esc(pt.role === 'owner' ? 'you' : String(pt.name).split(' ')[0]) + '</small></span><a class="btnlink green sendbk" data-booked="' + bookedKey(m) + '" href="' + smsTo(telFor(m.seller_contact), bookedText(m)) + '">Send</a></div>';
     }).join('') + '</div>';
   }
+  function calButton() { return window.HQPLUS ? '<div class="gap"></div><button type="button" class="secondary tocal">Calendar view</button>' : ''; }
   function toastUndo(text, fn) {
     try {
       var old = document.querySelector('.toast'); if (old) old.remove();
@@ -3493,14 +3504,14 @@
     draw();
   }
   VIEWS.omine = function () {
-    shell('<h1>My meetups</h1>' + searchBox() + '<div id="mrest"><div id="pushcard"></div><button id="book">＋ Book a meetup</button>' + busyCard() + meetupSections({ list: ownerMeetups(), mine: true }) + '<div class="gap"></div><button class="secondary" id="toship">Parcels from partners</button>' + '</div>');
+    shell('<h1>My meetups</h1>' + searchBox() + '<div id="mrest"><div id="pushcard"></div><button id="book">＋ Book a meetup</button>' + calButton() + busyCard() + meetupSections({ list: ownerMeetups(), mine: true }) + '<div class="gap"></div><button class="secondary" id="toship">Parcels from partners</button>' + '</div>');
     $('book').onclick = function () { window.__bookFor = 'me'; go('obook'); };
     $('toship').onclick = function () { go('oship'); };
     renderPushCard();
     bindMeetupActions(); bindBusy(); bindSearch();
   };
   VIEWS.omeetups = function () {
-    shell('<h1>' + pn() + '’s meetups</h1>' + searchBox() + '<div id="mrest"><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button><div class="gap"></div><button class="secondary" id="tstmt">What I owe ' + esc(pn().split(' ')[0]) + '</button>' + meetupSections() + sellerPanel() +
+    shell('<h1>' + pn() + '’s meetups</h1>' + searchBox() + '<div id="mrest"><div id="pushcard"></div>' + availOwnerCard() + agreementOwnerCard() + onbOwnerCard() + '<button id="book">＋ Book a meetup</button>' + calButton() + '<div class="gap"></div><button class="secondary" id="tstmt">What I owe ' + esc(pn().split(' ')[0]) + '</button>' + meetupSections() + sellerPanel() +
       '</div>' +
       '<div class="row" style="margin-top:18px"><span class="muted">' + esc(profile.name || 'Ethan') + ' · owner · ' + esc(versionText(VERSION)) + '</span><button class="link" id="out" style="text-align:right">Log out</button></div>');
     $('book').onclick = function () { go('obook'); };
@@ -3639,7 +3650,7 @@
       '<div id="wherewrap"><label>Where are they meeting?</label><select id="slp" hidden style="margin-bottom:8px"></select><input id="sl" autocomplete="off" placeholder="e.g. Stockland Aitkenvale, food court" value="' + esc(m ? m.location || '' : '') + '"></div>' +
       '<label id="snlabel">Notes for ' + esc(who ? who.name : 'them') + ' (optional)</label><textarea id="sx" rows="2">' + esc(m ? m.notes || '' : '') + '</textarea>' +
       '<div class="err" id="err"></div></div><button id="save">' + (m ? 'Save changes' : 'Book it') + '</button><div class="gap"></div><button class="secondary" id="cancel">Cancel</button>' + (m ? '<div class="gap"></div><button class="secondary" id="delbook" style="color:var(--red)">Delete this booking</button>' : ''));
-    $('cancel').onclick = function () { go('omeetups'); };
+    $('cancel').onclick = function () { backFromBooking(m); };
     if ($('delbook')) $('delbook').onclick = async function () {
       if (allPhones().some(function (p) { return p.meetup_id === id; })) { alert('A phone has already been logged from this booking, so it can’t be deleted.'); return; }
       if (!confirm('Delete the booking with ' + m.seller_name + '? This can’t be undone, and no more reminders will go to them.')) return;
@@ -3823,10 +3834,17 @@
       var stockId = bookKind === 'sell' && $('stockwrap') && !$('stockwrap').hidden && $('stk') ? ($('stk').value || null) : null;
       var fields = Object.assign(stockId !== null || (m && m.stock_item_id) ? { stock_item_id: stockId } : {}, { seller_name: $('sn').value.trim(), seller_contact: $('sc').value.trim(), starts_at: when.toISOString(), location: spot(), notes: $('sx').value.trim() || null, pickup: isPick, pickup_suburb: isPick ? ($('ssub').value.trim() || null) : null, pickup_drive_min: isPick ? pickMin : null, pickup_fee_cents: isPick ? pickFee : null }, phoneFields(list));
       var made = Object.assign({ id: uuid(), partner_id: declan.id, status: 'booked', kind: bookKind, via: bookKind === 'sell' ? 'lead' : bookVia }, fields);
+      var wasAt = m ? new Date(m.starts_at).getTime() : 0, wasPlace = m ? (m.location || '') : ''; // read before saving
       var r = m ? await sb.from('partner_meetups').update(fields).eq('id', id).select('id') : await sb.from('partner_meetups').insert(made);
       if (r.error) { $('err').textContent = 'Couldn’t save: ' + r.error.message; $('save').disabled = false; return; }
-      await refreshPhones(); go('omeetups');
-      if (!m && isOwner()) askConfirm(made.seller_name, made.seller_contact, bookedText(made), bookedKey(made));
+      await refreshPhones();
+      if (!m) { go('omeetups'); if (isOwner()) askConfirm(made.seller_name, made.seller_contact, bookedText(made), bookedKey(made)); return; }
+      if (!isOwner() || DEALS_APP) return go('omeetups');
+      // a new time or place: back to where it was opened from, with the new text ready to send
+      var now2 = meetups.filter(function (x) { return x.id === id; })[0] || Object.assign({}, m, fields);
+      var newTime = wasAt !== when.getTime(), newPlace = wasPlace !== (fields.location || '');
+      backFromBooking(now2);
+      if ((newTime || newPlace) && now2.status === 'booked' && when.getTime() > Date.now() && now2.seller_contact && newTexts(now2)) askConfirm(now2.seller_name, now2.seller_contact, bookedText(now2), bookedKey(now2), newTime ? 'Time changed ✓' : 'Place changed ✓');
     };
   };
 
@@ -3954,7 +3972,7 @@
     meetups: function () { return meetups; }, allMeetups: allMeetups, partners: function () { return partnersList; }, setPartners: function (l) { partnersList = l; save('partners', l); },
     avail: function () { return avail; }, availFor: availFor, inWins: inWins, dayKey: dayKey, hmText: hmText, inputMin: inputMin, partnerById: partnerById, viewingPartner: viewingPartner,
     timesTable: timesTable, forOwnerMeetup: forOwnerMeetup, zonedToUtc: zonedToUtc, toZonedInput: toZonedInput, meetTz: meetTz, typedTz: typedTz, tzHint: tzHint, askConfirm: askConfirm, tzParts: tzParts, fmtWhen: fmtWhen, meetupSections: meetupSections, bindMeetupActions: bindMeetupActions, availOwnerCard: availOwnerCard,
-    ic: ic, deals: function () { return deals; }, phones: function () { return serverPhones; }, isOwner: isOwner,
+    ic: ic, bookedText: bookedText, bookedKey: bookedKey, newTexts: newTexts, deals: function () { return deals; }, phones: function () { return serverPhones; }, isOwner: isOwner,
     refreshPhones: refreshPhones, renderPushCard: renderPushCard, typingNow: typingNow, current: function () { return current; }, renderBanner: renderBanner, versionText: function () { return versionText(VERSION); },
     logout: async function () { try { await sb.auth.signOut(); } catch (e) { /* offline */ } session = null; current = ''; clearCaches(); go('login'); }
   };

@@ -11,3 +11,7 @@ assert.strictEqual(P.readChat('13 pm cracked', new Date(), chrono).model, 'iPhon
 assert.ok(!P.readChat('see you at 11 pm', new Date(), chrono).model, 'a time is not a phone');
 assert.strictEqual(P.readChat('meet at Stockland Aitkenvale food court', new Date(), chrono).place, 'Stockland Aitkenvale food court');
 console.log('hq-plus tests passed');
+
+var g1 = P.monthGrid('2027-01'); assert.strictEqual(g1.indexOf('2027-01-01'), 4, '1 Jan 2027 is a Friday'); assert.strictEqual(g1.filter(Boolean).length, 31);
+assert.strictEqual(P.addMonths('2026-12', 1), '2027-01'); assert.strictEqual(P.addMonths('2027-01', -1), '2026-12');
+console.log('calendar tests passed');

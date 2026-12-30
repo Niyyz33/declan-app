@@ -74,7 +74,16 @@
     return out;
   }
 
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { summarise: summarise, readChat: readChat, monday: monday }; return; }
+  // the days of a month laid out Monday first; blanks before the 1st
+  function monthGrid(ym) {
+    var first = ym + '-01', lead = (new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7, out = [];
+    for (var i = 0; i < lead; i++) out.push(null);
+    for (var k = first; k.slice(0, 7) === ym; k = addDays(k, 1)) out.push(k);
+    return out;
+  }
+  function addMonths(ym, n) { var d = new Date(ym + '-15T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); }
+
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { summarise: summarise, readChat: readChat, monday: monday, monthGrid: monthGrid, addMonths: addMonths }; return; }
 
   // ---------- screens ----------
   var A = root.APP, X = root.HQX, esc = A.esc, $ = A.$, all = A.all;
@@ -120,7 +129,7 @@
     }).join('') + '</div>';
   }
 
-  function searchButton() { return '<button type="button" class="secondary searchbtn fixed" id="gosearch" aria-label="Search everything"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>'; }
+  function searchButton() { return '<div class="headbtns fixed"><button type="button" class="secondary searchbtn tocal" aria-label="Calendar"><svg class="ic" viewBox="0 0 24 24"><path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="2"/></svg></button><button type="button" class="secondary searchbtn" id="gosearch" aria-label="Search everything"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button></div>'; }
   function strip() {
     if (!money) return '<div id="moneystrip"></div>'; // nothing to show until the sales have loaded
     var s = summarise(money.rows, new Date().toISOString()), w = s.weeks[s.weeks.length - 1];
@@ -160,6 +169,51 @@
     $('mback').onclick = function () { A.go('otoday'); };
     load();
   };
+
+  // ---------- calendar: every booking on a month, tap a day ----------
+  var calMonth = null, calDay = null;
+  A.VIEWS.ocal = function () {
+    if (root.__calDay) { calDay = root.__calDay; calMonth = calDay.slice(0, 7); root.__calDay = null; }
+    var today = dayKey(new Date().toISOString());
+    if (!calDay) calDay = today; if (!calMonth) calMonth = calDay.slice(0, 7);
+    var byDay = {};
+    A.meetups().forEach(function (m) {
+      var p = A.partnerById(m.partner_id); if (!p || m.status === 'cancelled') return;
+      var tz = A.meetTz(m.location, p.timezone || TZ), k = new Date(m.starts_at).toLocaleDateString('en-CA', { timeZone: tz });
+      (byDay[k] = byDay[k] || []).push({ m: m, p: p, tz: tz });
+    });
+    var title = new Date(calMonth + '-15T12:00:00Z').toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    var list = (byDay[calDay] || []).slice().sort(function (a, b) { return new Date(a.m.starts_at) - new Date(b.m.starts_at); });
+    var cells = monthGrid(calMonth).map(function (k) {
+      if (!k) return '<span></span>';
+      var day = byDay[k] || [];
+      return '<button type="button" class="calday' + (k === calDay ? ' sel' : '') + (k === today ? ' today' : '') + (k < today ? ' past' : '') + '" data-day="' + k + '" aria-label="' + shortDay(k) + ', ' + day.length + ' booked"><b>' + +k.slice(8) + '</b><em>' +
+        day.slice(0, 4).map(function (x) { return '<i class="' + (x.p.role === 'owner' ? 'you' : 'them') + '"></i>'; }).join('') + '</em></button>';
+    }).join('');
+    // the legend names only the partners who have something on the calendar
+    var names = []; Object.keys(byDay).forEach(function (k) { byDay[k].forEach(function (x) { var n = String(x.p.name).split(' ')[0]; if (x.p.role !== 'owner' && names.indexOf(n) < 0) names.push(n); }); });
+    var cards = list.map(function (x) {
+      var m = x.m, sale = m.kind === 'sell', future = new Date(m.starts_at).getTime() > Date.now(), key = A.bookedKey(m), sent = false;
+      try { sent = !!localStorage.getItem(key); } catch (e) { /* private mode */ }
+      var done = { bought: sale ? 'Sold' : 'Bought', no_show: 'No show', no_sale: 'No sale' }[m.status] || '';
+      var send = m.status === 'booked' && future && m.seller_contact && A.newTexts(m) ? '<a class="btnlink' + (sent ? '' : ' green') + '" data-booked="' + key + '" href="' + A.smsTo(A.telFor(m.seller_contact), A.bookedText(m)) + '">' + (sent ? 'Send again' : 'Send link') + '</a>' : '';
+      return '<div class="card cal-item" id="mu-' + m.id + '"><div class="row between"><b class="cal-time">' + new Date(m.starts_at).toLocaleTimeString('en-AU', { timeZone: x.tz, hour: 'numeric', minute: '2-digit' }) + '</b><span class="tag fixed ' + (x.p.role === 'owner' ? 'you' : 'them') + '">' + esc(x.p.role === 'owner' ? 'You' : String(x.p.name).split(' ')[0]) + '</span></div>' +
+        '<div class="cal-who">' + esc(m.seller_name) + ' · ' + (sale ? 'selling ' : '') + esc(m.model || '') + '</div><div class="muted">' + esc([m.location, done].filter(Boolean).join(' · ')) + '</div>' +
+        '<div class="cal-acts"><button type="button" class="secondary" data-calgo="' + m.id + '">' + (m.status === 'booked' ? 'Change' : 'Open') + '</button>' + send + (m.seller_contact ? '<a class="btnlink" href="tel:' + A.telFor(m.seller_contact) + '">Call</a>' : '') + '</div></div>';
+    }).join('');
+    A.shell('<h1>Calendar</h1><div class="card cal"><div class="row between"><button type="button" class="secondary calnav fixed" data-month="-1" aria-label="Month before">‹</button><button type="button" class="link caltitle" id="caltoday">' + title + '</button><button type="button" class="secondary calnav fixed" data-month="1" aria-label="Month after">›</button></div>' +
+      '<div class="calgrid">' + ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(function (d) { return '<span class="calhead">' + d + '</span>'; }).join('') + cells + '</div>' +
+      '<div class="callegend"><span><i class="you"></i>You</span><span><i class="them"></i>' + esc(names.length === 1 ? names[0] : 'Partners') + '</span></div></div>' +
+      '<h2>' + new Date(calDay + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) + (calDay === today ? ' · today' : '') + '</h2>' +
+      (cards || '<div class="empty slim">Nothing booked this day.</div>') + '<div class="gap"></div><button class="secondary" id="calback">Back to Today</button>');
+    all('[data-day]').forEach(function (b) { b.onclick = function () { calDay = b.getAttribute('data-day'); A.go('ocal', undefined, true); }; });
+    all('[data-month]').forEach(function (b) { b.onclick = function () { calMonth = addMonths(calMonth, +b.getAttribute('data-month')); calDay = calMonth === today.slice(0, 7) ? today : calMonth + '-01'; A.go('ocal', undefined, true); }; });
+    $('caltoday').onclick = function () { calDay = today; calMonth = today.slice(0, 7); A.go('ocal', undefined, true); };
+    all('[data-calgo]').forEach(function (b) { b.onclick = function () { A.go('obook', b.getAttribute('data-calgo')); }; });
+    $('calback').onclick = function () { A.go('otoday'); };
+  };
+  // the calendar button sits on Today, Mine and Partners
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.tocal')) { calDay = calMonth = null; A.go('ocal'); } });
 
   // ---------- search everything ----------
   function things() {
