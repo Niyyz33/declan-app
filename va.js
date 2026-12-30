@@ -345,6 +345,7 @@
     all('[data-iss]').forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-iss'); if (k === 'none') { BK.iss = { none: !BK.iss.none }; } else { delete BK.iss.none; BK.iss[k] = !BK.iss[k]; } all('[data-iss]').forEach(function (c) { c.classList.toggle('on', !!BK.iss[c.getAttribute('data-iss')]); }); }; });
     function keepFields() { BK.draft = { name: $('sn').value, phone: $('sc').value, model: $('sm').value, issues: $('si').value, quote: $('sq').value, loc: $('sl').value, notes: $('sx').value }; BK.rerender = true; }
     $('cancel').onclick = function () { BOOKFILL = null; BK.editing = null; BK.draft = null; go('vameetups'); };
+    var newId = A.uuid(); // one id per form, so saving twice can't book twice
     $('save').onclick = async function () {
       BK.time = $('st').value || BK.time;
       var rng = parseRange($('sq').value), err = '', when = BK.time ? A.zonedToUtc(BK.day + 'T' + BK.time, tz) : null;
@@ -365,7 +366,9 @@
       if (clash && !confirm('That’s within 10 minutes of another meetup that day. Book it anyway?')) return;
       $('save').disabled = true;
       var fields = { seller_name: $('sn').value.trim(), seller_contact: $('sc').value.trim(), model: $('sm').value.trim(), issues: issueText($('si').value.trim()) || null, quoted_min_cents: rng.min, quoted_max_cents: rng.max, starts_at: when.toISOString(), location: $('sl').value.trim(), notes: $('sx').value.trim() || null };
-      var sb = A.sb(), r = m ? await sb.from('partner_meetups').update(fields).eq('id', id).select('id') : await sb.from('partner_meetups').insert(Object.assign({ id: A.uuid(), partner_id: tgt.id, status: 'booked' }, fields));
+      var sb = A.sb(), r = m ? await sb.from('partner_meetups').update(fields).eq('id', id).select('id') : await sb.from('partner_meetups').insert(Object.assign({ id: newId, partner_id: tgt.id, status: 'booked' }, fields));
+      // same form saved again after a dropped reply: the first one landed
+      if (!m && r.error && r.error.code === '23505') r = await sb.from('partner_meetups').update(fields).eq('id', newId).select('id');
       if (r.error) { $('err').textContent = 'Couldn’t save: ' + r.error.message; $('save').disabled = false; return; }
       // a lead that was waiting for a follow-up is now booked
       var nm = fields.seller_name.toLowerCase();

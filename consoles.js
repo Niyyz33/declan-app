@@ -594,6 +594,7 @@
     if ($('cwho')) $('cwho').onchange = function () { chosen = this.value; saleId = ''; listings = null; go('cbook', undefined, true); };
     var pickTz = function () { $('ctz').textContent = A.tzHint($('cw').value, $('cl').value); }; $('cw').addEventListener('input', pickTz); $('cl').addEventListener('input', pickTz); pickTz();
     $('ccx').onclick = function () { go('consoles'); };
+    var newId = A.uuid(); // one id per form, so saving twice can't book twice
     $('csv').onclick = async function () {
       var m = $('cm').value, a = Number(String($('ca').value).replace(/[$,\s]/g, ''));
       if (!m) { $('cerr').textContent = 'Choose the console.'; return; }
@@ -603,7 +604,9 @@
       var row = { partner_id: p.id, model: m, agreed_cents: Math.round(a * 100), seller_name: $('cn').value.trim(), seller_contact: $('cc').value.trim(), location: $('cl').value.trim(), note: $('cx').value.trim(), listing_url: $('cu').value.trim(), pickup_at: $('cw').value ? A.zonedToUtc($('cw').value, A.typedTz($('cl').value, 'Australia/Brisbane')).toISOString() : null };
       this.disabled = true;
       row.photo_url = await keepPhoto(photo);
+      row.id = newId;
       var r = await A.sb().from('partner_consoles').insert(row);
+      if (r.error && r.error.code === '23505') r = { error: null }; // the first tap did save, its reply just got lost
       if (r.error) { $('cerr').textContent = 'Couldn’t save: ' + r.error.message; this.disabled = false; return; }
       if (picked) { var at = new Date().toISOString(); A.sb().from('deals').update({ status: 'booked', status_at: at, booked_at: at }).eq('listing_id', picked).then(function () {}); } // moves it out of Ethan's new deals
       prefill = null; busy = false; await refresh(); A.toast(self ? 'Booked ✓' : 'Booked ✓ ' + first(p) + ' has been told.'); go('consoles');

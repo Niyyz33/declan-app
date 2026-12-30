@@ -60,9 +60,11 @@
     if (place && !/^(Am|Pm|I)$/.test(place[1])) out.place = place[1];
     if (chrono) {
       var clean = t.replace(/\barvo\b/gi, 'afternoon').replace(/\$\s?\d+/g, ' ').replace(/\b(64|128|256|512)\s?gb\b|\b1\s?tb\b/gi, ' ').replace(/iphone\s*\d+\s*(pro\s*max|pro|plus|mini)?/gi, ' ');
-      var found = chrono.parse(clean, now || new Date(), { forwardDate: true });
-      var day = found.filter(function (r) { return r.start.isCertain('day') || r.start.isCertain('weekday'); })[0];
-      var time = found.filter(function (r) { return r.start.isCertain('hour'); })[0];
+      // "today" and "tomorrow" mean Brisbane's, even when the phone is overseas; later messages override earlier ones
+      var found = chrono.parse(clean, { instant: now || new Date(), timezone: 600 }, { forwardDate: true });
+      var isDay = function (r) { return r.start.isCertain('day') || r.start.isCertain('weekday'); };
+      var time = found.filter(function (r) { return r.start.isCertain('hour'); }).pop();
+      var day = time && isDay(time) ? time : found.filter(isDay).pop();
       if (time) {
         var d = (day || time).start, hour = time.start.get('hour'), min = time.start.get('minute') || 0;
         if (!time.start.isCertain('meridiem') && hour >= 1 && hour <= 7) hour += 12; // nobody meets at 3 in the morning

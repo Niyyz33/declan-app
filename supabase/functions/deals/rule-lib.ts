@@ -82,7 +82,7 @@ const window = {};
     if (d && d.suggested_offer != null && isFinite(Number(d.suggested_offer))) return Number(d.suggested_offer);
     var m = /\$\s?(\d[\d,]*)/.exec((d && d.message) || ''); return m ? parseInt(m[1].replace(/,/g, ''), 10) : null;
   }
-  // Safety net for the scraper's description reader (13 Dec 2026, Ashton Green's 15 Pro: "Battery life is 79%" was missed and the quote ignored it).
+  // Safety net for the scraper's description reader (13 Dec 2026, a seller's 15 Pro: "Battery life is 79%" was missed and the quote ignored it).
   // Same rules as extract_battery_health in the scraper's parser: the first percentage clearly about the battery, 40 to 100.
   var BATT_KEY = /(?:batt?e?ry|batery|batter(?=\s*(?:health|heath|life))|\bbh\b|\bb\/h\b|max(?:imum)?\s+capacity)/g;
   var BATT_LINK = /^\s*(?:health|heath|life|capacity|level|max|maximum|status|is|was|at|of|about|approx|approximately|around|currently|sits|reads|shows|has|a|the|now|only|still|=|:|-|–|~|@|,|\(|\)|\.)\s*/;

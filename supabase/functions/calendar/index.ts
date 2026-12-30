@@ -14,8 +14,9 @@ Deno.serve(async (req: Request) => {
   }
   const token = q.get('token') ?? '';
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  const { data: partner } = token ? await db.from('partners').select('id,name,city_name,timezone').eq('calendar_token', token).maybeSingle() : { data: null };
-  if (!partner) return new Response('Not found', { status: 404 });
+  const { data: partner } = token ? await db.from('partners').select('id,name,city_name,timezone,role').eq('calendar_token', token).maybeSingle() : { data: null };
+  // a partner who has been switched off loses their calendar feed too
+  if (!partner || partner.role === 'off') return new Response('Not found', { status: 404 });
   const since = new Date(Date.now() - 14 * 86400000).toISOString();
   const { data } = await db.from('partner_meetups').select('*').eq('partner_id', partner.id).neq('status', 'cancelled').gte('starts_at', since).order('starts_at');
   return new Response(buildIcs(data ?? [], Date.now(), { name: partner.name, city: partner.city_name, tz: partner.timezone }), {

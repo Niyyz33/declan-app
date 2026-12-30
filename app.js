@@ -610,7 +610,7 @@
       for (var i = 0; i < queue.length; i++) {
         var item = queue[i];
         if (item.failed) continue;
-        var error = null;
+        var error = null, sentAs = JSON.stringify(item); // what is being sent, to spot a change made while it's in the air
         if (item.kind === 'phone') {
           error = (await sb.from('partner_phones').upsert(item.row, { onConflict: 'id' })).error;
         } else if (item.kind === 'batch') {
@@ -652,9 +652,14 @@
         }
         if (error) {
           if (isNetworkError(error)) break;
-          if (item.kind === 'onb') { queue.splice(i, 1); i--; continue; }
+          if (item.kind === 'onb') { var at = queue.indexOf(item); if (at > -1) queue.splice(at, 1); i = -1; continue; }
           item.failed = error.message;
-        } else { queue.splice(i, 1); i--; }
+        } else {
+          // the list may have been rebuilt while this was sending, so look the item up again rather than trust its old place
+          var done = queue.indexOf(item);
+          if (done > -1 && JSON.stringify(item) === sentAs) queue.splice(done, 1);
+          i = -1;
+        }
       }
     } catch (e) { /* network dropped mid-sync; try again later */ }
     setQueue(queue); syncing = false;
@@ -1898,10 +1903,10 @@
         if (!confirm('Mark this shipment as received?')) return;
         if (!navigator.onLine) { fail(id, 'You need signal to do that.'); return; }
         btn.disabled = true;
+        var r2 = await sb.from('partner_phones').update({ status: 'received' }).eq('batch_id', id);
+        if (r2.error) { fail(id, 'Couldn’t save: ' + r2.error.message); btn.disabled = false; return; }
         var r = await sb.from('partner_batches').update({ received_at: new Date().toISOString() }).eq('id', id).select('id');
         if (r.error) { fail(id, 'Couldn’t save: ' + r.error.message); btn.disabled = false; return; }
-        var r2 = await sb.from('partner_phones').update({ status: 'received' }).eq('batch_id', id);
-        if (r2.error) { fail(id, 'Marked received, but the phones didn’t update: ' + r2.error.message); }
         await refreshPhones(); go('oship', undefined, true);
       };
     });
@@ -2567,7 +2572,8 @@
     return '<div class="card" style="margin-top:12px"><b>Seller records (GST)</b><div class="muted" style="margin-top:4px">Name and address for every phone. Only you can see the addresses.</div>' +
       '<div class="acts" style="margin-top:8px"><button type="button" class="small" id="sdcard">Wallet-card QR</button><button type="button" class="small secondary" id="sdcsv">Download CSV</button></div><div id="sdloose"></div></div>';
   }
-  function csvCell(v) { var t = String(v == null ? '' : v); return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
+  // a leading = + - @ would run as a formula in Excel (sellers type these fields); plain numbers are left alone
+  function csvCell(v) { var t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t) && !/^[+-]?[\d\s().]*$/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
   async function fetchSellerRows() { var r = await sb.from('seller_details').select('*').order('signed_at', { ascending: false }).limit(2000); return r && !r.error ? r.data : null; }
   function bindSellerPanel() {
     if (!$('sdcard')) return;
@@ -3058,7 +3064,9 @@
     all('[data-dremind]', root).forEach(function (b) {
       b.onclick = async function () {
         var x = b.getAttribute('data-dremind').split('|'), d = find(x[0]); if (!d) return;
-        var at = new Date(); if (x[1] === '3h') at = new Date(Date.now() + 3 * 3600000); else { at.setDate(at.getDate() + (x[1] === '2d' ? 2 : 1)); at.setHours(9, 0, 0, 0); }
+        var at = new Date(Date.now() + 3 * 3600000);
+        // 9am Brisbane (11pm UTC the day before), even when the phone is on overseas time
+        if (x[1] !== '3h') { var b10 = new Date(Date.now() + 10 * 3600000); at = new Date(Date.UTC(b10.getUTCFullYear(), b10.getUTCMonth(), b10.getUTCDate() + (x[1] === '2d' ? 2 : 1), -1)); }
         var first = d.seller_name ? String(d.seller_name).split(' ')[0] : 'the seller';
         var r = await sb.from('owner_reminders').insert({ remind_at: at.toISOString(), title: 'Chase ' + first + ' · ' + dealName(d), body: (d.notes ? d.notes + '. ' : '') + 'Check if ' + first + ' replied, or message them again. ' + String(d.url || '').replace(/^https:\/\/(www\.)?/, ''), url: './hq.html?go=deals&l=' + encodeURIComponent(d.listing_id) });
         b.textContent = r.error ? 'Could not set it' : 'Reminder set ✓'; b.disabled = !r.error;
@@ -3812,6 +3820,7 @@
     };
     if ($('sp')) { var oldSp = $('sp').onchange; $('sp').onchange = function () { oldSp.call(this); pickupUi(); applyKind(); }; }
     pickupUi(); if ($('spk').checked && !$('spksub').hidden) pickupCalc();
+    var newId = uuid(); // one id per form, so saving twice can't book twice
     $('save').onclick = async function () {
       var picked = $('sp') ? partnerById($('sp').value) : who, ptz = picked ? (picked.timezone || 'Australia/Brisbane') : tz;
       var list = readPhoneBlocks(), which = function (i) { return list.length > 1 ? ' for phone ' + (i + 1) : ''; }, noModel = -1, noQuote = -1, when = $('sw').value ? zonedToUtc($('sw').value, typedTz(spot(), ptz)) : null, declan = picked, err = '';
@@ -3833,9 +3842,13 @@
       var isPick = isPickupPartner() && bookKind !== 'sell' && $('spk').checked; if (isPick && pickMin === null && $('ssub').value.trim()) await pickupCalc();
       var stockId = bookKind === 'sell' && $('stockwrap') && !$('stockwrap').hidden && $('stk') ? ($('stk').value || null) : null;
       var fields = Object.assign(stockId !== null || (m && m.stock_item_id) ? { stock_item_id: stockId } : {}, { seller_name: $('sn').value.trim(), seller_contact: $('sc').value.trim(), starts_at: when.toISOString(), location: spot(), notes: $('sx').value.trim() || null, pickup: isPick, pickup_suburb: isPick ? ($('ssub').value.trim() || null) : null, pickup_drive_min: isPick ? pickMin : null, pickup_fee_cents: isPick ? pickFee : null }, phoneFields(list));
-      var made = Object.assign({ id: uuid(), partner_id: declan.id, status: 'booked', kind: bookKind, via: bookKind === 'sell' ? 'lead' : bookVia }, fields);
+      var made = Object.assign({ id: newId, partner_id: declan.id, status: 'booked', kind: bookKind, via: bookKind === 'sell' ? 'lead' : bookVia }, fields);
       var wasAt = m ? new Date(m.starts_at).getTime() : 0, wasPlace = m ? (m.location || '') : ''; // read before saving
+      // a no-show (or dropped) meetup given a new time is booked again
+      if (m && ['no_show', 'no_sale', 'cancelled'].indexOf(m.status) > -1 && wasAt !== when.getTime() && when.getTime() > Date.now()) fields.status = 'booked';
       var r = m ? await sb.from('partner_meetups').update(fields).eq('id', id).select('id') : await sb.from('partner_meetups').insert(made);
+      // same form saved again after a dropped reply: the first one landed, so change that booking instead of adding another
+      if (!m && r.error && r.error.code === '23505') r = await sb.from('partner_meetups').update(fields).eq('id', made.id).select('id');
       if (r.error) { $('err').textContent = 'Couldn’t save: ' + r.error.message; $('save').disabled = false; return; }
       await refreshPhones();
       if (!m) { go('omeetups'); if (isOwner()) askConfirm(made.seller_name, made.seller_contact, bookedText(made), bookedKey(made)); return; }

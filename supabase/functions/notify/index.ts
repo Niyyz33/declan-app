@@ -239,7 +239,7 @@ Deno.serve(async (req: Request) => {
   let toInventory = 0;
   const syncUrl = Deno.env.get('APP_SYNC_URL'), syncKey = Deno.env.get('APP_SYNC_KEY');
   if (syncUrl && syncKey) {
-    const { data: got } = await db.from('partner_phones').select('*').eq('type', 'damaged').eq('status', 'received').limit(200);
+    const { data: got } = await db.from('partner_phones').select('*').eq('type', 'damaged').eq('status', 'received').order('bought_at', { ascending: false }).limit(200);
     const { data: done } = await db.from('partner_phone_pushes').select('phone_id');
     const already = new Set((done ?? []).map((d: { phone_id: string }) => d.phone_id));
     const todo = (got ?? []).filter((x: { id: string }) => !already.has(x.id));
@@ -250,7 +250,12 @@ Deno.serve(async (req: Request) => {
         // which damaged phone this was in its Brisbane month (the fee steps up after N)
         const d = new Date(new Date(ph.bought_at).getTime() + 10 * 3600000), monthStart = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 10 * 3600000).toISOString();
         const { count } = await db.from('partner_phones').select('id', { count: 'exact', head: true }).eq('partner_id', ph.partner_id).eq('type', 'damaged').gte('bought_at', monthStart).lte('bought_at', ph.bought_at);
-        const fee = S.damaged_bonus_after && S.damaged_bonus_cents && (count ?? 0) > S.damaged_bonus_after ? S.damaged_bonus_cents : (S.damaged_flat_cents || 0);
+        let fee = S.damaged_bonus_after && S.damaged_bonus_cents && (count ?? 0) > S.damaged_bonus_after ? S.damaged_bonus_cents : (S.damaged_flat_cents || 0);
+        // collected from the seller's place: that booking's own pickup fee replaces the flat one, as on the statement
+        if (ph.meetup_id) {
+          const { data: mu } = await db.from('partner_meetups').select('pickup,pickup_fee_cents').eq('id', ph.meetup_id).maybeSingle();
+          if (mu?.pickup && mu.pickup_fee_cents != null) fee = mu.pickup_fee_cents;
+        }
         const from = String(who(ph.partner_id)?.name ?? 'Partner').split(' ')[0];
         const row = {
           id: ph.id, phone_model: ph.model, storage_gb: ph.storage_gb, colour: ph.colour,
@@ -344,7 +349,11 @@ Deno.serve(async (req: Request) => {
   async function halfDue(b: any): Promise<number | null> {
     const { data: pt } = await db.from('partners').select('funded, pay_on_arrival').eq('id', b.partner_id).maybeSingle();
     if (!pt || pt.funded) return null;
-    const { data: phones } = await db.from('partner_phones').select('*').eq('partner_id', b.partner_id);
+    const { data: rawPhones } = await db.from('partner_phones').select('*').eq('partner_id', b.partner_id);
+    const { data: pickups } = await db.from('partner_meetups').select('id,pickup_fee_cents').eq('partner_id', b.partner_id).eq('pickup', true);
+    const pickupFee: Record<string, number> = {};
+    for (const m of pickups ?? []) if (m.pickup_fee_cents != null) pickupFee[m.id] = m.pickup_fee_cents;
+    const phones = (rawPhones ?? []).map((p: any) => (p.meetup_id && pickupFee[p.meetup_id] != null ? { ...p, pickup_fee_cents: pickupFee[p.meetup_id] } : p));
     const ids = (phones ?? []).map((p: any) => p.id);
     const { data: batches } = await db.from('partner_batches').select('*').eq('partner_id', b.partner_id);
     const [pay, val, ff, bands, os, done] = await Promise.all([
