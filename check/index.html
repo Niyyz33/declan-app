@@ -40,7 +40,50 @@ video{width:100%;max-height:44vh;background:#000;border-radius:14px;object-fit:c
 <script>
 (function () {
   var $ = function (s) { return document.querySelector(s); }, app = $('#app');
-  var MODELS = ['11', '11 Pro', '11 Pro Max', '12 mini', '12', '12 Pro', '12 Pro Max', '13 mini', '13', '13 Pro', '13 Pro Max', '14', '14 Plus', '14 Pro', '14 Pro Max', '15', '15 Plus', '15 Pro', '15 Pro Max', '16e', '16', '16 Plus', '16 Pro', '16 Pro Max', '17e', '17', 'Air', '17 Pro', '17 Pro Max'];
+  // model: [back cameras, storage sizes sold, colours]. Built from Apple's AU store pages and github.com/pbakondy/ios-device-list
+  var PHONES = {
+    "11": ["dual", ["64GB", "128GB", "256GB"], ["Black", "Green", "Purple", "Red", "White", "Yellow"]],
+    "11 Pro": ["pro", ["64GB", "256GB", "512GB"], ["Gold", "Midnight Green", "Silver", "Space Gray"]],
+    "11 Pro Max": ["pro", ["64GB", "256GB", "512GB"], ["Gold", "Midnight Green", "Silver", "Space Gray"]],
+    "SE (2nd generation)": ["single", ["64GB", "128GB", "256GB"], ["Black", "Red", "White"]],
+    "12 mini": ["dual", ["64GB", "128GB", "256GB"], ["Black", "Blue", "Green", "Purple", "Red", "White"]],
+    "12": ["dual", ["64GB", "128GB", "256GB"], ["Black", "Blue", "Green", "Purple", "Red", "White"]],
+    "12 Pro": ["pro", ["128GB", "256GB", "512GB"], ["Gold", "Graphite", "Pacific Blue", "Silver"]],
+    "12 Pro Max": ["pro", ["128GB", "256GB", "512GB"], ["Gold", "Graphite", "Pacific Blue", "Silver"]],
+    "13 mini": ["dual", ["128GB", "256GB", "512GB"], ["Blue", "Green", "Midnight", "Pink", "Red", "Starlight"]],
+    "13": ["dual", ["128GB", "256GB", "512GB"], ["Blue", "Green", "Midnight", "Pink", "Red", "Starlight"]],
+    "13 Pro": ["pro", ["128GB", "256GB", "512GB", "1TB"], ["Alpine Green", "Gold", "Graphite", "Sierra Blue", "Silver"]],
+    "13 Pro Max": ["pro", ["128GB", "256GB", "512GB", "1TB"], ["Alpine Green", "Gold", "Graphite", "Sierra Blue", "Silver"]],
+    "SE (3rd generation)": ["single", ["64GB", "128GB", "256GB"], ["Midnight", "Red", "Starlight"]],
+    "14": ["dual", ["128GB", "256GB", "512GB"], ["Blue", "Midnight", "Purple", "Red", "Starlight", "Yellow"]],
+    "14 Plus": ["dual", ["128GB", "256GB", "512GB"], ["Blue", "Midnight", "Purple", "Red", "Starlight", "Yellow"]],
+    "14 Pro": ["pro", ["128GB", "256GB", "512GB", "1TB"], ["Deep Purple", "Gold", "Silver", "Space Black"]],
+    "14 Pro Max": ["pro", ["128GB", "256GB", "512GB", "1TB"], ["Deep Purple", "Gold", "Silver", "Space Black"]],
+    "15": ["dual", ["128GB", "256GB", "512GB"], ["Black", "Blue", "Green", "Pink", "Yellow"]],
+    "15 Plus": ["dual", ["128GB", "256GB", "512GB"], ["Black", "Blue", "Green", "Pink", "Yellow"]],
+    "15 Pro": ["pro", ["128GB", "256GB", "512GB", "1TB"], ["Black Titanium", "Blue Titanium", "Natural Titanium", "White Titanium"]],
+    "15 Pro Max": ["pro", ["256GB", "512GB", "1TB"], ["Black Titanium", "Blue Titanium", "Natural Titanium", "White Titanium"]],
+    "16e": ["single", ["128GB", "256GB", "512GB"], ["Black", "White"]],
+    "16": ["dual", ["128GB", "256GB", "512GB"], ["Black", "Pink", "Teal", "Ultramarine", "White"]],
+    "16 Plus": ["dual", ["128GB", "256GB", "512GB"], ["Black", "Pink", "Teal", "Ultramarine", "White"]],
+    "16 Pro": ["pro", ["128GB", "256GB", "512GB", "1TB"], ["Black Titanium", "Desert Titanium", "Natural Titanium", "White Titanium"]],
+    "16 Pro Max": ["pro", ["256GB", "512GB", "1TB"], ["Black Titanium", "Desert Titanium", "Natural Titanium", "White Titanium"]],
+    "17e": ["single", ["256GB", "512GB"], ["Black", "Soft Pink", "White"]],
+    "17": ["dual", ["256GB", "512GB"], ["Black", "Lavender", "Mist Blue", "Sage", "White"]],
+    "Air": ["single", ["256GB", "512GB", "1TB"], ["Cloud White", "Light Gold", "Sky Blue", "Space Black"]],
+    "17 Pro": ["pro", ["256GB", "512GB", "1TB"], ["Cosmic Orange", "Deep Blue", "Silver"]],
+    "17 Pro Max": ["pro", ["256GB", "512GB", "1TB", "2TB"], ["Cosmic Orange", "Deep Blue", "Silver"]],
+    "18 Pro": ["pro", ["256GB", "512GB", "1TB", "2TB"], ["Black", "Burgundy", "Glacier", "Silver"]],
+    "18 Pro Max": ["pro", ["256GB", "512GB", "1TB", "2TB"], ["Black", "Burgundy", "Glacier", "Silver"]],
+    "Duo": ["", ["256GB", "512GB", "1TB", "2TB"], ["Night Sky", "Star White"]]
+  };
+  var ALL = ["11", "11 Pro", "11 Pro Max", "SE (2nd generation)", "12 mini", "12", "12 Pro", "12 Pro Max", "13 mini", "13", "13 Pro", "13 Pro Max", "SE (3rd generation)", "14", "14 Plus", "14 Pro", "14 Pro Max", "15", "15 Plus", "15 Pro", "15 Pro Max", "16e", "16", "16 Plus", "16 Pro", "16 Pro Max", "17e", "17", "Air", "17 Pro", "17 Pro Max", "18 Pro", "18 Pro Max", "Duo"];
+  // screen size in points @ scale: which models have it
+  var SCREENS = {
+    '375x667@2': ['SE (2nd generation)', 'SE (3rd generation)'], '414x896@2': ['11'], '414x896@3': ['11 Pro Max'], '375x812@3': ['11 Pro', '12 mini', '13 mini'],
+    '390x844@3': ['12', '12 Pro', '13', '13 Pro', '14', '16e', '17e'], '428x926@3': ['12 Pro Max', '13 Pro Max', '14 Plus'], '393x852@3': ['14 Pro', '15', '15 Pro', '16'],
+    '430x932@3': ['14 Pro Max', '15 Plus', '15 Pro Max', '16 Plus'], '402x874@3': ['16 Pro', '17', '17 Pro', '18 Pro'], '440x956@3': ['16 Pro Max', '17 Pro Max', '18 Pro Max'], '420x912@3': ['Air']
+  };
   var BODY = ['Screen scratched', 'Screen cracked', 'Lines on screen', 'Back cracked', 'Frame chips', 'Frame scratched', 'Bad mid frame', 'Lens cracked', 'Lens exposed', 'Bent'];
   var fresh = function () { return { phone: {}, results: {}, body: [], note: '', step: -1 }; };
   var S; try { S = JSON.parse(sessionStorage.getItem('check')) || fresh(); } catch (e) { S = fresh(); }
@@ -177,8 +220,9 @@ video{width:100%;max-height:44vh;background:#000;border-radius:14px;object-fit:c
   }
 
   function batteryTest(t) {
-    page(t, '<p>Settings, Battery, Battery Health. Type the Maximum Capacity number.</p><label for="bh">Battery health %</label><input id="bh" inputmode="numeric" maxlength="3" value="' + esc(S.phone.battery || '') + '"><p id="msg"></p><button class="pass" id="yes">Next</button><button class="fail" id="no">Shows a service warning</button>');
-    var read = function (r) { var v = parseInt($('#bh').value, 10); if (!(v >= 1 && v <= 100)) { if (r === 'ok') { $('#msg').textContent = 'Type a number from 1 to 100, or press Skip.'; return; } v = null; } S.phone.battery = v; done(t, r); };
+    var o = '<option value="">Choose</option>'; for (var v = 100; v >= 50; v--) o += '<option value="' + v + '"' + (v === S.phone.battery ? ' selected' : '') + '>' + v + '%</option>';
+    page(t, '<p>Settings, Battery, Battery Health: the Maximum Capacity number.</p><label for="bh">Battery health</label><select id="bh">' + o + '</select><p id="msg"></p><button class="pass" id="yes">Next</button><button class="fail" id="no">Shows a service warning</button>');
+    var read = function (r) { var v = parseInt($('#bh').value, 10) || null; if (!v && r === 'ok') { $('#msg').textContent = 'Pick the number, or press Skip.'; return; } S.phone.battery = v; done(t, r); };
     on('yes', function () { read('ok'); }); on('no', function () { read('bad'); });
   }
 
@@ -189,14 +233,82 @@ video{width:100%;max-height:44vh;background:#000;border-radius:14px;object-fit:c
     on('yes', function () { done(t, S.body.length || S.note.trim() ? 'bad' : 'ok'); });
   }
 
+  // ---------- reading the phone when the page opens ----------
+  // Storage: Safari tells every website the same made-up size until a page claims a very large file. The file is empty,
+  // takes no room and is removed straight away; the figure that comes back is 60% of the phone's real storage.
+  function readStorage() {
+    if (!/iPhone/.test(navigator.userAgent)) return Promise.resolve(null); // the figure only means anything on an iPhone
+    var src = "onmessage=async function(){var G=1073741824,root,a,q=0;try{q=(await navigator.storage.estimate()).quota/G;if(q>38){root=await navigator.storage.getDirectory();var h=await root.getFileHandle('size-check',{create:true});a=await h.createSyncAccessHandle();var steps=[20,40,80,160,320],cap=76.8;for(var i=0;i<steps.length;i++){a.truncate(steps[i]*G);q=(await navigator.storage.estimate()).quota/G;if(q<cap-0.5)break;cap*=2}}}catch(e){q=0}try{a.truncate(0);a.close();await root.removeEntry('size-check')}catch(e){}postMessage(q)}";
+    return new Promise(function (done) {
+      try {
+        var w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))), end = function (v) { clearTimeout(t); w.terminate(); done(v); }, t = setTimeout(function () { end(null); }, 8000);
+        w.onerror = function () { end(null); };
+        w.onmessage = function (e) {
+          if (!(e.data > 30)) return end(null);
+          var bytes = e.data / 0.6 * 1073741824, best = null, gap = 9;
+          [[64e9, '64GB'], [128e9, '128GB'], [256e9, '256GB'], [512e9, '512GB'], [1e12, '1TB'], [2e12, '2TB']].forEach(function (o) { var d = Math.abs(Math.log(bytes / o[0])); if (d < gap) { gap = d; best = o[1]; } });
+          end(best);
+        };
+        w.postMessage(1);
+      } catch (e) { done(null); }
+    });
+  }
+  // Cameras: a Pro has a telephoto, an e or Air has one lens on the back, the rest have two
+  function readCameras() {
+    var md = navigator.mediaDevices; if (!md || !md.getUserMedia) return Promise.resolve(null);
+    var asked = md.getUserMedia({ video: { facingMode: 'environment' } }).then(function (cam) {
+      return md.enumerateDevices().then(function (list) {
+        cam.getTracks().forEach(function (x) { x.stop(); });
+        var back = list.filter(function (d) { return d.kind === 'videoinput' && /back|rear/i.test(d.label); }).map(function (d) { return d.label.toLowerCase(); });
+        if (!back.length) return null;
+        if (back.some(function (l) { return /telephoto|triple|back dual camera/.test(l); })) return 'pro';
+        return back.some(function (l) { return /ultra|dual wide/.test(l); }) ? 'dual' : 'single';
+      });
+    }).catch(function () { return null; });
+    return Promise.race([asked, new Promise(function (done) { setTimeout(function () { done(null); }, 15000); })]);
+  }
+  function screenKey() { return Math.min(screen.width, screen.height) + 'x' + Math.max(screen.width, screen.height) + '@' + Math.round(window.devicePixelRatio || 1); }
+  // narrow the models by screen, then cameras, then storage; a clue that would rule out everything is ignored
+  function narrow(key, cameras, storage) {
+    var list = SCREENS[key] || ALL;
+    var keep = function (test) { var next = list.filter(test); if (next.length) list = next; };
+    if (cameras) keep(function (m) { return PHONES[m][0] === cameras; });
+    if (storage) keep(function (m) { return PHONES[m][1].indexOf(storage) > -1; });
+    return list;
+  }
+
   // ---------- start and results ----------
   function start() {
-    var p = S.phone;
-    var opt = function (list, val) { return '<option value="">Choose</option>' + list.map(function (x) { return '<option' + (String(x) === String(val) ? ' selected' : '') + '>' + x + '</option>'; }).join(''); };
-    view('<h1>Phone check</h1><p>Run this on the phone you are testing. It takes about 3 minutes and keeps nothing once you close it.</p><div class="card"><label for="mo">iPhone model</label><select id="mo">' + opt(MODELS, p.model) + '</select><label for="st">Storage (Settings, General, About)</label><select id="st">' + opt(['64GB', '128GB', '256GB', '512GB', '1TB', '2TB'], p.storage) + '</select><label for="co">Colour</label><input id="co" value="' + esc(p.colour || '') + '" autocomplete="off"></div><p id="msg" style="color:var(--red)"></p><button class="pass" id="go">Start</button>');
+    var p = S.phone, all = false;
+    view('<h1>Phone check</h1><div class="card" id="pick"><p>Reading this phone. Tap Allow if it asks for the camera.</p></div><p id="msg" style="color:var(--red)"></p><button class="pass" id="go">Start</button>');
+    var box = $('#pick'), mine = function () { return document.getElementById('pick') === box; };
+    var chips = function (kind, list, val) { return '<div class="chips">' + list.map(function (x) { return '<button type="button" data-' + kind + '="' + esc(x) + '" class="' + (x === val ? 'on' : '') + '">' + esc(x) + '</button>'; }).join('') + '</div>'; };
+    var battery = function () { var o = '<option value="">Choose</option>'; for (var v = 100; v >= 50; v--) o += '<option value="' + v + '"' + (v === p.battery ? ' selected' : '') + '>' + v + '%</option>'; return o; };
+    function paint() {
+      if (!mine()) return;
+      var models = all ? ALL : p.found.models;
+      box.innerHTML = '<label>Storage' + (p.found.storage ? ' (read from this phone)' : '') + '</label>' + chips('gb', p.found.storage && !all ? [p.found.storage] : ['64GB', '128GB', '256GB', '512GB', '1TB', '2TB'], p.storage) +
+        '<label>iPhone model' + (models.length === 1 ? ' (read from this phone)' : ', tap yours') + '</label>' + chips('mo', models, p.model) +
+        (all ? '' : '<button type="button" class="quiet" id="other">Not right? Show all</button>') +
+        (p.model ? '<label>Colour, tap it</label>' + chips('co', PHONES[p.model][2], p.colour) : '') +
+        '<label for="ba">Battery health (Settings, Battery, Battery Health)</label><select id="ba">' + battery() + '</select>';
+      var bind = function (kind, key) { [].forEach.call(box.querySelectorAll('[data-' + kind + ']'), function (el) { el.onclick = function () { p[key] = el.getAttribute('data-' + kind); if (key === 'model') p.colour = ''; save(); paint(); }; }); };
+      bind('gb', 'storage'); bind('mo', 'model'); bind('co', 'colour');
+      on('other', function () { all = true; paint(); });
+      $('#ba').onchange = function () { p.battery = parseInt(this.value, 10) || null; save(); };
+    }
+    if (p.found) paint();
+    else readStorage().then(function (storage) {
+      return readCameras().then(function (cameras) {
+        var models = narrow(screenKey(), cameras, storage);
+        p.found = { storage: storage, models: models };
+        if (storage) p.storage = storage;
+        if (models.length === 1) p.model = models[0];
+        save(); paint();
+      });
+    });
     on('go', function () {
-      S.phone = { model: $('#mo').value, storage: $('#st').value, colour: $('#co').value.trim(), battery: p.battery };
-      if (!S.phone.model || !S.phone.storage || !S.phone.colour) { $('#msg').textContent = 'Fill in model, storage and colour first.'; return; }
+      if (!p.model || !p.storage || !p.colour) { if ($('#msg')) $('#msg').textContent = p.found ? 'Tap the model, storage and colour first.' : 'Still reading the phone.'; return; }
       go(0);
     });
   }
