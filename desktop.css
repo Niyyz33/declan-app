@@ -1,0 +1,70 @@
+/* Ethan's laptop layout (hq.html only). Everything is scoped to body.desk, which only exists on a wide window. */
+#side { display: none; }
+body.desk #side { display: flex; flex-direction: column; position: fixed; left: 0; top: 0; bottom: 0; width: 232px; padding: 18px 12px 12px; background: #0a1224; border-right: 1px solid var(--line); z-index: 20; overflow-y: auto; }
+body.desk #tabs { display: none !important; }
+body.desk main { max-width: none; margin: 0 0 0 232px; padding: 26px 32px 60px; }
+body.desk main > .view { max-width: 680px; margin: 0 auto; }
+body.desk main.desk-wide > .view { max-width: 1240px; }
+body.desk h1 { font-size: 30px; }
+body.desk .actionbar { left: 232px; }
+body.desk .ptr--ptr { display: none; }
+body.macapp #pushcard { display: none; }
+
+.side-brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 16px; }
+.side-brand img { width: 38px; height: 38px; border-radius: 9px; flex: none; }
+.side-brand b { display: block; font-size: 14px; line-height: 1.2; }
+.side-brand span { display: block; font-size: 12px; color: var(--muted); font-weight: 700; letter-spacing: .08em; }
+#side button { margin: 0; min-height: 0; width: 100%; box-shadow: none; cursor: pointer; }
+#side svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#side-book { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 10px; font-size: 14px; border-radius: 10px; }
+.side-head { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 16px 10px 6px; }
+#side nav { margin-top: 12px; }
+#side .side-item { display: flex; align-items: center; gap: 11px; text-align: left; background: none; border: 0; border-radius: 8px; padding: 8px 10px; font-size: 14px; font-weight: 600; color: #c3cde0; }
+#side .side-item span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#side .side-item:hover { background: #111c36; color: var(--text); }
+#side .side-item.on { background: #17274b; color: var(--text); }
+#side .side-item.on svg { color: var(--green); }
+#side .side-item em { font-style: normal; font-size: 11px; font-weight: 700; background: var(--red); color: #fff; border-radius: 9px; padding: 1px 6px; }
+.side-foot { margin-top: auto; padding-top: 14px; }
+.side-foot small { display: block; color: var(--muted); font-size: 11px; padding: 6px 10px 0; }
+#side .spinning svg { animation: deskspin .9s linear infinite; }
+@keyframes deskspin { to { transform: rotate(360deg); } }
+
+body.desk .desk-cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+body.desk .desk-split { display: grid; grid-template-columns: minmax(260px, 330px) minmax(0, 1fr); gap: 28px; align-items: start; }
+body.desk .desk-col { min-width: 0; }
+body.desk .desk-col > h2:first-child { margin-top: 8px; }
+body.desk .desk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-items: start; margin-bottom: 12px; }
+body.desk .desk-grid > * { margin: 0; min-width: 0; }
+body.desk .desk-hide { display: none; }
+body.desk .swipehint { display: none; }
+body.desk .stats { gap: 12px; }
+body.desk button:not(:disabled):hover, body.desk a.btnlink:hover { filter: brightness(1.12); }
+body.desk .card.tap:hover, body.desk [data-gob]:hover, body.desk [data-gop]:hover { border-color: #3a5391; }
+
+.stock-sub { margin: -4px 0 16px; }
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+.stock-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
+.stock-bar input { flex: 1; min-width: 220px; margin: 0; }
+.stock-bar .chips { margin: 0; }
+.card.stock-card { padding: 0; overflow-x: auto; }
+table.stock { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+table.stock th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 11px 10px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; user-select: none; -webkit-user-select: none; }
+table.stock th.on { color: var(--text); }
+table.stock td { padding: 10px; border-bottom: 1px solid #18264a; vertical-align: top; overflow-wrap: break-word; user-select: text; -webkit-user-select: text; }
+table.stock tbody tr:last-child td { border-bottom: 0; }
+table.stock tbody tr:hover td { background: #122042; }
+table.stock td.c-phone_model { min-width: 130px; }
+table.stock td.c-issues { min-width: 160px; color: var(--muted); overflow-wrap: anywhere; }
+table.stock td.num, table.stock th.c-purchase_cost_cents { text-align: right; }
+table.stock td.c-phone_model small { display: none; color: var(--muted); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+@media (max-width: 1179px) {
+  body.desk main { padding-left: 22px; padding-right: 22px; }
+  table.stock .c-colour, table.stock .c-issues { display: none; }
+  table.stock td.c-phone_model small { display: block; }
+  table.stock th, table.stock td { padding-left: 8px; padding-right: 8px; }
+  body.desk .desk-cols { grid-template-columns: minmax(0, 1fr); }
+  body.desk .desk-split { grid-template-columns: 240px minmax(0, 1fr); gap: 18px; }
+}
+/* the Mac app: no phone-only advice */
+body.macapp #dhealth, body.macapp main.nobar .tip { display: none; }

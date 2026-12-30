@@ -26,6 +26,12 @@ Deno.serve(async (req: Request) => {
     if (!m.ok) return json({ error: 'Could not read sales' }, 502);
     return json({ rows: await m.json() });
   }
+  // HQ on the laptop, "My stock": what he holds and what is on its way to a buyer. No sale prices or profit.
+  if (body?.action === 'list') {
+    const l = await fetch(`${url}/inventory_items?select=id,phone_model,storage_gb,colour,battery_health_percent,issues,purchase_cost_cents,purchased_at,status,shipped_to,sell_advice&status=in.(in_stock,shipped)&order=purchased_at.desc&limit=1000`, { headers });
+    if (!l.ok) return json({ error: 'Could not read stock' }, 502);
+    return json({ rows: await l.json() });
+  }
   const r = await fetch(`${url}/inventory_items?select=id,phone_model,storage_gb,colour,battery_health_percent,issues,purchase_cost_cents,purchased_at&status=eq.in_stock&sell_advice=ilike.Marketplace*&order=purchased_at.desc&limit=200`, { headers });
   if (!r.ok) return json({ error: 'Could not read stock' }, 502);
   return json({ items: await r.json() });
