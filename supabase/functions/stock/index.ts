@@ -3,6 +3,7 @@
 // Owner only (login verified). Reads the native app's inventory_items (status in_stock) with the server-side keys; never writes.
 // Deploy WITH login verification: supabase functions deploy stock --remote=udkbhgzmmnrwmadqakia --use-api --yes
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { tidy } from './clean.js';
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -27,12 +28,13 @@ Deno.serve(async (req: Request) => {
     return json({ rows: await m.json() });
   }
   // HQ on the laptop, "My stock": what he holds and what is on its way to a buyer. No sale prices or profit.
-  if (body?.action === 'list') {
+  // Its own action name: the booking form already asks for 'list' and expects the Marketplace items below.
+  if (body?.action === 'held') {
     const l = await fetch(`${url}/inventory_items?select=id,phone_model,storage_gb,colour,battery_health_percent,issues,purchase_cost_cents,purchased_at,status,shipped_to,sell_advice&status=in.(in_stock,shipped)&order=purchased_at.desc&limit=1000`, { headers });
     if (!l.ok) return json({ error: 'Could not read stock' }, 502);
-    return json({ rows: await l.json() });
+    return json({ rows: (await l.json()).map(tidy) });
   }
   const r = await fetch(`${url}/inventory_items?select=id,phone_model,storage_gb,colour,battery_health_percent,issues,purchase_cost_cents,purchased_at&status=eq.in_stock&sell_advice=ilike.Marketplace*&order=purchased_at.desc&limit=200`, { headers });
   if (!r.ok) return json({ error: 'Could not read stock' }, 502);
-  return json({ items: await r.json() });
+  return json({ items: (await r.json()).map(tidy) });
 });

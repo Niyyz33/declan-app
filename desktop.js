@@ -8,7 +8,7 @@
   var wide = window.matchMedia('(min-width: 900px) and (min-height: 540px)');
   var mac = /C4PDesk/.test(navigator.userAgent);
   var $app = document.getElementById('app'), side = null, lastSide = '';
-  var stock = null, stockErr = '', stockFilter = 'in_stock', stockQuery = '', sortKey = 'purchased_at', sortDir = -1;
+  var stock = null, stockAt = 0, stockErr = '', stockFilter = 'in_stock', stockQuery = '', sortKey = 'purchased_at', sortDir = -1;
   var stockView = localStorage.getItem('deskStockView') === 'list' ? 'list' : 'cards';
   var art = function (model, colour, issues, opts) { return window.PhoneArt ? window.PhoneArt.phone(model, colour, issues, opts) : ''; };
 
@@ -103,6 +103,7 @@
     var into = v.querySelector('.desk-cols > .desk-col:last-child');
     if (!into || v.querySelector('.shelf')) return;
     if (!stock) { if (!stockErr) loadStock().then(function () { var now = $app.querySelector(':scope > .view'); if (A.current() === 'otoday' && stock && now) shelf(now); }); return; }
+    freshen('otoday');
     var here = stock.filter(function (r) { return r.status === 'in_stock'; });
     if (!here.length) return;
     var box = document.createElement('button'); box.type = 'button'; box.className = 'card shelf';
@@ -139,10 +140,10 @@
   var where = function (r) { return r.status === 'shipped' ? 'Sent to ' + (r.shipped_to || 'a buyer') : String(r.sell_advice || '').split('\n')[0].split(/\s*(?:Waiting on|Paid \$|Profit \$)/)[0]; }; // route and price only: HQ shows no profit
   async function loadStock() {
     try {
-      var r = await A.sb().functions.invoke('stock', { body: { action: 'list' } });
+      var r = await A.sb().functions.invoke('stock', { body: { action: 'held' } });
       if (r.error || !r.data || !r.data.rows) throw new Error('no rows');
       var changed = JSON.stringify(r.data.rows) !== JSON.stringify(stock) || stockErr;
-      stock = r.data.rows; stockErr = ''; return changed;
+      stock = r.data.rows; stockErr = ''; stockAt = Date.now(); return changed;
     } catch (e) { var was = stockErr; stockErr = 'Couldn’t reach your stock. Check the internet, then press Refresh.'; return was !== stockErr; }
   }
   var COLS = [['phone_model', 'Phone'], ['storage_gb', 'Storage'], ['colour', 'Colour'], ['battery_health_percent', 'Battery'], ['purchase_cost_cents', 'Paid'], ['purchased_at', 'Bought'], ['where', 'Where it goes'], ['issues', 'Faults']];
@@ -191,6 +192,12 @@
     box.innerHTML = stockView === 'cards' ? cards() : table();
     A.all('th[data-sort]').forEach(function (h) { h.onclick = function () { var k = h.getAttribute('data-sort'); if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = k === 'purchased_at' || k === 'purchase_cost_cents' ? -1 : 1; } paintTable(); }; });
   }
+  // the copy on screen may be from a while ago: fetch again quietly and redraw only if something changed
+  function freshen(view) {
+    if (Date.now() - stockAt < 10000) return;
+    stockAt = Date.now();
+    loadStock().then(function (changed) { if (changed && A.current() === view && !A.typingNow()) A.go(view, undefined, true); });
+  }
   A.VIEWS.ostock = function () {
     var head = '<h1>My stock</h1><p class="muted stock-sub">Straight from the app on your iPhone. Add or change phones there and this follows.</p>';
     if (!stock) {
@@ -198,6 +205,7 @@
       if (!stockErr) loadStock().then(function () { if (A.current() === 'ostock') A.go('ostock', undefined, true); });
       return;
     }
+    freshen('ostock');
     var here = stock.filter(function (r) { return r.status === 'in_stock'; }), sent = stock.filter(function (r) { return r.status === 'shipped'; });
     var sum = function (l) { return l.reduce(function (t, r) { return t + (r.purchase_cost_cents || 0); }, 0); };
     var tile = function (id, l) { return '<div class="stat"><b id="' + id + '"></b><span>' + l + '</span></div>'; };

@@ -11,6 +11,7 @@ node deals-rule.test.js
 node deals-ui.test.js
 node hq-plus.test.js
 node match.test.js
+node clean.test.js
 node --check app.js && node --check sw.js && node --check va.js && node --check deals-ui.js && node --check consoles.js && node --check hq-plus.js && node --check desktop.js && node --check phoneart.js
 bash supabase/functions/notify/build-lib.sh
 bash supabase/functions/deals/build-lib.sh

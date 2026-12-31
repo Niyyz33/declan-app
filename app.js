@@ -460,7 +460,7 @@
   function bookOptions() { return partnersList.filter(function (p) { return (p.role === 'partner' && !p.archived) || p.role === 'owner'; }); }
   function consoleBookList() { return window.CONSOLES && window.CONSOLES.bookList ? window.CONSOLES.bookList() : []; }
   function bookName(p) { return p.role === 'owner' ? 'Me (Ethan)' : p.name; }
-  function viewingPartner() { var ps = partnerOptions(); return ps.filter(function (p) { return p.id === viewing; })[0] || ps[0] || null; }
+  function viewingPartner() { var ps = partnerOptions(); return ps.filter(function (p) { return p.id === viewing; })[0] || ps.slice().sort(function (a, b) { return String(b.app_seen_at || '').localeCompare(String(a.app_seen_at || '')); })[0] || null; }
   function pn() { var v = viewingPartner(); return v ? v.name : 'Declan'; }
   function manyPartners() { return isOwner() && partnerOptions().length > 1; }
   function partnerById(id) { return partnersList.filter(function (p) { return p.id === id; })[0] || null; }
@@ -754,7 +754,7 @@
       if (p.data && p.data.name) { profile = { name: p.data.name, role: p.data.role || '', funded: !!p.data.funded, price_city: p.data.price_city || 'townsville', city_name: p.data.city_name || '', timezone: p.data.timezone || '', calendar_token: p.data.calendar_token || '', signed_off_at: p.data.signed_off_at || null, avail_on: !!p.data.default_avail_enabled, avail_start: p.data.default_avail_start_min, avail_end: p.data.default_avail_end_min, meet: p.data.meet_location || '', mapurl: p.data.meet_map_url || '', ship: { name: p.data.ship_name || '', phone: p.data.ship_phone || '', street: p.data.ship_street || '', suburb: p.data.ship_suburb || '', state: p.data.ship_state || '', postcode: p.data.ship_postcode || '' }, tested: p.data.alerts_tested_at || null, agreement_version: p.data.agreement_version || null, starts_on: p.data.starts_on || null }; save('profile', profile); routeToMyCity(); }
       if (before !== profile.role && current && current !== 'login' && !pendingDeep && !(DEALS_APP && ['dcard', 'obook'].indexOf(current) > -1)) setTimeout(function () { go(homeView()); }, 0); // a tapped alert waiting for the profile opens its own screen instead
       if (profile.role === 'va' && window.VA) { window.VA.refresh(); }
-      if (profile.role === 'owner') { var pl = await sb.from('partners').select('id,name,role,funded,funded_fee_cents,starts_on,agreement_version,price_city,city_name,timezone,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,meet_map_url,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode,pay_on_arrival,archived'); if (pl && !pl.error) { var plBefore = JSON.stringify(partnersList); partnersList = pl.data; save('partners', partnersList); if (JSON.stringify(partnersList) !== plBefore && ['omeetups', 'phones', 'oship', 'ostatement'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true); } }
+      if (profile.role === 'owner') { var pl = await sb.from('partners').select('id,name,role,funded,funded_fee_cents,starts_on,agreement_version,price_city,city_name,timezone,signed_off_at,default_avail_enabled,default_avail_start_min,default_avail_end_min,meet_location,meet_map_url,ship_name,ship_phone,ship_street,ship_suburb,ship_state,ship_postcode,pay_on_arrival,archived,app_seen_at'); if (pl && !pl.error) { var plBefore = JSON.stringify(partnersList); partnersList = pl.data; save('partners', partnersList); if (JSON.stringify(partnersList) !== plBefore && ['omeetups', 'phones', 'oship', 'ostatement'].indexOf(current) > -1 && !typingNow()) go(current, undefined, true); } }
       var s = await sb.from('app_settings').select('key,value');
       if (!s.error && s.data) { var o = {}; s.data.forEach(function (x) { o[x.key] = x.value; }); settings = o; save('settings', o); }
       await loadAgreements();
@@ -1717,11 +1717,6 @@
       '\n\nTotal I\'ve paid: ' + money(total) + '\n\nCan you send me the postage label please? I\'ll pack them in ' + (n >= 10 ? 'a medium' : 'a small') + ' box with bubble wrap and post them as soon as I\'ve got it.\n\nThanks!';
   }
   function smsHref(body) { var n = phoneForLinks(); return n ? smsTo(n, body) : '#'; }
-  function copyText(t) {
-    var fallback = function () { try { var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length); document.execCommand('copy'); ta.remove(); } catch (e) { /* nothing more to try */ } };
-    fallback(); // runs inside the tap, which is when the phone allows copying
-    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).catch(function () {}); } catch (e) { /* already copied above */ }
-  }
   VIEWS.ship = function () {
     var ready = readyToShip(), sel = {}; ready.forEach(function (p) { sel[p.id] = true; });
     var batches = allBatches(), asked = null; // asked = the phones in the message he just opened, waiting for "I sent it"
@@ -2532,7 +2527,13 @@
     $('sheetx').onclick = closeSheet;
     return o;
   }
-  function copyText(t, btn) { var done = function () { if (btn) { var o = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(function () { btn.textContent = o; }, 1500); } }; try { navigator.clipboard.writeText(t).then(done, function () { window.prompt('Copy this link', t); }); } catch (e) { window.prompt('Copy this link', t); } }
+  function copyText(t, btn) {
+    var done = function () { if (btn) { var o = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(function () { btn.textContent = o; }, 1500); } };
+    var copied = false; // the old way first: it runs inside the tap, which is when a phone allows copying
+    try { var ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, t.length); copied = document.execCommand('copy'); ta.remove(); } catch (e) { /* the new way below */ }
+    var failed = function () { if (copied) done(); else window.prompt('Copy this', t); };
+    try { navigator.clipboard.writeText(t).then(done, failed); } catch (e) { failed(); }
+  }
   async function openSellerSheet(id) {
     var m = meetups.filter(function (x) { return x.id === id; })[0]; if (!m) return;
     var url = sellerUrl(id), got = sellerTicks.indexOf(id) > -1, svg = '';
@@ -2914,7 +2915,7 @@
   };
 
   // ---------- Ethan: broken phones found by the Pi scraper (HQ buzzes only for the worth-it ones, see deals-rule.js) ----------
-  function dealMoney(n) { return n == null ? '?' : '$' + Math.round(+n).toLocaleString('en-AU'); }
+  function dealMoney(n) { return n == null ? '?' : (Math.round(+n) < 0 ? '-$' : '$') + Math.abs(Math.round(+n)).toLocaleString('en-AU'); }
   function dealAgo(iso) {
     var m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
     if (m < 2) return 'just now'; if (m < 60) return m + ' min ago';
@@ -3113,8 +3114,8 @@
   function seg(items, active, attr) { return '<div class="dc-seg">' + items.map(function (i) { return '<button type="button" class="' + (active === i[0] ? 'on' : '') + '" ' + attr + '="' + i[0] + '"><b>' + (i[3] || '') + i[2] + '</b><span>' + i[1] + '</span></button>'; }).join('') + '</div>'; }
   function moreBtn(key, total, step) { return total > (shownMore[key] || step) ? '<div class="gap"></div><button class="secondary" data-dmore="' + key + '|' + step + '">Show ' + Math.min(step, total - (shownMore[key] || step)) + ' more (' + (total - (shownMore[key] || step)) + ' left)</button>' : ''; }
   function bindMore() { all('[data-dmore]').forEach(function (b) { b.onclick = function () { var x = b.getAttribute('data-dmore').split('|'); shownMore[x[0]] = (shownMore[x[0]] || +x[1]) + +x[1]; go(current, undefined, true); }; }); }
-  function searchBox() { return '<input type="search" class="dc-search" id="dsearch" autocomplete="off" placeholder="Search seller, model or suburb">'; }
-  function bindSearch() {
+  function dealSearchBox() { return '<input type="search" class="dc-search" id="dsearch" autocomplete="off" placeholder="Search seller, model or suburb">'; }
+  function bindDealSearch() {
     var i = $('dsearch'); if (!i) return;
     i.oninput = function () { var q = i.value.trim().toLowerCase(); all('.dc').forEach(function (c) { c.parentNode && (c.style.display = !q || c.textContent.toLowerCase().indexOf(q) > -1 ? '' : 'none'); }); };
   }
@@ -3233,9 +3234,9 @@
     groups.forEach(function (g) { var l = recent.filter(g[1]).sort(byTouch); l.forEach(function (d) { used.push(d); }); if (l.length) html += '<h2>' + g[0] + ' (' + l.length + ')</h2>' + l.map(card).join(''); });
     if (old.length) html += '<details class="dl-older"><summary>Older than 10 days (' + old.length + ')</summary>' + old.sort(byTouch).slice(0, 30).map(card).join('') + '</details>';
     var n = recent.length, need = chaseCount();
-    shell(dealsHead('Chasing', n ? n + ' in progress' + (need ? ' · ' + need + ' need a move' : '') : '') + (act.length ? searchBox() : '') +
+    shell(dealsHead('Chasing', n ? n + ' in progress' + (need ? ' · ' + need + ' need a move' : '') : '') + (act.length ? dealSearchBox() : '') +
       (html || '<div class="empty">Nothing in progress. Tap “I sent it” on a deal and it moves here, so you can chase it, book it and buy it.</div>'));
-    bindDealCard(document); bindDealsHead(); bindSearch();
+    bindDealCard(document); bindDealsHead(); bindDealSearch();
   };
 
   // ---- HISTORY: what you bought, skipped and lost, and how the last 14 days went ----
@@ -3245,9 +3246,9 @@
     if (!sets[histFilter]) histFilter = 'bought';
     var chip = function (id, label) { return '<button type="button" class="chip' + (histFilter === id ? ' on' : '') + '" data-hf="' + id + '">' + label + ' (' + sets[id].length + ')</button>'; };
     var l = sets[histFilter], cap = shownMore.hist || 30, card = function (d) { return window.DealsUI.card(d, DH, false); };
-    shell(dealsHead('History', '') + funnelHtml() + seg([['bought', 'Bought', sets.bought.length, ''], ['skipped', 'Skipped', sets.skipped.length], ['gone', 'Gone', sets.gone.length]], histFilter, 'data-hf') + (l.length ? searchBox() : '') +
+    shell(dealsHead('History', '') + funnelHtml() + seg([['bought', 'Bought', sets.bought.length, ''], ['skipped', 'Skipped', sets.skipped.length], ['gone', 'Gone', sets.gone.length]], histFilter, 'data-hf') + (l.length ? dealSearchBox() : '') +
       (l.length ? l.slice(0, cap).map(card).join('') + moreBtn('hist', l.length, 30) : '<div class="empty">Nothing here yet.</div>'));
-    bindDealCard(document); bindDealsHead(); bindMore(); bindSearch();
+    bindDealCard(document); bindDealsHead(); bindMore(); bindDealSearch();
     all('[data-hf]').forEach(function (b) { b.onclick = function () { histFilter = b.getAttribute('data-hf'); shownMore = {}; go('dhist', undefined, true); }; });
   };
 
