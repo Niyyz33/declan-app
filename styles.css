@@ -538,3 +538,6 @@ i.you { background: var(--blue2); } i.them { background: var(--amber); }
 .glance-row > b { flex:none; min-width:76px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .glance-row > span { flex:1; min-width:0; overflow-wrap:anywhere; font-weight:400; }
 .glance-row small { display:block; margin-top:2px; color:var(--muted); }
+
+/* several small actions in one line: each as wide as its words, wrapping to a second line when there isn't room */
+.row.wraps > * { flex:1 1 auto; }

@@ -131,3 +131,6 @@ body { background:var(--bg); }
 .hero, .gcard { background:var(--card); border-radius:12px; box-shadow:none; }
 .gnum { background:var(--gold); }
 .gnum.on { background:var(--green); }
+
+/* long web addresses in the setup steps wrap instead of running off a narrow screen */
+.gmini > div:last-child { min-width:0; overflow-wrap:anywhere; }

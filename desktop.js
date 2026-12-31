@@ -299,6 +299,6 @@
   // the app resets the class on every redraw, even one that leaves the screen as it was
   new MutationObserver(arrange).observe($app, { childList: true, attributes: true, attributeFilter: ['class'] });
   new MutationObserver(arrange).observe(document.getElementById('tabs'), { childList: true, attributes: true });
-  wide.addEventListener('change', function () { if (A.session() && A.current()) { document.body.classList.toggle('desk', on()); A.go(A.current()); } });
+  wide.addEventListener('change', function () { if (A.session() && A.current()) { document.body.classList.toggle('desk', on()); A.go(A.current(), undefined, true); } });
   arrange();
 })();

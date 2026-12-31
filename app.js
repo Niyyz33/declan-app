@@ -813,7 +813,7 @@
   // reload into the new version behind a plain cover, so the old screen never flashes or can be tapped on the way
   function reloadCovered() { try { var c = document.createElement('div'); c.style.cssText = 'position:fixed;inset:0;z-index:99;background:' + (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#070d1a') + ';'; document.body.appendChild(c); } catch (e) { /* reload anyway */ } location.reload(); }
   // never reload over something half typed in
-  function midForm() { return (current === 'log' && !!(draft && draft.model)) || current === 'obook' || current === 'pbook' || current === 'vabook' || typingNow(); }
+  function midForm() { return (current === 'log' && !!(draft && draft.model)) || ['obook', 'pbook', 'vabook', 'edit', 'sold', 'details', 'avail'].indexOf(current) > -1 || typingNow(); }
   var VIEWS = {};
   VIEWS.avail = viewAvail;
   VIEWS.details = viewDetails; VIEWS.agreement = viewAgreement;
@@ -833,7 +833,9 @@
     if (view === 'dcard' && !isOwner() && !DEALS_APP) view = 'home';
     if (CONSOLE_APP && view !== 'login' && ['cpick', 'csell', 'cmoney', 'chow', 'ctrade'].indexOf(view) < 0) view = 'cpick';
     if (view === 'obook' && current !== 'obook') backTo = current;
-    current = view;
+    // a redraw of the same screen (new data arriving) keeps what it was showing, so an Edit form can't turn into a new booking
+    if (arg === undefined && keepScroll && view === current) arg = curArg;
+    curArg = arg; current = view;
     if (!keepScroll) window.scrollTo(0, 0);
     var scroll = window.scrollY;
     $app.className = (view === 'log' || view === 'login') ? 'nobar' : '';
@@ -848,12 +850,13 @@
     if (keepScroll) window.scrollTo(0, scroll);
     renderTabs();
   }
-  var backTo = '';
+  var backTo = '', curArg;
   // after changing or closing a booking, land back where it was opened from, on that booking
   function backFromBooking(m) {
     var to = ['omine', 'omeetups', 'otoday', 'ocal'].indexOf(backTo) > -1 ? backTo : 'omeetups';
     if (!m) return go(to);
     if (to === 'omine' && !forOwnerMeetup(m)) to = 'omeetups'; // it was moved to a partner: follow it
+    else if (to === 'omeetups' && forOwnerMeetup(m)) to = 'omine'; // or moved from a partner to me
     if (to === 'omeetups' && !forOwnerMeetup(m)) { viewing = m.partner_id; save('viewing', viewing); }
     if (to === 'ocal') window.__calDay = new Date(m.starts_at).toLocaleDateString('en-CA', { timeZone: meetTz(m.location, (partnerById(m.partner_id) || {}).timezone || 'Australia/Brisbane') });
     go(to); focusMeetupCard(m.id);
@@ -2350,7 +2353,7 @@
     var tel = telFor(m.seller_contact), me = staff ? String(pt && pt.name || 'Cash for Phones').split(' ')[0] : (profile.name || 'Declan'), first = String(m.seller_name || '').split(' ')[0] || 'there';
     var phoneLine = '<div class="muted" style="margin-top:4px">' + esc(m.seller_contact) + '</div>';
     if (!staff && m.status !== 'booked') return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btnlink" href="tel:' + tel + '">Call</a></div>' + phoneLine;
-    if (m.status !== 'booked' || (forOwnerMeetup(m) && new Date(m.starts_at).getTime() < Date.now() - 3600000)) { var ns = staff && m.status === 'no_show'; return '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + (ns ? '<a class="btnlink green" href="' + smsTo(tel, rescheduleTxt(m, 'noshow')) + '">Reschedule message</a>' : '') + '<a class="btnlink' + (ns ? '' : ' green') + '" href="sms:' + tel + '">Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">Call</a>' + (ns && isOwner() ? '<button class="secondary small" data-mrebook="' + m.id + '">Rebook</button>' : '') + '</div>' + phoneLine; }
+    if (m.status !== 'booked' || (forOwnerMeetup(m) && new Date(m.starts_at).getTime() < Date.now() - 3600000)) { var ns = staff && m.status === 'no_show'; return '<div class="row wraps" style="margin-top:8px;gap:8px;flex-wrap:wrap">' + (ns ? '<a class="btnlink green" href="' + smsTo(tel, rescheduleTxt(m, 'noshow')) + '">Reschedule message</a>' : '') + '<a class="btnlink' + (ns ? '' : ' green') + '" href="sms:' + tel + '">Message ' + esc(first) + '</a><a class="btnlink" href="tel:' + tel + '">Call</a>' + (ns && isOwner() ? '<button class="secondary small" data-mrebook="' + m.id + '">Rebook</button>' : '') + '</div>' + phoneLine; }
     var tz = meetTz(m.location, pt && pt.timezone || undefined), d = new Date(m.starts_at), clock = d.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', timeZone: tz }),
       isToday = d.toLocaleDateString('en-CA', { timeZone: tz }) === new Date().toLocaleDateString('en-CA', { timeZone: tz }),
       day = isToday ? 'today' : 'on ' + d.toLocaleDateString('en-AU', { weekday: 'long', timeZone: tz });
