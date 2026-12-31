@@ -15,6 +15,10 @@ const assert = require('assert');
   assert.strictEqual(matchMeetups([meet('m', 'iPhone 12', -2, { phones: [{ model: 'iPhone 12 64GB' }, { model: 'iPhone 13 128GB' }] })], [item('a', 'iPhone 13', 128)], [], now).length, 1);
   assert.deepStrictEqual(matchSales([{ id: 's', stock_item_id: 'a' }], [item('a', 'iPhone 13', 128, { status: 'sold', sold_price_cents: 45000 })]), [{ meetup: 's', cents: 45000 }]);
   assert.deepStrictEqual(matchSales([{ id: 's', stock_item_id: 'a' }], [item('a', 'iPhone 13', 128)]), []);
+  // the phone goes to the booking with the seller's name on it, not to an older one that happens to fit
+  assert.deepStrictEqual(matchMeetups([meet('old', 'iPhone 15', -26, { seller_name: 'Western' }), meet('new', 'iPhone 15', -2, { seller_name: 'Faith' })], [item('a', 'iPhone 15', 128, { seller_name: 'Faith' })], [], now), [{ meetup: 'new', item: 'a' }]);
+  // no name typed: the closest booking gets it
+  assert.deepStrictEqual(matchMeetups([meet('old', 'iPhone 15', -26), meet('new', 'iPhone 15', -2)], [item('a', 'iPhone 15', 128)], [], now), [{ meetup: 'new', item: 'a' }]);
   const deal = (status, asking) => ({ listing_id: 'L', model: 'iPhone 13', storage_gb: 128, asking, found_at: at(-30), status, bought_item: null });
   assert.strictEqual(matchDeals([deal('messaged', 320)], [item('a', 'iPhone 13', 128)], []).length, 1);
   assert.strictEqual(matchDeals([deal('new', 320)], [item('a', 'iPhone 13', 128)], []).length, 0);

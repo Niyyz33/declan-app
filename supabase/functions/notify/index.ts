@@ -239,7 +239,7 @@ Deno.serve(async (req: Request) => {
   let ticked = 0;
   if (stockUrl && stockKey) {
     const read = async (query: string) => {
-      const res = await fetch(`${stockUrl}/inventory_items?select=id,phone_model,storage_gb,purchase_cost_cents,sold_price_cents,status,source,notes,created_at&${query}`, { headers: { apikey: stockKey, Authorization: `Bearer ${stockKey}`, 'x-c4p-key': Deno.env.get('APP_SYNC_SECRET') ?? '' } });
+      const res = await fetch(`${stockUrl}/inventory_items?select=id,phone_model,storage_gb,purchase_cost_cents,sold_price_cents,status,source,notes,seller_name,created_at&${query}`, { headers: { apikey: stockKey, Authorization: `Bearer ${stockKey}`, 'x-c4p-key': Deno.env.get('APP_SYNC_SECRET') ?? '' } });
       return res.ok ? await res.json() : [];
     };
     const since = new Date(now - 14 * 86400000).toISOString();
