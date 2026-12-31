@@ -168,3 +168,6 @@ body.desk .view.mo-fwd .desk-grid > *, body.desk .view.mo-fwd .phone-tile, body.
   #side-book { padding: 8px 10px; }
   .side-foot { padding-top: 6px; }
 }
+
+/* a hidden sideways scroll can't be reached with a mouse, so these rows wrap on the big screen */
+body.desk .dc-chips.dc-scroll { flex-wrap: wrap; overflow: visible; }

@@ -3859,7 +3859,7 @@
       if (!m && r.error && r.error.code === '23505') r = await sb.from('partner_meetups').update(fields).eq('id', made.id).select('id');
       if (r.error) { $('err').textContent = 'Couldn’t save: ' + r.error.message; $('save').disabled = false; return; }
       await refreshPhones();
-      if (!m) { go('omeetups'); if (isOwner()) askConfirm(made.seller_name, made.seller_contact, bookedText(made), bookedKey(made)); return; }
+      if (!m) { go(isOwner() && forOwnerMeetup(made) ? 'omine' : 'omeetups'); if (isOwner()) askConfirm(made.seller_name, made.seller_contact, bookedText(made), bookedKey(made)); return; }
       if (!isOwner() || DEALS_APP) return go('omeetups');
       // a new time or place: back to where it was opened from, with the new text ready to send
       var now2 = meetups.filter(function (x) { return x.id === id; })[0] || Object.assign({}, m, fields);
