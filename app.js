@@ -853,6 +853,7 @@
   function backFromBooking(m) {
     var to = ['omine', 'omeetups', 'otoday', 'ocal'].indexOf(backTo) > -1 ? backTo : 'omeetups';
     if (!m) return go(to);
+    if (to === 'omine' && !forOwnerMeetup(m)) to = 'omeetups'; // it was moved to a partner: follow it
     if (to === 'omeetups' && !forOwnerMeetup(m)) { viewing = m.partner_id; save('viewing', viewing); }
     if (to === 'ocal') window.__calDay = new Date(m.starts_at).toLocaleDateString('en-CA', { timeZone: meetTz(m.location, (partnerById(m.partner_id) || {}).timezone || 'Australia/Brisbane') });
     go(to); focusMeetupCard(m.id);
@@ -3654,7 +3655,7 @@
     var tz = who ? (who.timezone || 'Australia/Brisbane') : 'Australia/Brisbane';
     var canPaste = !m && !!window.HQPLUS;
     shell('<h1>' + (m ? 'Edit meetup' : 'Book a meetup') + '</h1>' + (canPaste ? '<div class="card"><label>Paste their message (optional)</label><textarea id="chat" rows="3" placeholder="e.g. tomorrow 4pm at Stockland, 0412 345 678, $250"></textarea><div class="hint" id="chath">It fills in the time, number, phone, price and place for you.</div></div>' : '') + '<div class="card">' +
-      (!m && (bookOptions().length > 1 || consoleBookList().length) ? '<label>Booking for</label><select id="sp">' + bookOptions().map(function (p) { return '<option value="' + p.id + '"' + (who && who.id === p.id ? ' selected' : '') + '>' + esc(bookName(p)) + (p.role !== 'owner' && p.city_name ? ' · ' + esc(p.city_name) : '') + '</option>'; }).join('') + consoleBookList().map(function (p) { return '<option value="c:' + p.id + '">' + esc(p.name) + ' · consoles</option>'; }).join('') + '</select>' : '') +
+      ((m ? !!who && isOwner() && bookOptions().length > 1 : bookOptions().length > 1 || consoleBookList().length) ? '<label>Booking for</label><select id="sp">' + (m && who && !bookOptions().some(function (p) { return p.id === who.id; }) ? bookOptions().concat(who) : bookOptions()).slice().sort(function (a, b) { return (b.role === 'owner') - (a.role === 'owner') || String(b.app_seen_at || '').localeCompare(String(a.app_seen_at || '')); }).map(function (p) { return '<option value="' + p.id + '"' + (who && who.id === p.id ? ' selected' : '') + '>' + esc(bookName(p)) + (p.role !== 'owner' && p.city_name ? ' · ' + esc(p.city_name) : '') + '</option>'; }).join('') + (m ? [] : consoleBookList()).map(function (p) { return '<option value="c:' + p.id + '">' + esc(p.name) + ' · consoles</option>'; }).join('') + '</select>' : '') +
       (!m ? '<label>Buying or selling?</label><select id="mk"><option value="buy">Buying</option><option value="buy_mp"' + (bookKind === 'buy' && bookVia === 'marketplace' ? ' selected' : '') + '>Buying off Marketplace</option><option value="sell"' + (bookKind === 'sell' ? ' selected' : '') + '>Selling</option></select>' : '') +
       '<div id="stockwrap" hidden><label>Which item from your stock?</label><select id="stk"><option value="">Loading your stock…</option></select><div class="hint" id="stkh">Only items marked for Marketplace are listed. Pick one so tapping Sold marks it sold in your app. Picking a console fills in what you’re selling.</div></div>' +
       '<label id="lsn">Seller’s name</label><input id="sn" autocomplete="off" value="' + esc(m ? m.seller_name : '') + '">' +
@@ -3676,6 +3677,17 @@
     };
     // picking the consoles partner swaps to the console form (it keeps Buying or Selling)
     if ($('sp')) $('sp').addEventListener('change', function (e) { if (this.value.indexOf('c:') === 0) { e.stopImmediatePropagation(); window.CONSOLES.book(this.value.slice(2), bookKind); } });
+    // every choice on show: as a dropdown it looked like a fixed box, and picking Declan was easy to miss
+    if ($('sp')) (function (sel) {
+      var row = document.createElement('div'); row.className = 'chips'; row.id = 'spchips';
+      var mark = function () { Array.prototype.forEach.call(row.children, function (b) { b.classList.toggle('on', b.getAttribute('data-sp') === sel.value); }); };
+      Array.prototype.forEach.call(sel.options, function (o) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = o.textContent; b.setAttribute('data-sp', o.value);
+        b.onclick = function () { if (sel.value === o.value) return; sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); mark(); };
+        row.appendChild(b);
+      });
+      sel.hidden = true; sel.parentNode.insertBefore(row, sel.nextSibling); mark();
+    })($('sp'));
     if (!m && window.__bookPrefill) { var pf = window.__bookPrefill; window.__bookPrefill = null; if ($('sn') && pf.sn) $('sn').value = pf.sn; if ($('sc') && pf.sc) $('sc').value = pf.sc; if ($('sl') && pf.sl) $('sl').value = pf.sl; if ($('sx') && pf.sx) $('sx').value = pf.sx; }
     function applyKind() {
       var sale = bookKind === 'sell';
@@ -3770,8 +3782,8 @@
     }
     $('sw').onchange = availHint; $('sw').oninput = availHint; availHint();
     // the partner's usual meeting spot goes in for you (you can still change it)
-    var lastSpot = '';
-    function fillSpot() { var p = $('sp') ? partnerById($('sp').value) : who; if (!m && p && p.meet_location && (!$('sl').value || $('sl').value === lastSpot)) { $('sl').value = p.meet_location; } lastSpot = p && p.meet_location || ''; }
+    var lastSpot = m && who && who.meet_location || '';
+    function fillSpot() { var p = $('sp') ? partnerById($('sp').value) : who; if ((!m || (p && p.id !== m.partner_id)) && p && p.meet_location && (!$('sl').value || $('sl').value === lastSpot)) { $('sl').value = p.meet_location; } lastSpot = p && p.meet_location || ''; }
     function spotPerson() { return $('sp') ? partnerById($('sp').value) : who; }
     // where they're meeting as it will be saved ("somewhere else in Sydney" gets ", Sydney" on the end)
     // on a pickup the place is the seller's own address (or their suburb until Ethan has it)
@@ -3854,6 +3866,12 @@
       var wasAt = m ? new Date(m.starts_at).getTime() : 0, wasPlace = m ? (m.location || '') : ''; // read before saving
       // a no-show (or dropped) meetup given a new time is booked again
       if (m && ['no_show', 'no_sale', 'cancelled'].indexOf(m.status) > -1 && wasAt !== when.getTime() && when.getTime() > Date.now()) fields.status = 'booked';
+      // moved to someone else: saved first and on its own, so they get it as a new meetup (and its reminders), not as a change
+      if (m && declan.id !== m.partner_id) {
+        var again = m.status === 'booked' || fields.status === 'booked' ? { created_at: new Date().toISOString(), notified_new_at: null, reminded_at: null, day_before_reminded_at: null, morning_reminded_at: null, outcome_reminded_at: null, outcome_alerted_at: null } : {};
+        var mv = await sb.from('partner_meetups').update(Object.assign({ partner_id: declan.id }, again)).eq('id', id).select('id');
+        if (mv.error || !mv.data || !mv.data.length) { $('err').textContent = 'Couldn’t move it. Check your signal and try again.'; $('save').disabled = false; return; }
+      }
       var r = m ? await sb.from('partner_meetups').update(fields).eq('id', id).select('id') : await sb.from('partner_meetups').insert(made);
       // same form saved again after a dropped reply: the first one landed, so change that booking instead of adding another
       if (!m && r.error && r.error.code === '23505') r = await sb.from('partner_meetups').update(fields).eq('id', made.id).select('id');

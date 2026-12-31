@@ -156,7 +156,7 @@ body { background:var(--bg); }
 h1 { font-weight:700; letter-spacing:-.015em; }
 h2 { font-weight:600; letter-spacing:.1em; }
 .card { background:var(--card); border-radius:12px; box-shadow:none; }
-input, select, textarea { border-radius:10px; background:#091224; }
+input, select, textarea { border-radius:10px; background-color:#091224; } /* -color only: the shorthand also wiped the dropdown arrow */
 input:focus, select:focus, textarea:focus { box-shadow:0 0 0 2px rgba(91,148,234,.3); }
 button { border-radius:10px; background:var(--green); box-shadow:none; font-weight:600; }
 button:active { transform:none; filter:brightness(.88); }
