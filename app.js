@@ -811,7 +811,7 @@
   var current = '';
   var pendingReload = false, resumedAt = 0;
   // reload into the new version behind a plain cover, so the old screen never flashes or can be tapped on the way
-  function reloadCovered() { try { var c = document.createElement('div'); c.style.cssText = 'position:fixed;inset:0;z-index:99;background:' + (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#070d1a') + ';'; document.body.appendChild(c); } catch (e) { /* reload anyway */ } location.reload(); }
+  function reloadCovered() { try { var c = document.createElement('div'); c.style.cssText = 'position:fixed;inset:0;z-index:99;background:' + (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#070d1a') + ';'; document.body.appendChild(c); } catch (e) { /* reload anyway */ } reloadKeepingTap(); }
   // never reload over something half typed in
   function midForm() { return (current === 'log' && !!(draft && draft.model)) || ['obook', 'pbook', 'vabook', 'edit', 'sold', 'details', 'avail'].indexOf(current) > -1 || typingNow(); }
   var VIEWS = {};
@@ -3905,10 +3905,14 @@
       runDeep(u.searchParams);
     } catch (e) { /* ignore */ }
   }
+  // a new version can reload the app just after an alert is tapped; keep the link so it still lands on that screen
+  var lastDeep = null;
+  function reloadKeepingTap() { if (lastDeep && Date.now() - lastDeep.t < 15000) { var q = lastDeep.q; lastDeep = null; location.replace(location.pathname + '?' + q); } else location.reload(); }
   function runDeep(qs) {
     var deep = qs.get('go');
     if (!deep && DEALS_APP && (qs.get('l') || qs.get('f'))) deep = 'deals';
     if (!deep) return;
+    lastDeep = { q: qs.toString(), t: Date.now() };
     if (deep === 'consoles') { window.__consoleFocus = qs.get('c'); if (VIEWS.consoles) go(CONSOLE_APP ? 'cpick' : 'consoles'); else window.__wantConsoles = true; return; }
     if (isVA() && deep === 'followups') go('vafollow');
     if (isVA() && deep === 'meetups') go('vameetups');
@@ -3961,6 +3965,8 @@
       shouldPullToRefresh: function () { return isOwner() && window.scrollY <= 0 && ['otoday', 'omine', 'omeetups', 'phones', 'oship', 'odeals'].indexOf(current) > -1 && !typingNow(); },
       onRefresh: function () { return Promise.all([refreshPhones(), window.CONSOLES ? window.CONSOLES.refresh() : null]); }
     });
+    // remembered for the service worker, so a tapped alert opens in HQ and not the partner page
+    try { if ('caches' in window && /\/hq\.html$/.test(location.pathname)) caches.open('c4p-app').then(function (c) { return c.put('home', new Response('hq.html')); }).catch(function () {}); } catch (e) { /* not supported */ }
     var deepQs = new URLSearchParams(location.search), deep = deepQs.get('go');
     runDeep(deepQs);
     // the saved profile can be missing at the very first moment (new install, cleared storage): a tapped alert must still open its screen once we know it is Ethan
@@ -3979,7 +3985,7 @@
       var away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
       resumedAt = Date.now(); consumeTap(); if (DEALS_APP) setTimeout(renderSentAsk, 350); syncQueue(); refreshPhones(); ensurePush(); restartDealsLive(); // if iOS dropped the alert registration while the app was closed, put it back the moment the app opens
       // Coming back from Facebook / Messenger (the app can be starved of memory while they are open) can leave a blank white page. If the screen is empty a moment after returning, reload it.
-      setTimeout(function () { if (!document.hidden && !document.querySelector('#app .view') && session) location.reload(); }, 700);
+      setTimeout(function () { if (!document.hidden && !document.querySelector('#app .view') && session) reloadKeepingTap(); }, 700);
       // A phone keeps the app frozen in memory, so reopening it shows the OLD version (old tabs, old screens you can tap) until the new one loads: that was the glitch.
       // After a real break, cover the whole screen the instant the app comes back, ask whether there is a newer version, and either reload straight into it or take the cover off. Nothing old can be tapped.
       var cover = null;
@@ -3998,7 +4004,7 @@
         if (m && m[1] && m[1] !== VERSION && !document.hidden) {
           if (midForm()) { pendingReload = true; dropCover(); return; }
           if (!cover) { cover = document.createElement('div'); cover.style.cssText = 'position:fixed;inset:0;z-index:99;display:flex;align-items:center;justify-content:center;font:600 16px -apple-system,system-ui,sans-serif;color:#9aa6b8;background:' + (getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#070d1a') + ';'; document.body.appendChild(cover); }
-          cover.textContent = 'Updating…'; location.reload(); setTimeout(dropCover, 5000);
+          cover.textContent = 'Updating…'; reloadKeepingTap(); setTimeout(dropCover, 5000);
         } else dropCover();
       }).catch(function () { clearTimeout(giveUp); dropCover(); });
       if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update(); }).catch(function () {});
