@@ -94,7 +94,11 @@ assert.strictEqual(R.isMint(Object.assign({}, con, { asking: 800 })), true, 'a c
 assert.strictEqual(R.isMint(Object.assign({}, con, { asking: 867, max_buy: 700 })), true, 'ask well over walk-away buzzes');
 assert.strictEqual(R.isMint(Object.assign({}, con, { asking: 40 })), false, 'a console under $60 is junk');
 assert.strictEqual(R.isMint(Object.assign({}, con, { kind: 'near' })), false, 'only kind deal for consoles');
-assert.strictEqual(R.isBuzz(Object.assign({}, con, { city: 'Townsville', asking: 1300 })), true, 'Townsville console buzzes at any ask');
+['Brisbane', 'Townsville'].forEach(function (city) {
+  assert.strictEqual(R.isBuzz(Object.assign({}, con, { city: city, asking: con.max_buy })), true, 'a console at walk-away buzzes in ' + city);
+  assert.strictEqual(R.isBuzz(Object.assign({}, con, { city: city, asking: con.max_buy + 10 })), false, 'a console over walk-away is quiet in ' + city);
+  assert.strictEqual(R.isBuzz(Object.assign({}, con, { city: city, kind: 'damaged', asking: 100, faults: ['no power'] })), false, 'a broken console is quiet in ' + city);
+});
 assert.strictEqual(R.isConsole({ model: 'iPhone 14', title: 'iPhone 14 switch to felix' }), false, 'an iPhone is not a console');
 assert.strictEqual(R.isConsole({ model: 'Xbox Series S', title: 'Xbox' }), true);
 assert.strictEqual(R.isMint(Object.assign({}, con, { city: 'Sydney' })), false, 'only Brisbane and Townsville');

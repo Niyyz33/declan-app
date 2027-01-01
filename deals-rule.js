@@ -57,6 +57,9 @@
     return !(ask != null && isFinite(ask) && ask < 40);
   }
   function isBuzz(d) {
+    // 1 Jan 2027 (Ethan: console buzzes bury the phone ones; loosen when he has more money to spend): a console only buzzes
+    // when it asks at or under the walk-away price (max_buy). The rest are still listed.
+    if (isConsole(d)) return isMint(d) && Number(d.asking) <= Number(d.max_buy);
     if (isTownsvillePhone(d)) return true;
     if (isMint(d)) return true;
     if (!isBroken(d) || isLocked(d) || isDead(d)) return false;
